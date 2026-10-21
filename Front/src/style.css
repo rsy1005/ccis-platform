@@ -1,4 +1,68 @@
-/* 全局基础样式：只做重置，组件样式一律交给 Element Plus */
+/* 全局主题：医疗应用场景，基于以下规范配色
+ *   主色 · 医疗青绿   #4A7C6F   导航/按钮/选中态
+ *   页面背景          #F5F7F6   微灰绿，非纯白，减少眩光
+ *   主文字            #2F3B37   深灰绿替代纯黑
+ *   次要文字          #6B7A74   层级分明
+ *   危重 / 告警       #C26356   砖红
+ *   警告 / 成功 / 信息 #C99A4B / #5E8C61 / #5B7E9C
+ */
+
+:root {
+  /* === 语义色 === */
+  --eccis-primary: #4a7c6f;
+  --eccis-bg: #f5f7f6;
+  --eccis-text: #2f3b37;
+  --eccis-text-secondary: #6b7a74;
+  --eccis-border: #e0e6e3;
+
+  --eccis-danger: #c26356;
+  --eccis-warning: #c99a4b;
+  --eccis-success: #5e8c61;
+  --eccis-info: #5b7e9c;
+
+  /* === Element Plus 主色梯度（以 #4A7C6F 为基准） === */
+  --el-color-primary: #4a7c6f;
+  --el-color-primary-light-3: #69968a;
+  --el-color-primary-light-5: #8aafa4;
+  --el-color-primary-light-7: #b2cbc3;
+  --el-color-primary-light-8: #c6d8d2;
+  --el-color-primary-light-9: #e9f0ed;
+  --el-color-primary-dark-2: #3a6258;
+
+  /* === Element Plus 状态色覆盖 === */
+  --el-color-success: #5e8c61;
+  --el-color-success-light-3: #7ba37d;
+  --el-color-success-light-5: #9dbb9e;
+  --el-color-success-light-7: #c4d5c3;
+  --el-color-success-light-9: #e8efe7;
+
+  --el-color-warning: #c99a4b;
+  --el-color-warning-light-3: #d5ae6e;
+  --el-color-warning-light-5: #e0c294;
+  --el-color-warning-light-7: #ead6bb;
+  --el-color-warning-light-9: #f6ecd9;
+
+  --el-color-danger: #c26356;
+  --el-color-danger-light-3: #cf8276;
+  --el-color-danger-light-5: #daa097;
+  --el-color-danger-light-7: #eac2bb;
+  --el-color-danger-light-9: #f5e3e0;
+
+  --el-color-info: #5b7e9c;
+  --el-color-info-light-3: #7c9ab4;
+  --el-color-info-light-5: #9db6c9;
+  --el-color-info-light-7: #c2d3dc;
+  --el-color-info-light-9: #e4ebef;
+
+  /* === 让 Element Plus 页面/表单使用业务配色 === */
+  --el-bg-color-page: var(--eccis-bg);
+  --el-text-color-primary: var(--eccis-text);
+  --el-text-color-regular: var(--eccis-text-secondary);
+  --el-border-color: var(--eccis-border);
+  --el-border-color-light: var(--eccis-border);
+  --el-border-color-lighter: var(--eccis-border);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -13,6 +77,7 @@ body,
 body {
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', Arial, sans-serif;
-  color: #303133;
-  background-color: #f5f7fa;
+  color: var(--eccis-text);
+  background-color: var(--eccis-bg);
+  -webkit-font-smoothing: antialiased;
 }
