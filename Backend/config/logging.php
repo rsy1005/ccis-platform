@@ -70,6 +70,30 @@ return [
             'days' => 14,
         ],
 
+        // 业务日志：记录核心业务流程与审计动作，保留 14 天
+        'business' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/business.log'),
+            'level' => 'info',
+            'days' => 14,
+        ],
+
+        // 异常日志：只记录 error 及以上，保留 30 天用于问题追溯
+        'exception' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/exception.log'),
+            'level' => 'error',
+            'days' => 30,
+        ],
+
+        // 接口日志：请求参数、响应状态与耗时，量大批保留 7 天
+        'api' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/api.log'),
+            'level' => 'info',
+            'days' => 7,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

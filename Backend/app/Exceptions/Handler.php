@@ -2,7 +2,18 @@
 
 namespace App\Exceptions;
 
+use App\Enums\ResponseCode;
+use App\Support\Result;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 class Handler extends ExceptionHandler
@@ -44,5 +55,112 @@ class Handler extends ExceptionHandler
         $this->reportable(function (Throwable $e) {
             //
         });
+    }
+
+    /**
+     * 统一异常响应（后端代码开发规则手册 五、异常处理与报错规范）。
+     */
+    public function render($request, Throwable $e)
+    {
+        // FormRequest 主动抛出的响应（如来源接入的 ACK 失败）原样返回
+        if ($e instanceof HttpResponseException) {
+            return $e->getResponse();
+        }
+
+        // 参数验证异常
+        if ($e instanceof ValidationException) {
+            return Result::error(
+                ResponseCode::PARAM_ERROR,
+                collect($e->errors())->flatten()->first(),
+                null,
+                422
+            );
+        }
+
+        // 未登录
+        if ($e instanceof AuthenticationException) {
+            return Result::error(ResponseCode::UNAUTHORIZED);
+        }
+
+        // 无权限
+        if ($e instanceof AuthorizationException) {
+            return Result::error(ResponseCode::FORBIDDEN);
+        }
+
+        // 模型不存在
+        if ($e instanceof ModelNotFoundException) {
+            return Result::error(ResponseCode::DATA_NOT_FOUND);
+        }
+
+        // 业务异常
+        if ($e instanceof BusinessException) {
+            return Result::error(
+                $e->codeEnum,
+                $e->getMessage(),
+                $e->data,
+                $e->httpStatus
+            );
+        }
+
+        // 数据库异常
+        if ($e instanceof QueryException) {
+            $this->logException($request, $e, '数据库异常', [
+                'sql' => $e->getSql(),
+                'bindings' => $e->getBindings(),
+            ]);
+
+            return Result::error(ResponseCode::DATABASE_ERROR);
+        }
+
+        // 路由不存在
+        if ($e instanceof NotFoundHttpException) {
+            return Result::error(
+                ResponseCode::DATA_NOT_FOUND,
+                '接口不存在',
+                null,
+                404
+            );
+        }
+
+        // 限流、方法不允许等 HTTP 异常，保留原始状态码
+        if ($e instanceof HttpExceptionInterface) {
+            $status = $e->getStatusCode();
+
+            return Result::error(
+                $status === 429 ? ResponseCode::BUSINESS_ERROR : ResponseCode::SYSTEM_ERROR,
+                $this->httpMessage($status),
+                null,
+                $status
+            );
+        }
+
+        // 未知异常
+        $this->logException($request, $e, '系统异常');
+
+        return Result::error(ResponseCode::SYSTEM_ERROR);
+    }
+
+    /**
+     * 异常日志统一写 exception 通道（保留 30 天）。
+     */
+    private function logException($request, Throwable $e, string $title, array $extra = []): void
+    {
+        Log::channel('exception')->error($title, array_merge([
+            'trace_id' => $request->attributes->get('trace_id'),
+            'message' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'trace' => $e->getTraceAsString(),
+        ], $extra));
+    }
+
+    private function httpMessage(int $status): ?string
+    {
+        return match ($status) {
+            405 => '请求方法不被允许',
+            429 => '请求过于频繁，请稍后重试',
+            503 => '服务暂不可用',
+            default => null,
+        };
     }
 }

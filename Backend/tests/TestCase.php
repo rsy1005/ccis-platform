@@ -3,8 +3,70 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
     use CreatesApplication;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->guardAgainstBusinessDatabase();
+    }
+
+    /**
+     * 护城河：只要判定测试连接可能指向真实业务库，立即拒绝运行。
+     *
+     * 规则来源：后端单元测试规范（laravel版）一、硬性红线 / 1.3 护城河。
+     */
+    private function guardAgainstBusinessDatabase(): void
+    {
+        if (config('app.env') !== 'testing') {
+            throw new RuntimeException('禁止在非 testing 环境运行测试');
+        }
+
+        $connection = (string) config('database.default');
+        $database = (string) config("database.connections.{$connection}.database");
+
+        // 内存库天然隔离，不存在误伤业务数据的可能
+        if ($database === ':memory:') {
+            return;
+        }
+
+        if ($database === '') {
+            throw new RuntimeException('测试数据库名未配置，请检查 .env.testing');
+        }
+
+        if (! str_contains($database, 'testing')) {
+            throw new RuntimeException('测试数据库名必须包含 testing，当前为：'.$database);
+        }
+
+        $businessDatabase = $this->businessDatabaseFromEnvFile();
+        if ($businessDatabase !== null && $database === $businessDatabase) {
+            throw new RuntimeException('禁止在真实业务数据库上运行测试：'.$database);
+        }
+    }
+
+    /**
+     * 读取 .env 中的真实业务库名，用于黑名单比对。
+     */
+    private function businessDatabaseFromEnvFile(): ?string
+    {
+        $path = base_path('.env');
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $value = null;
+        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+            $line = trim($line);
+            if (str_starts_with($line, 'DB_DATABASE=')) {
+                $value = trim(substr($line, strlen('DB_DATABASE=')), " \t\"'");
+            }
+        }
+
+        return $value === null || $value === '' ? null : $value;
+    }
 }

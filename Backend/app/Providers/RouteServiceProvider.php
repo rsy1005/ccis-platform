@@ -42,6 +42,16 @@ class RouteServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('api', function (Request $request) {
+            // 外部来源接入是持续高频流：床旁监护仪每秒一条、二十四台就是每秒二十四条，
+            // 面向页面交互的 60 次/分钟会把它直接掐断。
+            //
+            // 这里按**来源凭据**分配独立配额，而不是按调用方 IP ——
+            // 否则同一网段下的多个来源会共享同一份额度，互相挤占。
+            if ($request->is('api/ingest')) {
+                return Limit::perMinute(12000)
+                    ->by('ingest:'.($request->bearerToken() ?: $request->ip()));
+            }
+
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
     }

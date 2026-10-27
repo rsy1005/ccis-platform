@@ -14,6 +14,8 @@ class Kernel extends HttpKernel
      * @var array<int, class-string|string>
      */
     protected $middleware = [
+        // 全链路追踪：TraceId 必须最先进入上下文，后续日志才能带上
+        \App\Http\Middleware\TraceIdMiddleware::class,
         // \App\Http\Middleware\TrustHosts::class,
         \App\Http\Middleware\TrustProxies::class,
         \Illuminate\Http\Middleware\HandleCors::class,
@@ -39,6 +41,8 @@ class Kernel extends HttpKernel
         ],
 
         'api' => [
+            // 接口日志放在最前，限流被拒绝（429）的请求也能被记录
+            \App\Http\Middleware\ApiLogMiddleware::class,
             // \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             \Illuminate\Routing\Middleware\ThrottleRequests::class.':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
@@ -63,5 +67,8 @@ class Kernel extends HttpKernel
         'signed' => \App\Http\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+
+        // 外部来源鉴权（R-026）：按 source_registry 校验来源凭据
+        'source.auth' => \App\Http\Middleware\SourceAuth::class,
     ];
 }
