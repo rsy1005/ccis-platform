@@ -1,45 +1,78 @@
-# Front 前端子项目
+# 华西前端
 
-危急重症救治一体化系统 —— 前端部分。
+Vue 3 管理后台框架。技术栈与目录按《前端开发规范与最佳实践》和《开发手册》落地。
 
 ## 技术栈
 
-| 依赖 | 版本 | 说明 |
-| --- | --- | --- |
-| Vue | 3.5.42 | 组合式 API（`<script setup>`） |
-| Vite | 8.3.0 | 构建工具 / 开发服务器 |
-| Element Plus | 2.14.5 | UI 组件库（Vue 3 版，已全局注册并配置中文语言包） |
+- Vue 3 + TypeScript + Vite
+- Vue Router、Pinia
+- Element Plus
+- Axios
+- Sass
+- ESLint（`@antfu/eslint-config`）+ Prettier
+- husky + lint-staged
+- Vitest
 
-> Element Plus 是 element-ui 的 Vue 3 版本，两者 API 不通用。本项目使用 Element Plus。
-
-## 开发
+## 本地启动
 
 ```bash
-npm install     # 安装依赖
-npm run dev     # 启动开发服务器，默认 http://localhost:5173
-npm run build   # 生产构建，输出到 dist/
-npm run preview # 本地预览构建产物
+pnpm install
+pnpm dev
 ```
 
-## 目录结构
+开发环境默认开启模拟数据。登录页填写任意用户名和密码即可进入。
 
+接口代理指向 `http://127.0.0.1:8000`，前缀为 `/api`。关闭模拟数据时，把 `.env.development` 里的 `VITE_USE_MOCK` 改为 `false`。
+
+## 常用命令
+
+| 命令                   | 作用                 |
+| ---------------------- | -------------------- |
+| `pnpm dev`             | 启动开发服务器       |
+| `pnpm lint`            | ESLint，警告也算失败 |
+| `pnpm test`            | 单元测试             |
+| `pnpm build`           | 类型检查并构建       |
+| `pnpm check:filenames` | 检查重名文件和命名   |
+
+## 目录
+
+```text
+src/
+├── app/            路由、布局、全局样式、启动流程
+├── features/       按业务划分的页面
+├── shared/         跨模块的界面、接口和类型
+├── composables/    可复用的组合式函数
+├── stores/         Pinia，按业务域拆分
+├── utils/          请求、格式化等纯工具
+├── constants/      静态字典和校验规则
+├── directives/     全局指令
+├── mocks/          仅开发演示使用的模拟数据
+└── assets/         静态资源
 ```
-Front/
-├── index.html          # 入口 HTML
-├── vite.config.js      # Vite 配置
-├── public/             # 静态资源，原样拷贝到构建产物
-└── src/
-    ├── main.js         # 应用入口，注册 Element Plus
-    ├── style.css       # 全局基础样式（仅重置，组件样式由 Element Plus 提供）
-    ├── App.vue         # 根组件
-    └── components/     # 通用组件
+
+同一仓库内不允许出现同名文件。目录使用 kebab-case，组件文件使用 PascalCase，组合式函数文件使用 camelCase。别名 `@` 指向 `src`。
+
+## 布局
+
+尺寸定义在 `src/app/styles/design-tokens.scss`。
+
+- 页面最小宽度 1366px
+- 顶栏 64px，侧栏 240px，页脚 48px
+- 内容区最大宽度 1440px
+- 表格在内容区内滚动，表头保持可见
+
+标准屏是 1366px。侧栏占 240px 后，内容区大约 1100px，因此内容区不设 1200px 的硬性最小宽度，避免标准分辨率出现横向滚动条。
+
+## 字典
+
+静态字典写在 `src/constants/dict.ts`，启动时写入 `useDictStore`。页面只通过 `useDict()` 读取，不在组件里再写一套映射。
+
+## 提交说明
+
+格式：`时间+方向+具体操作内容`。多个操作用 `+` 连接。
+
+```text
+2026/10/21-前端-初始化 Vue3 项目框架
 ```
 
-## 待办
-
-- 引入 `vue-router` 做路由，引入 `pinia` 做状态管理
-- 封装 `axios` 请求层，对接后端 API
-- 替换 `public/favicon.svg`（当前仍是 Vite 默认图标）
-- 当前为全量引入 Element Plus，打包含量约 983 kB（gzip 316 kB）。若需优化，改用 `unplugin-vue-components` + `unplugin-auto-import` 按需引入
-
-> 说明：本目录所在仓库已包含 `Backend/`（后端 Laravel 应用）。前后端分离部署，前端通过 HTTP API 与后端通信。
+更多约定见 `CONTRIBUTING.md`。

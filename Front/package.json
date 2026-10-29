@@ -1,22 +1,52 @@
 {
-  "name": "eccis-front",
-  "private": true,
-  "version": "0.0.0",
-  "description": "危急重症救治一体化系统 —— 前端",
+  "name": "huaxi",
   "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier . --write",
+    "test": "vitest run",
+    "check:filenames": "node scripts/check-filenames.mjs",
+    "prepare": "husky"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "axios": "^1.20.0",
     "element-plus": "^2.14.7",
-    "vue": "^3.5.42",
-    "vue-router": "^4.6.4"
+    "pinia": "^4.1.0",
+    "vue": "^3.5.44",
+    "vue-router": "^5.4.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.0.8",
-    "vite": "^8.3.0",
-    "vite-plugin-vue-devtools": "^8.2.1"
+    "@antfu/eslint-config": "^9.5.1",
+    "@types/node": "^26.6.5",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "eslint": "^10.13.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
+    "prettier": "^3.9.10",
+    "sass": "^1.106.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5",
+    "vue-tsc": "^3.3.13"
+  },
+  "lint-staged": {
+    "*.{vue,ts,js,mjs}": [
+      "node ./node_modules/eslint/bin/eslint.js --fix",
+      "node ./node_modules/prettier/bin/prettier.cjs --write"
+    ],
+    "*.{scss,css,json,md}": [
+      "node ./node_modules/prettier/bin/prettier.cjs --write"
+    ]
   }
 }

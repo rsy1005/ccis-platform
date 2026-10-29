@@ -1,0 +1,645 @@
+<script setup lang="ts">
+import type {
+  GrassrootsMonitorOverview,
+  RemoteInstitution,
+  RemoteVideoFeed,
+  RemoteVitalRow,
+  Severity,
+} from '@/shared/api/grassroots-monitor-api'
+import { ElMessageBox } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import RemoteVideoCard from '@/features/county-critical-care/grassroots-monitor/components/RemoteVideoCard.vue'
+import { fetchGrassrootsMonitor, tickGrassrootsSnapshot } from '@/shared/api/grassroots-monitor-api'
+
+type ScopeKey = 'HX' | 'NJ1' | 'WY' | 'MULTI'
+
+const SCOPE_TABS: Array<{ key: ScopeKey; label: string }> = [
+  { key: 'HX', label: '华西医院' },
+  { key: 'NJ1', label: '内江一院' },
+  { key: 'WY', label: '威远县医院' },
+  { key: 'MULTI', label: '多院远程监护' },
+]
+
+type FilterKey = 'ALL' | Severity
+
+const FILTER_TABS: Array<{ key: FilterKey; label: string }> = [
+  { key: 'ALL', label: '全部' },
+  { key: 'STABLE', label: '平稳' },
+  { key: 'ATTENTION', label: '关注' },
+  { key: 'CRITICAL', label: '危重' },
+]
+
+const overview = ref<GrassrootsMonitorOverview>({
+  institutions: [],
+  feeds: [],
+  vitals: [],
+  stats: {
+    institutionCount: 0,
+    online: 0,
+    feedCount: 0,
+    criticalCount: 0,
+    attentionCount: 0,
+    stableCount: 0,
+  },
+})
+const loading = ref(false)
+const scopeKey = ref<ScopeKey>('MULTI')
+const selectedInstId = ref<string | null>(null)
+const filterKey = ref<FilterKey>('ALL')
+let tickTimer: ReturnType<typeof setInterval> | null = null
+
+async function loadOverview() {
+  loading.value = true
+  try {
+    overview.value = await fetchGrassrootsMonitor()
+  } finally {
+    loading.value = false
+  }
+}
+
+function startTick() {
+  tickTimer = setInterval(async () => {
+    try {
+      const fresh = await tickGrassrootsSnapshot(overview.value.vitals)
+      overview.value.vitals = fresh
+    } catch {
+      // 实时更新失败不影响页面展示
+    }
+  }, 5000)
+}
+
+function stopTick() {
+  if (tickTimer) {
+    clearInterval(tickTimer)
+    tickTimer = null
+  }
+}
+
+onMounted(() => {
+  void loadOverview()
+  startTick()
+})
+
+onBeforeUnmount(() => {
+  stopTick()
+})
+
+/** 根据范围 tab 筛选机构 */
+const scopedInstitutions = computed<RemoteInstitution[]>(() => {
+  const all = overview.value.institutions
+  switch (scopeKey.value) {
+    case 'HX':
+      return all.filter((i) => i.id === 'inst-hx')
+    case 'NJ1':
+      return all.filter((i) => i.id === 'inst-nj1')
+    case 'WY':
+      return all.filter((i) => i.id === 'inst-wy')
+    case 'MULTI':
+    default:
+      return all
+  }
+})
+
+/** 机构列表（用于左侧导航） */
+const institutionList = computed(() => scopedInstitutions.value)
+
+/** 根据选中机构和范围 tab 筛选视频 */
+const displayFeeds = computed<RemoteVideoFeed[]>(() => {
+  const feeds = overview.value.feeds
+  let filtered: RemoteVideoFeed[]
+  if (selectedInstId.value) {
+    filtered = feeds.filter((f) => f.institutionId === selectedInstId.value)
+  } else {
+    // 默认显示左栏中前 2 家乡镇卫生院的视频
+    const townIds = institutionList.value
+      .filter((i) => i.type === 'TOWN_HEALTH')
+      .map((i) => i.id)
+    filtered = feeds.filter((f) => townIds.includes(f.institutionId))
+  }
+  return filtered
+})
+
+/** 根据 severity 筛选 vitals */
+const filteredVitals = computed<RemoteVitalRow[]>(() => {
+  if (filterKey.value === 'ALL') {
+    return overview.value.vitals
+  }
+  return overview.value.vitals.filter((v) => v.severity === filterKey.value)
+})
+
+function getInstitutionName(id: string): string {
+  return overview.value.institutions.find((i) => i.id === id)?.name ?? '未知机构'
+}
+
+function selectInstitution(inst: RemoteInstitution) {
+  selectedInstId.value = selectedInstId.value === inst.id ? null : inst.id
+}
+
+function switchScope(scope: ScopeKey) {
+  scopeKey.value = scope
+  selectedInstId.value = null
+}
+
+function handleCardClick(feed: RemoteVideoFeed) {
+  const instName = getInstitutionName(feed.institutionId)
+  ElMessageBox.alert(
+    `机构：${instName}\n病房：${feed.roomName}\n患者：${feed.patientName}\n在线状态：${feed.online ? '在线' : '离线'}`,
+    '远程视频详情',
+    { confirmButtonText: '关闭', showCancelButton: false },
+  )
+}
+
+function handleAlert(feed: RemoteVideoFeed) {
+  const instName = getInstitutionName(feed.institutionId)
+  ElMessageBox.alert(
+    `${instName} · ${feed.roomName} · ${feed.patientName}\n点击后可呼叫本地医生、发起会诊或转诊流程。`,
+    '本地告警触发',
+    { confirmButtonText: '知道了', showCancelButton: false },
+  )
+}
+
+function severityTagType(s: Severity): 'danger' | 'warning' | 'success' {
+  if (s === 'CRITICAL') {
+    return 'danger'
+  }
+  if (s === 'ATTENTION') {
+    return 'warning'
+  }
+  return 'success'
+}
+
+function severityLabel(s: Severity): string {
+  if (s === 'CRITICAL') {
+    return '危重'
+  }
+  if (s === 'ATTENTION') {
+    return '关注'
+  }
+  return '平稳'
+}
+
+function fmtVital(v: number | null, unit = ''): string {
+  return v === null ? '—' : `${v}${unit}`
+}
+</script>
+
+<template>
+  <section v-loading="loading" class="feature-page grassroots-view">
+    <!-- 顶部标题 + 范围 tab -->
+    <header class="gr-header">
+      <div class="gr-header__title">
+        <h1 class="page-title">乡镇监护</h1>
+        <p class="gr-header__subtitle">
+          基层远程监护中心（演示数据） · 机构 {{ overview.stats.online }} /
+          {{ overview.stats.institutionCount }} 在线 · 视频源 {{ overview.stats.feedCount }} · 危重
+          <strong class="gr-header__critical">{{ overview.stats.criticalCount }}</strong>
+          · 关注 <strong class="gr-header__attention">{{ overview.stats.attentionCount }}</strong>
+          · 平稳 <strong>{{ overview.stats.stableCount }}</strong>
+        </p>
+      </div>
+      <div class="gr-header__right">
+        <span class="gr-live-dot" />
+        <span>实时数据 · 每 5 秒刷新</span>
+      </div>
+    </header>
+
+    <!-- 医院范围切换 -->
+    <div class="gr-scopes">
+      <button
+        v-for="tab in SCOPE_TABS"
+        :key="tab.key"
+        type="button"
+        class="gr-scope"
+        :class="{ 'is-active': scopeKey === tab.key }"
+        @click="switchScope(tab.key)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <!-- 主体区域：左栏机构 + 右视频墙 -->
+    <div class="gr-body">
+      <!-- 左栏：机构列表 -->
+      <aside class="gr-inst-list">
+        <div class="gr-inst-list__title">机构列表</div>
+        <button
+          v-for="inst in institutionList"
+          :key="inst.id"
+          type="button"
+          class="gr-inst"
+          :class="{
+            'is-active': selectedInstId === inst.id,
+            'is-county': inst.type === 'COUNTY_HOSPITAL',
+          }"
+          @click="selectInstitution(inst)"
+        >
+          <span class="gr-inst__name">{{ inst.name }}</span>
+          <span class="gr-inst__meta">
+            <span
+              class="gr-inst__dot"
+              :class="{ 'is-online': inst.online, 'is-offline': !inst.online }"
+            />
+            {{ inst.online ? '在线' : '离线' }} · {{ inst.patientCount }} 床
+          </span>
+        </button>
+        <div v-if="selectedInstId" class="gr-inst-hint">再次点击可取消筛选</div>
+      </aside>
+
+      <!-- 中央：视频墙 -->
+      <section class="gr-video-wall">
+        <div v-if="displayFeeds.length === 0" class="gr-empty">
+          该机构暂无远程视频源
+        </div>
+        <RemoteVideoCard
+          v-for="feed in displayFeeds"
+          :key="feed.id"
+          :feed="feed"
+          :institution-name="getInstitutionName(feed.institutionId)"
+          class="gr-video-wall__item"
+          @click="handleCardClick"
+          @alert="handleAlert"
+        />
+      </section>
+    </div>
+
+    <!-- 体征筛选 tab -->
+    <div class="gr-filters">
+      <button
+        v-for="tab in FILTER_TABS"
+        :key="tab.key"
+        type="button"
+        class="gr-filter"
+        :class="{ 'is-active': filterKey === tab.key }"
+        @click="filterKey = tab.key"
+      >
+        <span class="gr-filter__label">{{ tab.label }}</span>
+        <span class="gr-filter__count">
+          {{
+            tab.key === 'ALL'
+              ? overview.vitals.length
+              : overview.vitals.filter((v) => v.severity === tab.key).length
+          }}
+        </span>
+      </button>
+    </div>
+
+    <!-- 体征一览表 -->
+    <section class="gr-table">
+      <header class="gr-table__header">
+        <h2>体征一览</h2>
+        <span class="gr-table__hint">共 {{ filteredVitals.length }} 条监护来源</span>
+      </header>
+      <el-table :data="filteredVitals" stripe size="default">
+        <el-table-column prop="source" label="来源" width="180" show-overflow-tooltip />
+        <el-table-column prop="patientName" label="患者" width="160" show-overflow-tooltip />
+        <el-table-column prop="diagnosis" label="诊断" min-width="200" show-overflow-tooltip />
+        <el-table-column label="HR" width="80" align="center">
+          <template #default="{ row }">{{ fmtVital(row.hr) }}</template>
+        </el-table-column>
+        <el-table-column label="SpO₂" width="80" align="center">
+          <template #default="{ row }">{{ fmtVital(row.spo2, '%') }}</template>
+        </el-table-column>
+        <el-table-column label="RR" width="70" align="center">
+          <template #default="{ row }">{{ fmtVital(row.rr) }}</template>
+        </el-table-column>
+        <el-table-column label="体温" width="80" align="center">
+          <template #default="{ row }">{{ fmtVital(row.temp, '℃') }}</template>
+        </el-table-column>
+        <el-table-column label="血压" width="110" align="center">
+          <template #default="{ row }">{{ row.nibp }}</template>
+        </el-table-column>
+        <el-table-column label="NEWS" width="80" align="center">
+          <template #default="{ row }">
+            <span
+              class="gr-news"
+              :class="{
+                'gr-news--critical': row.news >= 7,
+                'gr-news--attention': row.news >= 4 && row.news < 7,
+              }"
+            >
+              {{ row.news }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="severityTagType(row.severity)" size="small">
+              {{ severityLabel(row.severity) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+  </section>
+</template>
+
+<style scoped lang="scss">
+.grassroots-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-xl);
+}
+
+/* --- 顶部标题 --- */
+.gr-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--spacing-md);
+
+  &__title {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__subtitle {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--el-text-color-secondary);
+
+    strong {
+      color: var(--el-text-color-primary);
+      font-weight: 600;
+
+      &.gr-header__critical {
+        color: var(--el-color-danger);
+      }
+
+      &.gr-header__attention {
+        color: var(--el-color-warning);
+      }
+    }
+  }
+
+  &__right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+}
+
+.gr-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  animation: gr-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes gr-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* --- 范围 tab --- */
+.gr-scopes {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs);
+  border-radius: var(--border-radius-base);
+  background: var(--color-bg-container);
+}
+
+.gr-scope {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary);
+    color: #fff;
+  }
+}
+
+/* --- 主体区域 --- */
+.gr-body {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: var(--spacing-md);
+}
+
+/* --- 左栏机构 --- */
+.gr-inst-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm);
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &__title {
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+}
+
+.gr-inst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color-lighter);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary);
+  }
+
+  &.is-county {
+    .gr-inst__name::before {
+      content: '🏥 ';
+    }
+  }
+
+  &__name {
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--font-size-xs);
+    color: var(--el-text-color-secondary);
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+
+    &.is-online {
+      background: var(--el-color-success);
+    }
+
+    &.is-offline {
+      background: var(--el-text-color-placeholder);
+    }
+  }
+}
+
+.gr-inst-hint {
+  margin-top: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+
+/* --- 视频墙 --- */
+.gr-video-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-sm);
+
+  &__item {
+    min-width: 0;
+  }
+}
+
+.gr-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  border: 1px dashed var(--el-border-color);
+  color: var(--el-text-color-secondary);
+  font-size: var(--font-size-sm);
+  grid-column: 1 / -1;
+}
+
+/* --- 筛选 tab --- */
+.gr-filters {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs);
+  border-radius: var(--border-radius-base);
+  background: var(--color-bg-container);
+}
+
+.gr-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary);
+    color: #fff;
+
+    .gr-filter__count {
+      background: rgb(255 255 255 / 28%);
+      color: #fff;
+    }
+  }
+
+  &__label {
+    font-weight: 500;
+  }
+
+  &__count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--el-fill-color-light);
+    color: var(--el-text-color-secondary);
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+  }
+}
+
+/* --- 体征表 --- */
+.gr-table {
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: var(--spacing-sm);
+
+    h2 {
+      margin: 0;
+      font-size: var(--font-size-base);
+      font-weight: 600;
+    }
+  }
+
+  &__hint {
+    font-size: var(--font-size-xs);
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.gr-news {
+  font-weight: 600;
+
+  &--critical {
+    color: var(--el-color-danger);
+  }
+
+  &--attention {
+    color: var(--el-color-warning);
+  }
+}
+</style>

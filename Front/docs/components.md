@@ -1,0 +1,44 @@
+# 通用组件
+
+业务组件目前都没有达到全局注册条件，所以没有在 `src/main.ts` 里注册。
+
+## SearchForm
+
+- 路径：`src/shared/ui/SearchForm.vue`
+- 用途：查询区的外壳，提供查询和重置按钮。
+- 插槽：默认插槽，放入 `el-form-item`。
+- 事件：`search`、`reset`。
+
+```vue
+<SearchForm @search="search" @reset="reset">
+  <el-form-item label="名称">
+    <el-input v-model="query.keyword" @input="searchDebounced" />
+  </el-form-item>
+</SearchForm>
+```
+
+## DataTable
+
+- 路径：`src/shared/ui/DataTable.vue`
+- 用途：带加载、空状态和分页的表格外壳。表格高度跟随容器，表体内部滚动。
+- Props：`data`、`loading`、`total`、`pageNum`、`pageSize`、`rowKey`（默认 `id`）。
+- 事件：`pageChange`、`pageSizeChange`。
+- 插槽：默认插槽放列定义，`toolbar` 放表格上方按钮。
+
+```vue
+<DataTable
+  :data="list"
+  :loading="loading"
+  :total="total"
+  :page-num="pageNum"
+  :page-size="pageSize"
+  @page-change="handlePageChange"
+  @page-size-change="handlePageSizeChange"
+>
+  <el-table-column prop="name" label="名称" />
+</DataTable>
+```
+
+## 指令
+
+`v-permission` 定义在 `src/directives/permission-directive.ts`。传入一个权限码或权限码数组，权限变化后会重新判断并隐藏元素。
