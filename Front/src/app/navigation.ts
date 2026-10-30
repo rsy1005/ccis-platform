@@ -1,6 +1,14 @@
 import type { Component } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import { Bell, DataAnalysis, FirstAidKit, MapLocation, VideoCamera } from '@element-plus/icons-vue'
+import {
+  Bell,
+  DataAnalysis,
+  FirstAidKit,
+  MapLocation,
+  Notebook,
+  Setting,
+  VideoCamera,
+} from '@element-plus/icons-vue'
 
 export interface NavItem {
   id: string
@@ -38,7 +46,12 @@ export const navGroups: NavGroup[] = [
     icon: Bell,
     items: [
       { id: 'warning', label: '预警总览', path: '/warning' },
-      { id: 'warning-departments', label: '科室监控', path: '/warning/departments' },
+      {
+        id: 'warning-departments',
+        label: '科室监控',
+        path: '/warning/departments',
+        matchPrefixes: ['/warning/departments/'],
+      },
       { id: 'patients-focus', label: '重点关注', path: '/warning/focus-patients' },
     ],
   },
@@ -69,6 +82,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'quality', label: '质控整改看板', path: '/medical-quality' },
       { id: 'quality-reports', label: '业务统计', path: '/medical-quality/reports' },
+      { id: 'quality-standards', label: '质控标准管理', path: '/medical-quality/standards' },
+      { id: 'quality-rules', label: '质控规则管理', path: '/medical-quality/rules' },
     ],
   },
   {
@@ -76,6 +91,46 @@ export const navGroups: NavGroup[] = [
     label: '基层医声 Dr.',
     icon: VideoCamera,
     items: [{ id: 'dr-videos', label: '视频展示', path: '/dr' }],
+  },
+  {
+    key: 'handover',
+    label: '交班中心',
+    icon: Notebook,
+    items: [
+      {
+        id: 'handover-workbench',
+        label: '交班工作台',
+        path: '/handover',
+        matchPrefixes: ['/handover/shift/'],
+      },
+      {
+        id: 'handover-board',
+        label: '患者台账',
+        path: '/handover/board',
+        matchPrefixes: ['/handover/special/'],
+      },
+      { id: 'handover-export', label: '交班本导出', path: '/handover/export' },
+      { id: 'handover-settings', label: '交班设置', path: '/handover/settings' },
+    ],
+  },
+  {
+    key: 'config',
+    label: '系统配置',
+    icon: Setting,
+    items: [
+      { id: 'config-dict', label: '基础设置', path: '/config/dict' },
+      { id: 'config-users', label: '用户管理', path: '/config/users' },
+      { id: 'config-roles', label: '角色权限', path: '/config/roles' },
+      { id: 'config-integration', label: '外部系统接入', path: '/config/integration' },
+      { id: 'config-audit', label: '操作审计日志', path: '/config/audit' },
+      { id: 'config-videos', label: '视频管理', path: '/config/videos' },
+    ],
+  },
+  {
+    key: 'gis',
+    label: '3D 态势',
+    icon: DataAnalysis,
+    items: [{ id: 'gis-map', label: '3D 态势地图', path: '/gis-map' }],
   },
 ]
 

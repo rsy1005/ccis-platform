@@ -6,12 +6,13 @@ import type {
   RiskLevel,
   TriageLevel,
 } from '@/features/emergency-dispatch/event-list/types/event'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useDebounceFn } from '@/composables/useDebounce'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
-import { mockEventList } from '@/mocks/event-mock'
+import EventDetailDrawer from '@/features/emergency-dispatch/event-list/components/EventDetailDrawer.vue'
+import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
+import { advanceEventStage, closeEvent, fetchEventList, voidEvent } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
@@ -28,8 +29,9 @@ const TRIAGE_META: Record<TriageLevel, Meta> = {
 }
 
 const STAGE_META: Record<EventStage, Meta> = {
-  created: { label: '已创建', tone: 'gray' },
-  on_scene: { label: '现场', tone: 'orange' },
+  received: { label: '接警', tone: 'blue' },
+  dispatched: { label: '出车', tone: 'orange' },
+  on_scene: { label: '到场', tone: 'orange' },
   transferring: { label: '转运', tone: 'blue' },
   arrived: { label: '到院', tone: 'green' },
 }
@@ -41,8 +43,10 @@ const RISK_META: Record<RiskLevel, Meta> = {
 }
 
 const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
+  draft: '草稿',
   ongoing: '进行中',
-  finished: '已完成',
+  closed: '已关闭',
+  voided: '已作废',
 }
 
 const TRIAGE_OPTIONS = Object.entries(TRIAGE_META).map(([value, meta]) => ({
@@ -60,16 +64,15 @@ const RISK_OPTIONS = Object.entries(RISK_META).map(([value, meta]) => ({
   label: meta.label,
 }))
 
-const PROGRESS_STEPS = ['接管', '现场', '途中', '到院']
+const PROGRESS_STEPS = ['接警', '出车', '到场', '转运', '到院']
 
 const STAGE_STEP: Record<EventStage, number> = {
-  created: 0,
-  on_scene: 1,
-  transferring: 2,
-  arrived: 3,
+  received: 0,
+  dispatched: 1,
+  on_scene: 2,
+  transferring: 3,
+  arrived: 4,
 }
-
-const router = useRouter()
 
 const query = ref({ keyword: '', triage: '', stage: '', risk: '' })
 const appliedKeyword = ref('')
@@ -77,6 +80,10 @@ const events = ref<EventRow[]>([])
 const loading = ref(false)
 const updatedAt = ref(formatDate(new Date(), 'YYYY-MM-DD HH:mm'))
 const createVisible = ref(false)
+const detailVisible = ref(false)
+const editVisible = ref(false)
+const currentRow = ref<EventRow | null>(null)
+const detailId = ref<number | null>(null)
 
 const applyKeyword = useDebounceFn(() => {
   appliedKeyword.value = query.value.keyword.trim()
@@ -114,7 +121,7 @@ async function load() {
   }
   loading.value = true
   try {
-    events.value = await mockEventList()
+    events.value = await fetchEventList()
     updatedAt.value = formatDate(new Date(), 'YYYY-MM-DD HH:mm')
   } finally {
     loading.value = false
@@ -154,20 +161,63 @@ function timeText(value: string) {
   return formatDate(value, 'HH:mm')
 }
 
-function handleDispatch() {
-  void router.push({ name: 'dispatch-list' })
-}
-
-function handleRegister() {
-  void router.push({ name: 'patient-register' })
-}
-
-function handleCreated() {
-  ElMessage.success('新增急救事件成功（演示）')
-}
-
 function handleCreate() {
   createVisible.value = true
+}
+
+async function handleCreated() {
+  ElMessage.success('新增急救事件成功（演示）')
+  await load()
+}
+
+function handleDetail(row: EventRow) {
+  detailId.value = row.id
+  detailVisible.value = true
+}
+
+function handleEdit(row: EventRow) {
+  currentRow.value = row
+  editVisible.value = true
+}
+
+async function handleUpdated() {
+  await load()
+}
+
+async function handleAdvance(row: EventRow) {
+  await advanceEventStage(row.id)
+  ElMessage.success('状态已推进（演示）')
+  await load()
+}
+
+async function handleClose(row: EventRow) {
+  try {
+    await ElMessageBox.confirm(`确认关闭事件「${row.eventNo}」？关闭后不再接受推进。`, '关闭事件', {
+      confirmButtonText: '确认关闭',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  await closeEvent(row.id)
+  ElMessage.success('事件已关闭（演示）')
+  await load()
+}
+
+async function handleVoid(row: EventRow) {
+  try {
+    await ElMessageBox.confirm(
+      `确认作废事件「${row.eventNo}」？作废后保留痕迹，不再参与推进。`,
+      '作废事件',
+      { confirmButtonText: '作废', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  await voidEvent(row.id)
+  ElMessage.success('事件已作废（演示）')
+  await load()
 }
 </script>
 
@@ -307,21 +357,51 @@ function handleCreate() {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120">
+        <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
-            <div v-if="row.status === 'ongoing'" class="row-actions">
-              <el-button link type="primary" @click="handleDispatch"> 出警处理 </el-button>
-              <el-button v-if="!row.patientNo" link type="primary" @click="handleRegister">
-                登记
+            <div class="row-actions">
+              <el-button link type="primary" @click="handleDetail(row)"> 详情 </el-button>
+              <el-button
+                v-if="row.status === 'ongoing' && row.stage !== 'arrived'"
+                link
+                type="primary"
+                @click="handleAdvance(row)"
+              >
+                推进
+              </el-button>
+              <el-button
+                v-if="row.status === 'ongoing' || row.status === 'draft'"
+                link
+                type="primary"
+                @click="handleEdit(row)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="row.status === 'ongoing'"
+                link
+                type="warning"
+                @click="handleClose(row)"
+              >
+                关闭
+              </el-button>
+              <el-button
+                v-if="row.status === 'ongoing' || row.status === 'draft'"
+                link
+                type="danger"
+                @click="handleVoid(row)"
+              >
+                作废
               </el-button>
             </div>
-            <span v-else class="is-empty">—</span>
           </template>
         </el-table-column>
       </el-table>
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleCreated" />
+    <EventDetailDrawer v-model="detailVisible" :event-id="detailId" />
+    <EventEditDialog v-model="editVisible" :row="currentRow" @updated="handleUpdated" />
   </section>
 </template>
 

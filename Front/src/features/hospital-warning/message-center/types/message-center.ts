@@ -1,8 +1,11 @@
-export type MessageCategory = '预警' | '会诊' | '系统' | '任务'
+/** 消息分类 */
+export type MessageCategory = 'warning' | 'consultation' | 'system' | 'task'
 
-export type MessageFilter = '全部' | MessageCategory
+/** 消息分类筛选项，all 表示全部 */
+export type MessageFilter = 'all' | MessageCategory
 
-export type MessageLevel = 'I级' | 'II级' | 'III级' | ''
+/** 消息级别 */
+export type MessageLevel = 'level1' | 'level2' | 'level3' | ''
 
 export interface MessageTarget {
   path: string
@@ -15,10 +18,16 @@ export interface MessageRow {
   level: MessageLevel
   title: string
   description: string
-  /** 相对时间文案，如「6分钟前」 */
-  relativeTime: string
-  /** 消息默认未读状态，已读记录由消息中心 store 持久化 */
-  unread: boolean
+  /** 服务端创建时间，展示时由前端格式化，不再依赖相对时间字段 */
+  createdAt: string
+  /** 已读时间，null 表示未读 */
+  readAt: string | null
   /** 点击消息后的跳转目标 */
   target: MessageTarget
+}
+
+/** 未读统计（GET /messages/unread-count） */
+export interface MessageUnreadCount {
+  unreadCount: number
+  total: number
 }

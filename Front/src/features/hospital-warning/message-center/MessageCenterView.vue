@@ -17,49 +17,72 @@ import {
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  MESSAGE_CATEGORY_LABELS,
+  MESSAGE_FILTER_LABELS,
+  MESSAGE_LEVEL_LABELS,
+} from '@/features/hospital-warning/message-center/constants/message-center-theme'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { formatDate } from '@/utils/format-date'
 
-const FILTERS: MessageFilter[] = ['全部', '预警', '会诊', '系统', '任务']
+const FILTERS: MessageFilter[] = ['all', 'warning', 'consultation', 'system', 'task']
 
 const CATEGORY_ICONS: Record<MessageCategory, Component> = {
-  预警: WarningFilled,
-  会诊: ChatDotRound,
-  系统: Setting,
-  任务: Tickets,
+  warning: WarningFilled,
+  consultation: ChatDotRound,
+  system: Setting,
+  task: Tickets,
 }
 
 const CATEGORY_TONES: Record<MessageCategory, string> = {
-  预警: 'is-alert',
-  会诊: 'is-consult',
-  系统: 'is-system',
-  任务: 'is-task',
+  warning: 'is-alert',
+  consultation: 'is-consult',
+  system: 'is-system',
+  task: 'is-task',
 }
 
 const LEVEL_TONES: Record<Exclude<MessageLevel, ''>, string> = {
-  I级: 'level--danger',
-  II级: 'level--warning',
-  III级: 'level--info',
+  level1: 'level--danger',
+  level2: 'level--warning',
+  level3: 'level--info',
 }
 
 const route = useRoute()
 const router = useRouter()
 const messageStore = useMessageCenterStore()
-const activeFilter = ref<MessageFilter>('全部')
+const activeFilter = ref<MessageFilter>('all')
+/** 只看未读：便于在已读/未读混杂时快速定位待处理消息 */
+const onlyUnread = ref(false)
+
+const totalCount = computed(() => messageStore.messages.length)
+
+/** 未读数以 GET /messages/unread-count 返回值为准 */
+const unreadTotal = computed(() => messageStore.unreadCount)
+
+const readCount = computed(() => totalCount.value - unreadTotal.value)
 
 const filterOptions = computed(() =>
-  FILTERS.map((value) => ({
-    value,
-    count: value === '全部' ? messageStore.messages.length : messageStore.countByCategory(value),
-    unread: value === '全部' ? messageStore.unreadCount : messageStore.unreadByCategory(value),
-  })),
+  FILTERS.map((value) => {
+    const rows =
+      value === 'all'
+        ? messageStore.messages
+        : messageStore.messages.filter((item) => item.category === value)
+    return {
+      value,
+      label: MESSAGE_FILTER_LABELS[value],
+      count: rows.length,
+      unread: rows.filter((item) => item.readAt === null).length,
+    }
+  }),
 )
 
-const visibleMessages = computed(() =>
-  activeFilter.value === '全部'
-    ? messageStore.messages
-    : messageStore.messages.filter((item) => item.category === activeFilter.value),
-)
+const visibleMessages = computed(() => {
+  const rows =
+    activeFilter.value === 'all'
+      ? messageStore.messages
+      : messageStore.messages.filter((item) => item.category === activeFilter.value)
+  return onlyUnread.value ? rows.filter((item) => item.readAt === null) : rows
+})
 
 const refreshedText = computed(() =>
   messageStore.refreshedAt ? formatDate(messageStore.refreshedAt, 'HH:mm:ss') : '—',
@@ -72,23 +95,43 @@ function isFilterValue(value: unknown): value is MessageFilter {
 function applyCategoryQuery() {
   const raw = route.query.category
   const category = Array.isArray(raw) ? raw[0] : raw
-  activeFilter.value = isFilterValue(category) ? category : '全部'
+  activeFilter.value = isFilterValue(category) ? category : 'all'
 }
 
 function levelTone(level: MessageLevel) {
   return level ? LEVEL_TONES[level] : ''
 }
 
+/** 用服务端 createdAt 自行格式化，不再依赖相对时间字段 */
+function formatMessageTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const time = date.getTime()
+  if (time >= todayStart) {
+    return formatDate(date, 'HH:mm')
+  }
+  if (time >= todayStart - 86_400_000) {
+    return `昨天 ${formatDate(date, 'HH:mm')}`
+  }
+  return formatDate(date, 'MM-DD HH:mm')
+}
+
 function openMessage(row: MessageRow) {
-  messageStore.markRead(row.id)
+  if (row.readAt === null) {
+    void messageStore.markRead(row.id)
+  }
   void router.push(row.target)
 }
 
-function markAllRead() {
-  if (messageStore.unreadCount === 0) {
+async function markAllRead() {
+  if (unreadTotal.value === 0) {
     return
   }
-  messageStore.markAllRead()
+  await messageStore.markAllRead()
   ElMessage.success('已将全部消息标记为已读')
 }
 
@@ -109,8 +152,9 @@ onMounted(() => {
       <div class="message-head__intro">
         <h1 class="message-head__title">消息中心</h1>
         <p class="message-head__meta">
-          共 {{ messageStore.messages.length }} 条消息，{{ messageStore.unreadCount }} 条未读 ·
-          高等级消息优先展示
+          共 {{ totalCount }} 条消息，未读
+          <strong class="message-head__num">{{ unreadTotal }}</strong> 条 · 已读
+          <strong class="message-head__num">{{ readCount }}</strong> 条 · 高等级消息优先展示
         </p>
       </div>
       <div class="message-head__actions">
@@ -118,9 +162,16 @@ onMounted(() => {
           <el-icon class="message-live__icon"><Refresh /></el-icon>
           实时刷新 · {{ refreshedText }}
         </span>
-        <el-button :disabled="messageStore.unreadCount === 0" @click="markAllRead">
-          全部已读
-        </el-button>
+        <button
+          type="button"
+          class="status-toggle"
+          :class="{ 'is-active': onlyUnread }"
+          :aria-pressed="onlyUnread"
+          @click="onlyUnread = !onlyUnread"
+        >
+          只看未读
+        </button>
+        <el-button :disabled="unreadTotal === 0" @click="markAllRead"> 全部已读 </el-button>
       </div>
     </header>
 
@@ -133,7 +184,7 @@ onMounted(() => {
         :class="{ 'is-active': activeFilter === option.value }"
         @click="activeFilter = option.value"
       >
-        <span class="filter-chip__label">{{ option.value }}</span>
+        <span class="filter-chip__label">{{ option.label }}</span>
         <span class="filter-chip__count">{{ option.count }}</span>
         <span v-if="option.unread > 0" class="filter-chip__badge">{{ option.unread }}</span>
       </button>
@@ -145,7 +196,7 @@ onMounted(() => {
         :key="row.id"
         type="button"
         class="message-card"
-        :class="{ 'is-unread': !messageStore.isMessageRead(row.id) }"
+        :class="{ 'is-unread': row.readAt === null }"
         @click="openMessage(row)"
       >
         <span class="message-card__icon" :class="CATEGORY_TONES[row.category]">
@@ -153,27 +204,30 @@ onMounted(() => {
         </span>
         <span class="message-card__body">
           <span class="message-card__line">
-            <span class="message-tag message-tag--category">{{ row.category }}</span>
+            <span class="message-tag message-tag--category">
+              {{ MESSAGE_CATEGORY_LABELS[row.category] }}
+            </span>
             <span v-if="row.level" class="message-tag" :class="levelTone(row.level)">
-              {{ row.level }}
+              {{ MESSAGE_LEVEL_LABELS[row.level] }}
+            </span>
+            <span
+              class="message-tag message-tag--status"
+              :class="row.readAt === null ? 'is-unread' : 'is-read'"
+            >
+              {{ row.readAt === null ? '未读' : '已读' }}
             </span>
             <span class="message-card__title">{{ row.title }}</span>
-            <span
-              v-if="!messageStore.isMessageRead(row.id)"
-              class="message-card__dot"
-              aria-label="未读"
-            />
           </span>
           <span class="message-card__desc">{{ row.description }}</span>
         </span>
         <span class="message-card__side">
-          <span class="message-card__time">{{ row.relativeTime }}</span>
+          <span class="message-card__time">{{ formatMessageTime(row.createdAt) }}</span>
           <el-icon class="message-card__arrow"><ArrowRight /></el-icon>
         </span>
       </button>
 
       <p v-if="!messageStore.loading && visibleMessages.length === 0" class="message-empty">
-        暂无该分类消息
+        {{ onlyUnread ? '暂无未读消息' : '暂无该分类消息' }}
       </p>
     </div>
 
@@ -215,6 +269,12 @@ onMounted(() => {
   font-size: var(--font-size-sm);
 }
 
+.message-head__num {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .message-head__actions {
   display: flex;
   gap: var(--spacing-md);
@@ -232,6 +292,34 @@ onMounted(() => {
 
 .message-live__icon {
   color: var(--color-success);
+}
+
+.status-toggle {
+  height: 32px;
+  padding: 0 14px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.status-toggle:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary-light);
+}
+
+.status-toggle.is-active {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-light);
 }
 
 .message-filters {
@@ -384,13 +472,6 @@ onMounted(() => {
   line-height: 1.4;
 }
 
-.message-card__dot {
-  width: 7px;
-  height: 7px;
-  background: var(--color-danger);
-  border-radius: 50%;
-}
-
 .message-card__desc {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -432,6 +513,20 @@ onMounted(() => {
 
 .message-tag--category {
   color: var(--color-text-secondary);
+  background: var(--color-bg-muted);
+}
+
+.message-tag--status {
+  font-weight: 600;
+}
+
+.message-tag--status.is-unread {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.message-tag--status.is-read {
+  color: var(--color-text-placeholder);
   background: var(--color-bg-muted);
 }
 

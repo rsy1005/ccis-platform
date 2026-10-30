@@ -1,41 +1,53 @@
 import type {
+  TransferActionPayload,
+  TransferDetail,
+  TransferDraftPayload,
   TransferQuery,
-  TransferRow,
-  TransferStats,
-  TransferStatus,
+  TransferTrackNode,
 } from '@/mocks/transfer-mock'
 import type { PageQuery } from '@/shared/types/page-result'
 import {
-  mockCompleteHandover,
-  mockCreateTransfer,
-  mockReceiveTransfer,
-  mockTransferList,
-  mockTransferStats,
+  mockTransferAction,
+  mockTransferDetail,
+  mockTransfers,
+  mockTransferTrack,
+  mockUpdateTransferDraft,
 } from '@/mocks/transfer-mock'
 
-export type { TransferQuery, TransferRow, TransferStats, TransferStatus }
+export type {
+  TransferAction,
+  TransferActionPayload,
+  TransferDetail,
+  TransferDraftPayload,
+  TransferEmergency,
+  TransferQuery,
+  TransferRow,
+  TransferStatus,
+  TransferTrackNode,
+} from '@/mocks/transfer-mock'
+export { TransferVersionConflictError } from '@/mocks/transfer-mock'
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
+/** GET /transfers：服务端分页 + 多值筛选。演练环境使用本地 mock。 */
 export function fetchTransferList(params: TransferQuery & PageQuery) {
-  return mockTransferList(params)
+  return mockTransfers(params)
 }
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
-export function fetchTransferStats() {
-  return mockTransferStats()
+/** GET /transfers/{id}：转诊详情，独立请求。 */
+export function fetchTransferDetail(id: number): Promise<TransferDetail> {
+  return mockTransferDetail(id)
 }
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
-export function createTransfer(payload: { transferNo: string }) {
-  return mockCreateTransfer(payload)
+/** GET /transfers/{id}/track：转诊轨迹。 */
+export function fetchTransferTrack(id: number): Promise<TransferTrackNode[]> {
+  return mockTransferTrack(id)
 }
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
-export function receiveTransfer(payload: { transferNo: string }) {
-  return mockReceiveTransfer(payload)
+/** PUT /transfers/{id}：修改转诊草稿（仅 DRAFT）。 */
+export function updateTransferDraft(id: number, payload: TransferDraftPayload) {
+  return mockUpdateTransferDraft(id, payload)
 }
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
-export function completeHandover(payload: { transferNo: string; patientDestination?: string }) {
-  return mockCompleteHandover(payload)
+/** POST /transfers/{id}/actions：动作式状态流转，payload 携带 version。 */
+export function transferAction(id: number, payload: TransferActionPayload) {
+  return mockTransferAction(id, payload)
 }

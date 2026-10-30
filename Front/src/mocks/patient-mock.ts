@@ -1,6 +1,7 @@
 import type {
   DutyShift,
   PatientRow,
+  PatientUpdatePayload,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
 
@@ -212,4 +213,23 @@ export async function mockDutyShift() {
     ...dutyShift,
     doctors: dutyShift.doctors.map((doctor) => ({ ...doctor })),
   }
+}
+
+/** 患者信息修改（字段白名单）。 */
+export async function mockUpdatePatient(
+  id: number,
+  payload: PatientUpdatePayload,
+): Promise<PatientRow> {
+  await mockDelay(250)
+  const row = patientRows.find((item) => item.id === id)
+  if (!row) {
+    throw new Error('患者不存在或已被删除。')
+  }
+  row.name = payload.name
+  row.gender = payload.gender
+  row.age = payload.age
+  row.phone = payload.phone
+  row.bedNo = payload.bedNo || null
+  row.chiefComplaint = payload.chiefComplaint
+  return { ...row }
 }

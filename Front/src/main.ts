@@ -4,6 +4,7 @@ import { createApp } from 'vue'
 import { restoreSession, setupDictionaries } from '@/app/bootstrap'
 import router from '@/app/router'
 import { clearSession } from '@/app/session'
+import { setupVersionWatch } from '@/app/version-watch'
 import { permissionDirective } from '@/directives/permission-directive'
 import { setUnauthorizedHandler } from '@/utils/request'
 import App from './App.vue'
@@ -25,6 +26,7 @@ async function start() {
   })
 
   await restoreSession()
+  setupVersionWatch(router)
   routerReady = true
   app.use(router)
   app.use(ElementPlus)

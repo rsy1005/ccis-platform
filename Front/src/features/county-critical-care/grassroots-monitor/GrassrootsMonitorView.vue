@@ -1,15 +1,22 @@
 <script setup lang="ts">
+import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type {
   GrassrootsMonitorOverview,
   RemoteInstitution,
-  RemoteVideoFeed,
   RemoteVitalRow,
   Severity,
 } from '@/shared/api/grassroots-monitor-api'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import RemoteVideoCard from '@/features/county-critical-care/grassroots-monitor/components/RemoteVideoCard.vue'
-import { fetchGrassrootsMonitor, tickGrassrootsSnapshot } from '@/shared/api/grassroots-monitor-api'
+import {
+  createMonitorConsultation,
+  fetchGrassrootsMonitor,
+  fetchMonitorConsultations,
+  fetchMonitorJoinUrl,
+  tickGrassrootsSnapshot,
+} from '@/shared/api/grassroots-monitor-api'
+import { showActionError } from '@/utils/request'
 
 type ScopeKey = 'HX' | 'NJ1' | 'WY' | 'MULTI'
 
@@ -31,7 +38,6 @@ const FILTER_TABS: Array<{ key: FilterKey; label: string }> = [
 
 const overview = ref<GrassrootsMonitorOverview>({
   institutions: [],
-  feeds: [],
   vitals: [],
   stats: {
     institutionCount: 0,
@@ -42,6 +48,7 @@ const overview = ref<GrassrootsMonitorOverview>({
     stableCount: 0,
   },
 })
+const monitorSessions = ref<ConsultationRequest[]>([])
 const loading = ref(false)
 const scopeKey = ref<ScopeKey>('MULTI')
 const selectedInstId = ref<string | null>(null)
@@ -51,7 +58,15 @@ let tickTimer: ReturnType<typeof setInterval> | null = null
 async function loadOverview() {
   loading.value = true
   try {
-    overview.value = await fetchGrassrootsMonitor()
+    const [overviewData, sessions] = await Promise.all([
+      fetchGrassrootsMonitor(),
+      fetchMonitorConsultations(),
+    ])
+    overview.value = overviewData
+    overview.value.stats.feedCount = sessions.length
+    monitorSessions.value = sessions
+  } catch (error) {
+    showActionError(error)
   } finally {
     loading.value = false
   }
@@ -103,20 +118,18 @@ const scopedInstitutions = computed<RemoteInstitution[]>(() => {
 /** 机构列表（用于左侧导航） */
 const institutionList = computed(() => scopedInstitutions.value)
 
-/** 根据选中机构和范围 tab 筛选视频 */
-const displayFeeds = computed<RemoteVideoFeed[]>(() => {
-  const feeds = overview.value.feeds
-  let filtered: RemoteVideoFeed[]
+/** 根据选中机构和范围 tab 筛选视频会话（会诊接口驱动） */
+const displayFeeds = computed<ConsultationRequest[]>(() => {
   if (selectedInstId.value) {
-    filtered = feeds.filter((f) => f.institutionId === selectedInstId.value)
-  } else {
-    // 默认显示左栏中前 2 家乡镇卫生院的视频
-    const townIds = institutionList.value
-      .filter((i) => i.type === 'TOWN_HEALTH')
-      .map((i) => i.id)
-    filtered = feeds.filter((f) => townIds.includes(f.institutionId))
+    const selected = institutionList.value.find((i) => i.id === selectedInstId.value)
+    if (!selected) {
+      return []
+    }
+    return monitorSessions.value.filter((f) => f.organizationName === selected.name)
   }
-  return filtered
+  // 默认显示左栏中乡镇卫生院的视频
+  const townNames = institutionList.value.filter((i) => i.type === 'TOWN_HEALTH_CENTER').map((i) => i.name)
+  return monitorSessions.value.filter((f) => townNames.includes(f.organizationName))
 })
 
 /** 根据 severity 筛选 vitals */
@@ -127,10 +140,6 @@ const filteredVitals = computed<RemoteVitalRow[]>(() => {
   return overview.value.vitals.filter((v) => v.severity === filterKey.value)
 })
 
-function getInstitutionName(id: string): string {
-  return overview.value.institutions.find((i) => i.id === id)?.name ?? '未知机构'
-}
-
 function selectInstitution(inst: RemoteInstitution) {
   selectedInstId.value = selectedInstId.value === inst.id ? null : inst.id
 }
@@ -140,19 +149,44 @@ function switchScope(scope: ScopeKey) {
   selectedInstId.value = null
 }
 
-function handleCardClick(feed: RemoteVideoFeed) {
-  const instName = getInstitutionName(feed.institutionId)
-  ElMessageBox.alert(
-    `机构：${instName}\n病房：${feed.roomName}\n患者：${feed.patientName}\n在线状态：${feed.online ? '在线' : '离线'}`,
-    '远程视频详情',
-    { confirmButtonText: '关闭', showCancelButton: false },
-  )
+/** 获取入会链接（短时效现签）。 */
+async function handleCardClick(feed: ConsultationRequest) {
+  try {
+    const joinUrl = await fetchMonitorJoinUrl(feed.id)
+    await ElMessageBox.alert(
+      `机构：${feed.organizationName}\n病房：${feed.roomName ?? '—'}\n患者：${feed.patientName}\n入会链接：${joinUrl}`,
+      '远程视频详情',
+      { confirmButtonText: '关闭', showCancelButton: false },
+    )
+  } catch (error) {
+    showActionError(error)
+  }
 }
 
-function handleAlert(feed: RemoteVideoFeed) {
-  const instName = getInstitutionName(feed.institutionId)
+/** 发起远程监护会诊（bizCategory=MONITOR）。 */
+async function handleStartConsultation(feed: ConsultationRequest) {
+  try {
+    await ElMessageBox.confirm(
+      `确认为患者「${feed.patientName}」发起远程监护会诊？`,
+      '发起远程会诊',
+      { confirmButtonText: '发起', cancelButtonText: '取消', type: 'info' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await createMonitorConsultation(feed)
+    ElMessage.success(`已为患者 ${feed.patientName} 发起远程监护会诊`)
+    monitorSessions.value = await fetchMonitorConsultations()
+    overview.value.stats.feedCount = monitorSessions.value.length
+  } catch (error) {
+    showActionError(error)
+  }
+}
+
+function handleAlert(feed: ConsultationRequest) {
   ElMessageBox.alert(
-    `${instName} · ${feed.roomName} · ${feed.patientName}\n点击后可呼叫本地医生、发起会诊或转诊流程。`,
+    `${feed.organizationName} · ${feed.roomName ?? '—'} · ${feed.patientName}\n点击后可呼叫本地医生、发起会诊或转诊流程。`,
     '本地告警触发',
     { confirmButtonText: '知道了', showCancelButton: false },
   )
@@ -193,8 +227,8 @@ function fmtVital(v: number | null, unit = ''): string {
           基层远程监护中心（演示数据） · 机构 {{ overview.stats.online }} /
           {{ overview.stats.institutionCount }} 在线 · 视频源 {{ overview.stats.feedCount }} · 危重
           <strong class="gr-header__critical">{{ overview.stats.criticalCount }}</strong>
-          · 关注 <strong class="gr-header__attention">{{ overview.stats.attentionCount }}</strong>
-          · 平稳 <strong>{{ overview.stats.stableCount }}</strong>
+          · 关注 <strong class="gr-header__attention">{{ overview.stats.attentionCount }}</strong> ·
+          平稳 <strong>{{ overview.stats.stableCount }}</strong>
         </p>
       </div>
       <div class="gr-header__right">
@@ -229,7 +263,7 @@ function fmtVital(v: number | null, unit = ''): string {
           class="gr-inst"
           :class="{
             'is-active': selectedInstId === inst.id,
-            'is-county': inst.type === 'COUNTY_HOSPITAL',
+            'is-county': inst.type === 'HOSPITAL',
           }"
           @click="selectInstitution(inst)"
         >
@@ -247,16 +281,15 @@ function fmtVital(v: number | null, unit = ''): string {
 
       <!-- 中央：视频墙 -->
       <section class="gr-video-wall">
-        <div v-if="displayFeeds.length === 0" class="gr-empty">
-          该机构暂无远程视频源
-        </div>
+        <div v-if="displayFeeds.length === 0" class="gr-empty">该机构暂无远程视频源</div>
         <RemoteVideoCard
           v-for="feed in displayFeeds"
           :key="feed.id"
-          :feed="feed"
-          :institution-name="getInstitutionName(feed.institutionId)"
+          :session="feed"
+          :institution-name="feed.organizationName"
           class="gr-video-wall__item"
           @click="handleCardClick"
+          @start="handleStartConsultation"
           @alert="handleAlert"
         />
       </section>

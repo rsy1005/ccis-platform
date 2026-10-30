@@ -10,16 +10,6 @@ const router = useRouter()
 const activeGroup = computed(() => findNavGroup(route.path, route.query))
 const activeItem = computed(() => findNavItem(route.path, route.query))
 const tabs = computed<NavItem[]>(() => activeGroup.value?.items ?? [])
-const groupTarget = computed(() => {
-  const first = activeGroup.value?.items[0]
-  return first ? { path: first.path, query: first.query } : undefined
-})
-const pageTitle = computed(() => {
-  if (typeof route.meta.title === 'string' && route.meta.title) {
-    return route.meta.title
-  }
-  return activeItem.value?.label ?? ''
-})
 
 function openTab(item: NavItem) {
   if (item.id === activeItem.value?.id) {
@@ -31,13 +21,6 @@ function openTab(item: NavItem) {
 
 <template>
   <div class="page-chrome">
-    <el-breadcrumb class="page-chrome__breadcrumb" separator="/">
-      <el-breadcrumb-item :to="{ path: '/dispatch' }"> 首页 </el-breadcrumb-item>
-      <el-breadcrumb-item v-if="activeGroup" :to="groupTarget">
-        {{ activeGroup.label }}
-      </el-breadcrumb-item>
-      <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
-    </el-breadcrumb>
     <div v-if="tabs.length" class="page-chrome__tabs" role="tablist" aria-label="二级导航">
       <button
         v-for="item in tabs"
@@ -63,21 +46,6 @@ function openTab(item: NavItem) {
   padding: 10px 24px 0;
   background: var(--color-bg-container);
   border-bottom: 1px solid var(--color-border);
-}
-
-.page-chrome__breadcrumb {
-  height: 26px;
-  font-size: var(--font-size-sm);
-}
-
-.page-chrome__breadcrumb :deep(.el-breadcrumb__inner) {
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-
-.page-chrome__breadcrumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-  color: var(--color-text);
-  font-weight: 500;
 }
 
 .page-chrome__tabs {

@@ -1,43 +1,60 @@
 <script setup lang="ts">
 import type {
+  QualityExportFormat,
+  QualityExportTask,
   QualityPeriod,
-  QualityReportFilter,
   QualityReportRow,
   QualityStatisticsData,
 } from './types/quality-statistics'
-import { CircleCheck, Timer, WarningFilled } from '@element-plus/icons-vue'
+import { Aim, CircleCheck, Timer, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { mockQualityStatistics } from '@/mocks/quality-statistics-mock'
+import {
+  mockCreateQualityExport,
+  mockQualityExportTask,
+  mockQualityStatistics,
+} from '@/mocks/quality-statistics-mock'
+import DoctorQualityStats from './components/DoctorQualityStats.vue'
+import QualityDimensionStats from './components/QualityDimensionStats.vue'
+import QualityExportTaskDialog from './components/QualityExportTaskDialog.vue'
 import QualityStatusPie from './components/QualityStatusPie.vue'
 import QualityTrendChart from './components/QualityTrendChart.vue'
+import ReportCatalog from './components/ReportCatalog.vue'
+import StandardComplianceStats from './components/StandardComplianceStats.vue'
+import {
+  QUALITY_PERIOD_LABELS,
+  QUALITY_PERIOD_OPTIONS,
+} from './constants/quality-statistics-options'
 
-const PERIOD_OPTIONS: QualityPeriod[] = ['日', '周', '月', '自定义']
-
-const REPORT_FILTERS: QualityReportFilter[] = ['全部', '业务量', '时效', '病种', '机构', '质控']
+const PERIOD_OPTIONS = QUALITY_PERIOD_OPTIONS
 
 const KPI_ICONS = {
   closedRate: CircleCheck,
   onTimeRate: Timer,
+  standardRate: Aim,
   weekFound: WarningFilled,
 }
 
 const router = useRouter()
 
-const period = ref<QualityPeriod>('周')
+const period = ref<QualityPeriod>('week')
 const customRange = ref<[string, string] | null>(['2026/9/24', '2026/10/23'])
-const reportFilter = ref<QualityReportFilter>('全部')
 const data = ref<QualityStatisticsData | null>(null)
 const loading = ref(false)
+const exportVisible = ref(false)
+const exportCreating = ref(false)
+const exportTask = ref<QualityExportTask | null>(null)
+
+let exportTimer: ReturnType<typeof setTimeout> | undefined
 
 const kpis = computed(() => data.value?.kpis ?? [])
 const statusSlices = computed(() => data.value?.statusSlices ?? [])
 const trend = computed(() => data.value?.trend ?? [])
-const reports = computed(() => data.value?.reports ?? [])
+const doctorDepartments = computed(() => data.value?.doctorDepartmentOptions ?? [])
 
 const periodLabel = computed(() => {
-  if (period.value !== '自定义') {
+  if (period.value !== 'custom') {
     return data.value?.periodLabel ?? ''
   }
   if (!customRange.value) {
@@ -46,12 +63,8 @@ const periodLabel = computed(() => {
   return `${customRange.value[0]} - ${customRange.value[1]}`
 })
 
-const periodTitle = computed(() => (period.value === '自定义' ? '自定义' : period.value))
-
-const filteredReports = computed(() =>
-  reports.value.filter(
-    (row) => reportFilter.value === '全部' || row.category === reportFilter.value,
-  ),
+const periodTitle = computed(() =>
+  period.value === 'custom' ? '自定义' : QUALITY_PERIOD_LABELS[period.value],
 )
 
 async function load() {
@@ -63,16 +76,54 @@ async function load() {
   }
 }
 
-function exportLedger() {
-  ElMessage.success('质控整改台账导出任务已创建，可在报表目录下载')
+function clearExportTimer() {
+  if (exportTimer) {
+    clearTimeout(exportTimer)
+    exportTimer = undefined
+  }
 }
 
-function exportReport(row: QualityReportRow, format: string) {
-  if (row.pending) {
-    ElMessage.warning(`「${row.name}」数据待接入，暂不能导出`)
-    return
+async function pollExport(taskId: string) {
+  try {
+    const task = await mockQualityExportTask(taskId)
+    exportTask.value = task
+    if (task.status === 'running') {
+      exportTimer = setTimeout(() => {
+        void pollExport(taskId)
+      }, 400)
+      return
+    }
+    ElMessage.success(`「${task.name}」${task.format} 导出完成`)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出任务查询失败')
   }
-  ElMessage.success(`正在导出「${row.name}」· ${format}`)
+}
+
+async function startExport(reportCode: string, reportName: string, format: QualityExportFormat) {
+  clearExportTimer()
+  exportVisible.value = true
+  exportCreating.value = true
+  exportTask.value = null
+  try {
+    const task = await mockCreateQualityExport({ reportCode, reportName, format })
+    exportTask.value = task
+    exportTimer = setTimeout(() => {
+      void pollExport(task.taskId)
+    }, 400)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '创建导出任务失败')
+    exportVisible.value = false
+  } finally {
+    exportCreating.value = false
+  }
+}
+
+function exportLedger() {
+  void startExport('QC_LEDGER', '质控整改台账', 'XLSX')
+}
+
+function handleReportExport(row: QualityReportRow, format: QualityExportFormat) {
+  void startExport(row.code, row.name, format)
 }
 
 function goBoard() {
@@ -83,8 +134,25 @@ watch(period, () => {
   void load()
 })
 
+watch(exportVisible, (visible) => {
+  if (!visible) {
+    clearExportTimer()
+    return
+  }
+  const task = exportTask.value
+  if (task?.status === 'running' && !exportTimer) {
+    exportTimer = setTimeout(() => {
+      void pollExport(task.taskId)
+    }, 400)
+  }
+})
+
 onMounted(() => {
   void load()
+})
+
+onBeforeUnmount(() => {
+  clearExportTimer()
 })
 </script>
 
@@ -128,17 +196,23 @@ onMounted(() => {
       </section>
     </div>
 
+    <QualityDimensionStats :period="period" />
+
+    <DoctorQualityStats :departments="doctorDepartments" />
+
+    <StandardComplianceStats />
+
     <section class="panel period-panel">
       <h2 class="panel__title">统计周期</h2>
       <div class="period-panel__body">
         <el-radio-group v-model="period">
           <el-radio-button v-for="option in PERIOD_OPTIONS" :key="option" :value="option">
-            {{ option }}
+            {{ QUALITY_PERIOD_LABELS[option] }}
           </el-radio-button>
         </el-radio-group>
 
         <el-date-picker
-          v-if="period === '自定义'"
+          v-if="period === 'custom'"
           v-model="customRange"
           type="daterange"
           value-format="YYYY/MM/DD"
@@ -150,47 +224,13 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="panel report-panel">
-      <div class="report-panel__head">
-        <h2 class="panel__title">报表目录</h2>
-        <span class="report-panel__badge">仅质控可用</span>
-      </div>
+    <ReportCatalog @export="handleReportExport" />
 
-      <el-tabs v-model="reportFilter" class="report-panel__tabs">
-        <el-tab-pane v-for="tab in REPORT_FILTERS" :key="tab" :label="tab" :name="tab" />
-      </el-tabs>
-
-      <el-table :data="filteredReports" class="report-panel__table">
-        <el-table-column label="报表名称" min-width="190">
-          <template #default="{ row }: { row: QualityReportRow }">
-            <div class="report-name">
-              <span>{{ row.name }}</span>
-              <el-tag v-if="row.pending" size="small" type="info">待接入</el-tag>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="category" label="分类" width="100" />
-        <el-table-column prop="content" label="统计内容" min-width="360" />
-        <el-table-column prop="dimension" label="统计维度" width="120" />
-        <el-table-column label="操作" width="200" align="right">
-          <template #default="{ row }: { row: QualityReportRow }">
-            <div class="report-actions">
-              <el-button
-                v-for="format in row.formats"
-                :key="format"
-                link
-                type="primary"
-                @click="exportReport(row, format)"
-              >
-                导出 {{ format }}
-              </el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <el-empty v-if="!filteredReports.length" description="该分类暂无报表" :image-size="60" />
-    </section>
+    <QualityExportTaskDialog
+      v-model="exportVisible"
+      :task="exportTask"
+      :creating="exportCreating"
+    />
   </section>
 </template>
 
@@ -199,7 +239,6 @@ onMounted(() => {
   min-height: 100%;
   padding: 22px 26px 32px;
   color: var(--color-text);
-  background: var(--color-bg-page);
 }
 
 .page-head {
@@ -229,7 +268,7 @@ onMounted(() => {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-top: 18px;
 }
@@ -332,45 +371,6 @@ onMounted(() => {
 
 .period-panel__picker {
   max-width: 280px;
-}
-
-.report-panel {
-  margin-top: 16px;
-}
-
-.report-panel__head {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.report-panel__badge {
-  padding: 2px 8px;
-  color: var(--color-warning);
-  font-size: 11px;
-  background: var(--color-warning-bg);
-  border-radius: 4px;
-}
-
-.report-panel__tabs {
-  margin-top: 2px;
-}
-
-.report-panel__table {
-  margin-top: 4px;
-}
-
-.report-name {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.report-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
 }
 
 @media (max-width: 1280px) {

@@ -1,12 +1,18 @@
 import type { Gender } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
+import { getMonitorConsultationCount } from '@/mocks/remote-consultation-mock'
 
 /**
  * 框架演示数据。
  * 字段仅用于把基层远程监护视图跑通，不能当作正式接口字段。
  */
 
-export type InstitutionType = 'COUNTY_HOSPITAL' | 'TOWN_HEALTH' | 'VILLAGE'
+export type InstitutionType =
+  | 'HOSPITAL'
+  | 'TOWN_HEALTH_CENTER'
+  | 'VILLAGE_CLINIC'
+  | 'MATERNAL_CHILD_CENTER'
+  | 'OTHER'
 export type Severity = 'CRITICAL' | 'ATTENTION' | 'STABLE'
 
 export interface RemoteInstitution {
@@ -15,15 +21,6 @@ export interface RemoteInstitution {
   type: InstitutionType
   online: boolean
   patientCount: number
-}
-
-export interface RemoteVideoFeed {
-  id: string
-  institutionId: string
-  roomName: string
-  patientName: string
-  online: boolean
-  remoteUrl?: string
 }
 
 export interface RemoteVitalRow {
@@ -43,7 +40,6 @@ export interface RemoteVitalRow {
 
 export interface GrassrootsMonitorOverview {
   institutions: RemoteInstitution[]
-  feeds: RemoteVideoFeed[]
   vitals: RemoteVitalRow[]
   stats: {
     institutionCount: number
@@ -56,43 +52,12 @@ export interface GrassrootsMonitorOverview {
 }
 
 const INSTITUTIONS: RemoteInstitution[] = [
-  { id: 'inst-hx', name: '华西医院', type: 'COUNTY_HOSPITAL', online: true, patientCount: 3 },
-  { id: 'inst-nj1', name: '内江一院', type: 'COUNTY_HOSPITAL', online: true, patientCount: 2 },
-  { id: 'inst-wy', name: '威远县医院', type: 'COUNTY_HOSPITAL', online: true, patientCount: 4 },
-  { id: 'inst-xj', name: '威远县界牌镇卫生院', type: 'TOWN_HEALTH', online: true, patientCount: 2 },
-  { id: 'inst-yx', name: '威远县越溪镇卫生院', type: 'TOWN_HEALTH', online: true, patientCount: 2 },
-  { id: 'inst-js', name: '威远县连界镇卫生院', type: 'TOWN_HEALTH', online: true, patientCount: 1 },
-]
-
-const FEEDS: RemoteVideoFeed[] = [
-  {
-    id: 'feed-01',
-    institutionId: 'inst-xj',
-    roomName: '观察床 1',
-    patientName: '冯建军 54岁',
-    online: true,
-  },
-  {
-    id: 'feed-02',
-    institutionId: 'inst-yx',
-    roomName: '观察床 2',
-    patientName: '吴明涛 55岁',
-    online: true,
-  },
-  {
-    id: 'feed-03',
-    institutionId: 'inst-xj',
-    roomName: '观察床 3',
-    patientName: '吴明超 33岁',
-    online: true,
-  },
-  {
-    id: 'feed-04',
-    institutionId: 'inst-yx',
-    roomName: '观察床 4',
-    patientName: '冯建军 54岁',
-    online: true,
-  },
+  { id: 'inst-hx', name: '华西医院', type: 'HOSPITAL', online: true, patientCount: 3 },
+  { id: 'inst-nj1', name: '内江一院', type: 'HOSPITAL', online: true, patientCount: 2 },
+  { id: 'inst-wy', name: '威远县医院', type: 'HOSPITAL', online: true, patientCount: 4 },
+  { id: 'inst-xj', name: '威远县界牌镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 2 },
+  { id: 'inst-yx', name: '威远县越溪镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 2 },
+  { id: 'inst-js', name: '威远县连界镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 1 },
 ]
 
 const VITALS: RemoteVitalRow[] = [
@@ -130,7 +95,7 @@ const VITALS: RemoteVitalRow[] = [
     hr: 78,
     spo2: 97,
     rr: 16,
-    temp: 36.5,
+    temp: 36,
     nibp: '132/82',
     news: 2,
     severity: 'STABLE',
@@ -143,7 +108,7 @@ const VITALS: RemoteVitalRow[] = [
     hr: 88,
     spo2: 95,
     rr: 18,
-    temp: 37.2,
+    temp: 37,
     nibp: '124/76',
     news: 3,
     severity: 'STABLE',
@@ -179,7 +144,7 @@ function buildStats() {
   return {
     institutionCount: INSTITUTIONS.length,
     online: INSTITUTIONS.filter((i) => i.online).length,
-    feedCount: FEEDS.length,
+    feedCount: getMonitorConsultationCount(),
     criticalCount,
     attentionCount,
     stableCount,
@@ -190,7 +155,6 @@ export async function mockFetchGrassrootsMonitor(): Promise<GrassrootsMonitorOve
   await mockDelay(200)
   return {
     institutions: INSTITUTIONS.map((i) => ({ ...i })),
-    feeds: FEEDS.map((f) => ({ ...f })),
     vitals: VITALS.map((v) => ({ ...v })),
     stats: buildStats(),
   }
@@ -224,6 +188,15 @@ export interface GrassrootsVitalSign {
   nibp: string
 }
 
+/** 生命体征时序采样点（演示数据）。 */
+export interface GrassrootsVitalTrendPoint {
+  measuredAt: string
+  hr: number
+  spo2: number
+  rr: number
+  temp: number
+}
+
 /** 护理、用药等记录条目（档案与监护弹窗共用）。 */
 export interface GrassrootsRecordItem {
   id: string
@@ -245,6 +218,14 @@ export interface GrassrootsBedMonitor {
   severity: Severity
   diagnosis: string
   vitals: GrassrootsVitalSign
+  /** 床旁摄像头（来自设备台账 CAMERA 类型，playUrl 短时效现签） */
+  camera: {
+    cameraId: string
+    cameraName: string
+    online: boolean
+    playUrl: string
+    expireAt: string
+  }
   /** 护理记录 */
   nursingRecords: GrassrootsRecordItem[]
   /** 体位异动 */
@@ -304,7 +285,7 @@ const FEED_SEEDS: Record<string, FeedDetailSeed> = {
     bedNo: '观察床 1',
     severity: 'CRITICAL',
     diagnosis: '远程监护 · 主动触发需急诊转诊',
-    vitals: { hr: 102, spo2: 94, rr: 22, temp: 36.8, nibp: '168/98' },
+    vitals: { hr: 102, spo2: 94, rr: 22, temp: 37, nibp: '168/98' },
     phone: '13981234567',
     allergyNote: '青霉素过敏 · 无输血反应史',
     admittedAt: '2026-10-22T08:30:00',
@@ -319,7 +300,7 @@ const FEED_SEEDS: Record<string, FeedDetailSeed> = {
     bedNo: '观察床 2',
     severity: 'STABLE',
     diagnosis: '重症肺炎恢复期',
-    vitals: { hr: 88, spo2: 95, rr: 18, temp: 37.2, nibp: '124/76' },
+    vitals: { hr: 88, spo2: 95, rr: 18, temp: 37, nibp: '124/76' },
     phone: '13871230099',
     allergyNote: '无已知过敏 · 无输血反应史',
     admittedAt: '2026-10-20T14:10:00',
@@ -333,7 +314,7 @@ const FEED_SEEDS: Record<string, FeedDetailSeed> = {
     bedNo: '观察床 3',
     severity: 'ATTENTION',
     diagnosis: '先天性心脏病术后监护',
-    vitals: { hr: 118, spo2: 92, rr: 24, temp: 37.4, nibp: '152/96' },
+    vitals: { hr: 118, spo2: 92, rr: 24, temp: 37, nibp: '152/96' },
     phone: '13700981122',
     allergyNote: '磺胺类药物过敏 · 无输血反应史',
     admittedAt: '2026-10-22T07:05:00',
@@ -353,7 +334,7 @@ const DEFAULT_SEED: FeedDetailSeed = {
   bedNo: 'DEMO-001',
   severity: 'STABLE',
   diagnosis: '术后恢复期远程监护',
-  vitals: { hr: 82, spo2: 96, rr: 18, temp: 36.5, nibp: '110/65' },
+  vitals: { hr: 82, spo2: 96, rr: 18, temp: 36, nibp: '110/65' },
   phone: '13800000001',
   allergyNote: '无已知过敏 · 无输血反应史',
   admittedAt: '2026-06-24T23:20:08',
@@ -361,12 +342,30 @@ const DEFAULT_SEED: FeedDetailSeed = {
 }
 
 function seedOf(feedId: string): FeedDetailSeed {
-  return FEED_SEEDS[feedId] ?? DEFAULT_SEED
+  return FEED_SEEDS[sessionSeedKey(feedId)] ?? DEFAULT_SEED
+}
+
+/** 视频会话 ID 与演示种子/机构对照。101—104 对应原演示视频源。 */
+const MONITOR_SESSION_SEED_MAP: Record<string, string> = {
+  '101': 'feed-01',
+  '102': 'feed-02',
+  '103': 'feed-03',
+  '104': 'feed-04',
+}
+
+function sessionSeedKey(feedId: string): string {
+  return MONITOR_SESSION_SEED_MAP[feedId] ?? feedId
 }
 
 function institutionOf(feedId: string): string {
-  const institutionId = FEEDS.find((feed) => feed.id === feedId)?.institutionId
-  return INSTITUTIONS.find((inst) => inst.id === institutionId)?.name ?? '威远县人民医院'
+  const seedKey = sessionSeedKey(feedId)
+  const institutionName: Record<string, string> = {
+    'feed-01': '威远县界牌镇卫生院',
+    'feed-02': '威远县越溪镇卫生院',
+    'feed-03': '威远县界牌镇卫生院',
+    'feed-04': '威远县越溪镇卫生院',
+  }
+  return institutionName[seedKey] ?? '威远县人民医院'
 }
 
 const NURSING_RECORDS: GrassrootsRecordItem[] = [
@@ -565,6 +564,13 @@ export async function mockFetchGrassrootsBedMonitor(feedId: string): Promise<Gra
     severity: seed.severity,
     diagnosis: seed.diagnosis,
     vitals: { ...seed.vitals },
+    camera: {
+      cameraId: `cam-${sessionSeedKey(feedId)}`,
+      cameraName: `${seed.bedNo} 床旁摄像头`,
+      online: true,
+      playUrl: `https://demo.huaxi.local/live/${sessionSeedKey(feedId)}/index.m3u8`,
+      expireAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    },
     nursingRecords: NURSING_RECORDS.map((item) => ({ ...item })),
     positionEvents: POSITION_EVENTS.map((item) => ({ ...item })),
     medicationRecords: MEDICATION_RECORDS.map((item) => ({ ...item })),
@@ -592,4 +598,27 @@ export async function mockFetchGrassrootsArchive(feedId: string): Promise<Grassr
     scoreChanges: SCORE_CHANGES.map((item) => ({ ...item })),
     sections: sectionsOf(feedId),
   }
+}
+
+/** 体征时序：按 10 分钟间隔生成近 4 小时的演示趋势。 */
+export async function mockFetchGrassrootsVitalSeries(
+  feedId: string,
+): Promise<GrassrootsVitalTrendPoint[]> {
+  await mockDelay(250)
+  const seed = seedOf(feedId)
+  const count = 24
+  const step = 10 * 60 * 1000
+  const now = Date.now()
+  const points: GrassrootsVitalTrendPoint[] = []
+  for (let i = count - 1; i >= 0; i--) {
+    const t = now - i * step
+    points.push({
+      measuredAt: new Date(t).toISOString(),
+      hr: Math.round(seed.vitals.hr + Math.sin(i * 0.6) * 9),
+      spo2: Math.round(seed.vitals.spo2 + Math.cos(i * 0.5) * 2),
+      rr: Math.round(seed.vitals.rr + Math.sin(i * 0.4) * 3),
+      temp: Number((seed.vitals.temp + Math.sin(i * 0.3) * 0.3).toFixed(1)),
+    })
+  }
+  return points
 }

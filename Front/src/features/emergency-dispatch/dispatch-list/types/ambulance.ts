@@ -5,6 +5,8 @@ export interface AmbulanceRow {
   plateNo: string
   vehicleCode: string
   status: AmbulanceStatus
+  /** 进入当前状态的时刻，用于超时监控；待命或未知时可为 null。 */
+  statusSince: string | null
   organizationName: string
   hospitalName: string
   crewNames: string[]

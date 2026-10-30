@@ -2,6 +2,7 @@
 import type { IcuBedRow } from '@/shared/api/icu-api'
 import { computed } from 'vue'
 import { useDict } from '@/composables/useDict'
+import { formatGender } from '@/utils/gender'
 
 const props = defineProps<{
   row: IcuBedRow
@@ -87,7 +88,7 @@ const newsClass = computed(() => {
       <div class="bed-card__patient">
         <strong class="bed-card__name">{{ row.patientName }}</strong>
         <span class="bed-card__meta">
-          {{ row.age }}岁 · {{ row.gender }} · {{ row.diagnosis }}
+          {{ row.age }}岁 · {{ formatGender(row.gender) }} · {{ row.diagnosis }}
         </span>
       </div>
 

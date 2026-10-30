@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
+import type { Gender } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
   ConsultationStatus,
   GrassrootsConsultationForm,
@@ -8,13 +9,34 @@ import type {
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { requiredSelect, requiredText } from '@/constants/validation'
-import { createGrassrootsConsultation, fetchGrassrootsConsultations } from '@/shared/api/grassroots-consultation-api'
+import { CONSULTATION_TYPE_LABELS } from '@/features/county-critical-care/grassroots-consultation/constants/grassroots-consultation-theme'
+import {
+  createGrassrootsConsultation,
+  fetchGrassrootsConsultations,
+} from '@/shared/api/grassroots-consultation-api'
+import { formatGender } from '@/utils/gender'
 import { showActionError } from '@/utils/request'
 
 // --- 常量 ---
-const ORG_OPTIONS = ['德赫村卫生室', '清溪镇中心卫生院', '威远县新场镇卫生院', '威远县连界镇卫生院', '威远县界牌镇卫生院', '威远县人民医院']
+const ORG_OPTIONS = [
+  '德赫村卫生室',
+  '清溪镇中心卫生院',
+  '威远县新场镇卫生院',
+  '威远县连界镇卫生院',
+  '威远县界牌镇卫生院',
+  '威远县人民医院',
+]
 const DEPT_OPTIONS = ['观察床', '综合内科', '急诊科', 'ICU', '神经内科', '呼吸科']
-const EXPERT_OPTIONS = ['唐耘熳（华西）', '梁鹏（华西）', '康焰（华西）', '周杰（华西）', '陈茂（华西）', '邓勇（华西）', '张佳美（威远县医院）', '王志强（威远县医院）']
+const EXPERT_OPTIONS = [
+  '唐耘熳（华西）',
+  '梁鹏（华西）',
+  '康焰（华西）',
+  '周杰（华西）',
+  '陈茂（华西）',
+  '邓勇（华西）',
+  '张佳美（威远县医院）',
+  '王志强（威远县医院）',
+]
 
 const STATUS_TABS: Array<{ key: 'ALL' | ConsultationStatus; label: string }> = [
   { key: 'ALL', label: '全部' },
@@ -35,7 +57,7 @@ const pageSize = 5
 // --- 发起表单 ---
 interface SubmitForm {
   patientName: string
-  gender: '男' | '女'
+  gender: Gender
   age: number | null
   chiefComplaint: string
   sourceOrg: string
@@ -46,7 +68,7 @@ interface SubmitForm {
 
 const EMPTY_FORM: SubmitForm = {
   patientName: '',
-  gender: '男',
+  gender: 'male',
   age: null,
   chiefComplaint: '',
   sourceOrg: '',
@@ -136,7 +158,9 @@ async function handleSubmit() {
 }
 
 // --- 工具 ---
-function statusTagType(s: ConsultationStatus): 'info' | 'warning' | 'success' | 'danger' | undefined {
+function statusTagType(
+  s: ConsultationStatus,
+): 'info' | 'warning' | 'success' | 'danger' | undefined {
   if (s === 'PENDING') {
     return 'warning'
   }
@@ -183,7 +207,7 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         <h1 class="page-title">基层会诊</h1>
         <p class="gc-header__subtitle">
           县域上下级双向会诊通道，支持基层卫生院向县医院、华西医院发起远程会诊、双向转诊会诊。
-          <br>
+          <br />
           会诊申请实时接收、统一排队、分级响应。
         </p>
       </div>
@@ -195,13 +219,7 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         <h2 class="gc-form-card__title">发起会诊</h2>
         <span class="gc-form-card__hint">填写会诊申请，确认后自动进入会诊队列</span>
       </header>
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-width="100px"
-        class="gc-form"
-      >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" class="gc-form">
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="患者" prop="patientName">
@@ -211,8 +229,8 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
           <el-col :span="4">
             <el-form-item label="性别" prop="gender">
               <el-select v-model="form.gender" class="gc-form__full">
-                <el-option label="男" value="男" />
-                <el-option label="女" value="女" />
+                <el-option label="男" value="male" />
+                <el-option label="女" value="female" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -240,32 +258,46 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="就诊医院" prop="sourceOrg">
-              <el-select v-model="form.sourceOrg" placeholder="请选择就诊医院" filterable clearable class="gc-form__full">
+              <el-select
+                v-model="form.sourceOrg"
+                placeholder="请选择就诊医院"
+                filterable
+                clearable
+                class="gc-form__full"
+              >
                 <el-option v-for="o in ORG_OPTIONS" :key="o" :label="o" :value="o" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="4">
             <el-form-item label="申请科室" prop="sourceDept">
-              <el-select v-model="form.sourceDept" placeholder="科室" filterable clearable class="gc-form__full">
+              <el-select
+                v-model="form.sourceDept"
+                placeholder="科室"
+                filterable
+                clearable
+                class="gc-form__full"
+              >
                 <el-option v-for="d in DEPT_OPTIONS" :key="d" :label="d" :value="d" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="4">
             <el-form-item label="会诊专家" prop="targetExpert">
-              <el-select v-model="form.targetExpert" placeholder="专家" filterable clearable class="gc-form__full">
+              <el-select
+                v-model="form.targetExpert"
+                placeholder="专家"
+                filterable
+                clearable
+                class="gc-form__full"
+              >
                 <el-option v-for="e in EXPERT_OPTIONS" :key="e" :label="e" :value="e" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item label="备注说明">
-              <el-input
-                v-model="form.notes"
-                placeholder="选填，可附病情补充"
-                clearable
-              />
+              <el-input v-model="form.notes" placeholder="选填，可附病情补充" clearable />
             </el-form-item>
           </el-col>
         </el-row>
@@ -306,14 +338,14 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
           </template>
         </el-table-column>
         <el-table-column label="会诊类型" width="120" align="center">
-          <template #default="{ row }">
-            {{ row.type }}
+          <template #default="{ row }: { row: GrassrootsConsultationRow }">
+            {{ CONSULTATION_TYPE_LABELS[row.type] }}
           </template>
         </el-table-column>
         <el-table-column label="患者" width="140">
           <template #default="{ row }">
             <strong>{{ row.patientName }}</strong>
-            <span class="gc-patient-meta">{{ row.gender }} · {{ row.age }}岁</span>
+            <span class="gc-patient-meta">{{ formatGender(row.gender) }} · {{ row.age }}岁</span>
           </template>
         </el-table-column>
         <el-table-column label="来源" min-width="180" show-overflow-tooltip>
@@ -338,12 +370,7 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
             >
               {{ statusText(row.status) }}
             </el-tag>
-            <el-tag
-              v-else
-              size="small"
-              effect="dark"
-              :color="statusTagColor(row.status)"
-            >
+            <el-tag v-else size="small" effect="dark" :color="statusTagColor(row.status)">
               {{ statusText(row.status) }}
             </el-tag>
           </template>
@@ -356,20 +383,10 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small">查看详情</el-button>
-            <el-button
-              v-if="row.status === 'IN_PROGRESS'"
-              type="success"
-              link
-              size="small"
-            >
+            <el-button v-if="row.status === 'IN_PROGRESS'" type="success" link size="small">
               进入会诊
             </el-button>
-            <el-button
-              v-if="row.status === 'PENDING'"
-              type="warning"
-              link
-              size="small"
-            >
+            <el-button v-if="row.status === 'PENDING'" type="warning" link size="small">
               患者转诊
             </el-button>
           </template>

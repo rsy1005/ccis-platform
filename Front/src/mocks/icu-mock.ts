@@ -1,3 +1,4 @@
+import type { Gender } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
 
 /**
@@ -29,7 +30,7 @@ export interface IcuBedRow {
   /** 年龄 */
   age: number
   /** 性别 */
-  gender: '男' | '女'
+  gender: Gender
   /** 诊断 */
   diagnosis: string
   /** 床位状态 */
@@ -50,7 +51,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 1',
     patientName: '李建国',
     age: 63,
-    gender: '男',
+    gender: 'male',
     diagnosis: '急性心肌梗死',
     status: 'ATTENTION',
     vitals: { hr: 84, spo2: 93, rr: 18, nibp: '110/65', news: 5 },
@@ -62,7 +63,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 2',
     patientName: '何秀兰',
     age: 42,
-    gender: '女',
+    gender: 'female',
     diagnosis: '感染性休克',
     status: 'CRITICAL',
     vitals: { hr: 118, spo2: 88, rr: 26, nibp: '80/50', news: 9 },
@@ -75,7 +76,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 3',
     patientName: '郭庆南',
     age: 77,
-    gender: '男',
+    gender: 'male',
     diagnosis: '重型颅脑损伤',
     status: 'STABLE',
     vitals: { hr: 76, spo2: 96, rr: 16, nibp: '125/80', news: 3 },
@@ -87,7 +88,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 4',
     patientName: '演示患者01',
     age: 39,
-    gender: '男',
+    gender: 'male',
     diagnosis: '多发外伤',
     status: 'STABLE',
     vitals: { hr: 76, spo2: 96, rr: 6, nibp: '50/40', news: 1 },
@@ -99,7 +100,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 5',
     patientName: '张佳美',
     age: 55,
-    gender: '女',
+    gender: 'female',
     diagnosis: '急性脑卒中',
     status: 'STABLE',
     vitals: { hr: 70, spo2: 98, rr: 14, nibp: '132/85', news: 1 },
@@ -111,7 +112,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 6',
     patientName: '赵明',
     age: 68,
-    gender: '男',
+    gender: 'male',
     diagnosis: '脓毒性休克',
     status: 'ATTENTION',
     vitals: { hr: 102, spo2: 90, rr: 22, nibp: '95/55', news: 6 },
@@ -123,7 +124,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 7',
     patientName: '周强',
     age: 71,
-    gender: '男',
+    gender: 'male',
     diagnosis: 'COPD 急性加重',
     status: 'STABLE',
     vitals: { hr: 82, spo2: 95, rr: 18, nibp: '120/78', news: 2 },
@@ -135,7 +136,7 @@ const BASE_ROWS: IcuBedRow[] = [
     bedNo: 'ICU-床 8',
     patientName: '',
     age: 0,
-    gender: '男',
+    gender: 'male',
     diagnosis: '—',
     status: 'EMPTY',
     vitals: { hr: 0, spo2: 0, rr: 0, nibp: '—', news: 0 },

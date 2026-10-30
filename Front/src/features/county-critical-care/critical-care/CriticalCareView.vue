@@ -6,6 +6,7 @@ import { useDict } from '@/composables/useDict'
 import BedCard from '@/features/county-critical-care/critical-care/components/BedCard.vue'
 import { fetchIcuBeds, tickIcuSnapshot } from '@/shared/api/icu-api'
 import { formatDate } from '@/utils/format-date'
+import { formatGender } from '@/utils/gender'
 
 const { label: statusLabel, color: statusColor } = useDict('icu_bed_status')
 
@@ -166,7 +167,7 @@ function handleCardClick(row: IcuBedRow) {
         <el-table-column prop="bedNo" label="床位" width="120" />
         <el-table-column label="患者" width="160">
           <template #default="{ row }">
-            {{ row.patientName }} · {{ row.age }}岁 {{ row.gender }}
+            {{ row.patientName }} · {{ row.age }}岁 {{ formatGender(row.gender) }}
           </template>
         </el-table-column>
         <el-table-column prop="diagnosis" label="诊断" min-width="180" show-overflow-tooltip />

@@ -1,64 +1,126 @@
 <script setup lang="ts">
-import type { BedOverview, BedTile, CriticalAlert, Severity } from '@/shared/api/bed-overview-api'
-import { ElMessageBox } from 'element-plus'
-import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import type {
+  BedDeptRow as BedDeptRowData,
+  BedListItem,
+  BedOverview,
+  BedStatus,
+  BedTile,
+  BedType,
+} from '@/shared/api/bed-overview-api'
+import { computed, onMounted, ref } from 'vue'
+import { useDict } from '@/composables/useDict'
+import { usePagination } from '@/composables/usePagination'
 import { useRequest } from '@/composables/useRequest'
 import BedDeptRow from '@/features/county-critical-care/bed-overview/components/BedDeptRow.vue'
-import { fetchBedOverview } from '@/shared/api/bed-overview-api'
+import BedMonitorDetailDialog from '@/features/county-critical-care/bed-overview/components/BedMonitorDetailDialog.vue'
+import BedOverviewSidePanel from '@/features/county-critical-care/bed-overview/components/BedOverviewSidePanel.vue'
+import BedReservedPanel from '@/features/county-critical-care/bed-overview/components/BedReservedPanel.vue'
+import { fetchBedList, fetchBedOverview } from '@/shared/api/bed-overview-api'
+import { showActionError } from '@/utils/request'
 
-const router = useRouter()
+type OverviewTab = 'overview' | 'reserved'
 
-const { data, loading, execute } = useRequest<BedOverview, []>(fetchBedOverview)
+const {
+  data: overview,
+  loading: overviewLoading,
+  execute,
+} = useRequest<BedOverview, []>(fetchBedOverview)
+const { options: bedTypeOptions } = useDict('bed_type')
+const { options: bedStatusOptions } = useDict('bed_status')
+
+const activeTab = ref<OverviewTab>('overview')
+const beds = ref<BedListItem[]>([])
+const listLoading = ref(false)
+const hospital = ref('')
+const deptType = ref<BedType | ''>('')
+const status = ref<BedStatus | ''>('')
+const keyword = ref('')
+
+const detailVisible = ref(false)
+const activeBedId = ref<string | null>(null)
+
+const pagination = usePagination({ pageSize: 20 })
+const { pageNum, pageSize, total } = pagination
+
+const stats = computed(() => overview.value?.stats)
+const hospitals = computed(() => overview.value?.hospitals ?? [])
+const hospitalNames = computed(() => hospitals.value.map((item) => item.hospital))
+
+/** 当前页床位按医院 / 科室分组渲染，分页与筛选均由服务端完成。 */
+const bedGroups = computed(() => {
+  const groups: Array<{ hospital: string; depts: BedDeptRowData[] }> = []
+  for (const bed of beds.value) {
+    let group = groups.find((item) => item.hospital === bed.hospital)
+    if (!group) {
+      group = { hospital: bed.hospital, depts: [] }
+      groups.push(group)
+    }
+    let dept = group.depts.find((item) => item.deptName === bed.deptName)
+    if (!dept) {
+      dept = { deptName: bed.deptName, deptType: bed.deptType, beds: [] }
+      group.depts.push(dept)
+    }
+    dept.beds.push(bed)
+  }
+  return groups
+})
+
+/** GET /beds —— 服务端分页与筛选。 */
+async function loadBeds() {
+  listLoading.value = true
+  try {
+    const result = await fetchBedList({
+      ...pagination.params.value,
+      hospital: hospital.value,
+      deptType: deptType.value,
+      status: status.value,
+      keyword: keyword.value,
+    })
+    beds.value = result.list
+    pagination.setTotal(result.total)
+  } catch (error) {
+    beds.value = []
+    showActionError(error)
+  } finally {
+    listLoading.value = false
+  }
+}
+
+function handleSearch() {
+  pagination.resetPage()
+  void loadBeds()
+}
+
+function handleReset() {
+  hospital.value = ''
+  deptType.value = ''
+  status.value = ''
+  keyword.value = ''
+  pagination.resetPage()
+  void loadBeds()
+}
+
+function handlePageChange(page: number) {
+  pagination.onPageChange(page)
+  void loadBeds()
+}
+
+/** 点击床位打开床位监护详情（详情与设备各走独立接口）。 */
+function handleBedClick(bed: BedTile) {
+  activeBedId.value = bed.id
+  detailVisible.value = true
+}
 
 onMounted(() => {
   void execute()
+  void loadBeds()
 })
-
-const stats = computed(() => data.value?.stats)
-const hospitals = computed(() => data.value?.hospitals ?? [])
-const alerts = computed(() => data.value?.alerts ?? [])
-const vitals = computed(() => data.value?.vitals)
-const monitor = computed(() => data.value?.monitor)
-
-function severityBadgeColor(level: Severity) {
-  if (level === 'CRITICAL') {
-    return 'danger'
-  }
-  if (level === 'URGENT') {
-    return 'warning'
-  }
-  return 'info'
-}
-
-function severityLabel(level: Severity) {
-  if (level === 'CRITICAL') {
-    return '危急'
-  }
-  if (level === 'URGENT') {
-    return '紧急'
-  }
-  return '一般'
-}
-
-/** 点击床位直接进入床位监护页面（不再弹窗）。 */
-function handleBedClick(bed: BedTile) {
-  void router.push({ name: 'critical-grassroots-bed-monitor', params: { feedId: bed.id } })
-}
-
-function handleAlertClick(alert: CriticalAlert) {
-  ElMessageBox.alert(
-    `位置：${alert.location}\n等级：${severityLabel(alert.level)}\n时间：${alert.time}\n\n${alert.title}`,
-    alert.title,
-    { confirmButtonText: '知道了', showCancelButton: false },
-  )
-}
 </script>
 
 <template>
-  <div v-loading="loading" class="feature-page bed-overview">
+  <div class="feature-page bed-overview">
     <!-- 顶部全局统计 -->
-    <section class="bo-header">
+    <section v-loading="overviewLoading" class="bo-header">
       <h1 class="page-title">床位全景</h1>
       <div v-if="stats" class="bo-header__stats">
         <div class="bo-stat">
@@ -85,13 +147,85 @@ function handleAlertClick(alert: CriticalAlert) {
           <div class="bo-stat__num">{{ (stats.utilizationRate * 100).toFixed(1) }}%</div>
           <div class="bo-stat__label">入住率</div>
         </div>
+        <div class="bo-stat">
+          <div class="bo-stat__num bo-stat__num--warning">
+            {{ (stats.occupancyRate * 100).toFixed(1) }}%
+          </div>
+          <div class="bo-stat__label">床位占用率</div>
+        </div>
       </div>
     </section>
 
-    <!-- 主体：医院分组 + 右侧栏 -->
-    <div class="bo-body">
+    <!-- 页签 -->
+    <div class="bo-tabs">
+      <button
+        type="button"
+        class="bo-tab"
+        :class="{ 'is-active': activeTab === 'overview' }"
+        @click="activeTab = 'overview'"
+      >
+        床位总览
+      </button>
+      <button
+        type="button"
+        class="bo-tab"
+        :class="{ 'is-active': activeTab === 'reserved' }"
+        @click="activeTab = 'reserved'"
+      >
+        预留床位
+      </button>
+    </div>
+
+    <!-- 床位总览 -->
+    <div v-if="activeTab === 'overview'" v-loading="listLoading" class="bo-body">
       <section class="bo-main">
-        <div v-for="group in hospitals" :key="group.hospital" class="bo-hospital">
+        <div class="bo-filter">
+          <el-form :inline="true" size="default" @submit.prevent>
+            <el-form-item label="所属医院">
+              <el-select v-model="hospital" placeholder="全部医院" style="width: 190px">
+                <el-option label="全部医院" value="" />
+                <el-option v-for="name in hospitalNames" :key="name" :label="name" :value="name" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="科室类型">
+              <el-select v-model="deptType" style="width: 130px">
+                <el-option label="全部类型" value="" />
+                <el-option
+                  v-for="opt in bedTypeOptions"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="床位状态">
+              <el-select v-model="status" style="width: 120px">
+                <el-option label="全部状态" value="" />
+                <el-option
+                  v-for="opt in bedStatusOptions"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="床号/患者">
+              <el-input
+                v-model="keyword"
+                placeholder="床号或患者姓名"
+                clearable
+                style="width: 160px"
+                @keyup.enter="handleSearch"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="handleSearch">查询</el-button>
+              <el-button @click="handleReset">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <div v-for="group in bedGroups" :key="group.hospital" class="bo-hospital">
           <h2 class="bo-hospital__title">{{ group.hospital }}</h2>
           <div class="bo-hospital__depts">
             <BedDeptRow
@@ -103,95 +237,33 @@ function handleAlertClick(alert: CriticalAlert) {
             />
           </div>
         </div>
+
+        <el-empty v-if="!bedGroups.length && !listLoading" description="暂无匹配床位" />
+
+        <div class="bo-footer">
+          <span class="bo-footer__total">共 {{ total }} 张床位</span>
+          <el-pagination
+            :current-page="pageNum"
+            :page-size="pageSize"
+            :total="total"
+            layout="prev, pager, next"
+            background
+            @current-change="handlePageChange"
+          />
+        </div>
       </section>
 
-      <aside class="bo-side">
-        <!-- 危重事件告警 -->
-        <div class="bo-side-card">
-          <header class="bo-side-card__header">
-            <span class="bo-side-card__title">危重事件告警</span>
-            <el-tag type="danger" size="small" effect="dark">
-              {{ alerts.filter((a) => a.level === 'CRITICAL').length }}
-            </el-tag>
-          </header>
-          <ul class="bo-alerts">
-            <li
-              v-for="alert in alerts"
-              :key="alert.id"
-              class="bo-alerts__item"
-              @click="handleAlertClick(alert)"
-            >
-              <span class="bo-alerts__time">{{ alert.time }}</span>
-              <div class="bo-alerts__content">
-                <span class="bo-alerts__title">{{ alert.title }}</span>
-                <span class="bo-alerts__loc">{{ alert.location }}</span>
-              </div>
-              <el-tag :type="severityBadgeColor(alert.level)" size="small" effect="plain">
-                {{ severityLabel(alert.level) }}
-              </el-tag>
-            </li>
-          </ul>
-        </div>
-
-        <!-- 床房体征 -->
-        <div class="bo-side-card">
-          <header class="bo-side-card__header">
-            <span class="bo-side-card__title">床房体征</span>
-            <span class="bo-side-card__meta">（最新床位快照）</span>
-          </header>
-          <div v-if="vitals" class="bo-vitals">
-            <div class="bo-vitals__item">
-              <span class="bo-vitals__label">HR</span>
-              <span class="bo-vitals__value">{{ vitals.hr }} bpm</span>
-            </div>
-            <div class="bo-vitals__item">
-              <span class="bo-vitals__label">SpO₂</span>
-              <span class="bo-vitals__value">{{ vitals.spo2 }}%</span>
-            </div>
-            <div class="bo-vitals__item">
-              <span class="bo-vitals__label">RR</span>
-              <span class="bo-vitals__value">{{ vitals.rr }} /分</span>
-            </div>
-            <div class="bo-vitals__item">
-              <span class="bo-vitals__label">NIBP</span>
-              <span class="bo-vitals__value">{{ vitals.nibp }} mmHg</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 重症监控 -->
-        <div class="bo-side-card">
-          <header class="bo-side-card__header">
-            <span class="bo-side-card__title">重症监控</span>
-          </header>
-          <div v-if="monitor" class="bo-monitor">
-            <div class="bo-monitor__row">
-              <span class="bo-monitor__label">床位总数</span>
-              <span class="bo-monitor__val">{{ monitor.bedCount }}</span>
-            </div>
-            <div class="bo-monitor__row">
-              <span class="bo-monitor__label">在管患者</span>
-              <span class="bo-monitor__val bo-monitor__val--danger">
-                {{ monitor.totalPatients }}
-              </span>
-            </div>
-            <div class="bo-monitor__row">
-              <span class="bo-monitor__label">已占用</span>
-              <span class="bo-monitor__val">{{ monitor.occupied }}</span>
-            </div>
-            <div class="bo-monitor__row">
-              <span class="bo-monitor__label">待清洁</span>
-              <span class="bo-monitor__val bo-monitor__val--warning">
-                {{ monitor.cleaning }}
-              </span>
-            </div>
-            <el-button type="primary" size="default" class="bo-monitor__btn">
-              进入指挥台
-            </el-button>
-          </div>
-        </div>
-      </aside>
+      <BedOverviewSidePanel
+        :alerts="overview?.alerts ?? []"
+        :vitals="overview?.vitals"
+        :monitor="overview?.monitor"
+      />
     </div>
+
+    <!-- 预留床位 -->
+    <BedReservedPanel v-else :hospitals="hospitalNames" />
+
+    <BedMonitorDetailDialog v-model="detailVisible" :bed-id="activeBedId" />
   </div>
 </template>
 
@@ -213,6 +285,7 @@ function handleAlertClick(alert: CriticalAlert) {
   &__stats {
     display: flex;
     gap: var(--spacing-md);
+    flex-wrap: wrap;
   }
 }
 
@@ -251,6 +324,35 @@ function handleAlertClick(alert: CriticalAlert) {
   }
 }
 
+.bo-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs);
+  border-radius: var(--border-radius-base);
+  background: var(--color-bg-container);
+  align-self: flex-start;
+}
+
+.bo-tab {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary);
+    color: #fff;
+  }
+}
+
 .bo-body {
   display: flex;
   gap: var(--spacing-lg);
@@ -263,6 +365,13 @@ function handleAlertClick(alert: CriticalAlert) {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-lg);
+}
+
+.bo-filter {
+  padding: var(--spacing-md) var(--spacing-md) 0;
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
 }
 
 .bo-hospital {
@@ -290,162 +399,18 @@ function handleAlertClick(alert: CriticalAlert) {
   }
 }
 
-.bo-side {
-  width: 300px;
-  flex-shrink: 0;
+.bo-footer {
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-}
-
-.bo-side-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-md);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacing-sm) var(--spacing-md);
   border-radius: var(--border-radius-base);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
 
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
-  }
-
-  &__title {
-    font-size: var(--font-size-base);
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-
-  &__meta {
+  &__total {
     font-size: var(--font-size-xs);
     color: var(--el-text-color-secondary);
-  }
-}
-
-.bo-alerts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-
-  &__item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    background: var(--el-fill-color-lighter);
-    transition: background 0.15s;
-
-    &:hover {
-      background: var(--el-fill-color);
-    }
-  }
-
-  &__time {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--el-color-primary);
-    min-width: 38px;
-  }
-
-  &__content {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  &__title {
-    font-size: var(--font-size-sm);
-    color: var(--el-text-color-primary);
-    line-height: 1.3;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-
-  &__loc {
-    font-size: var(--font-size-xs);
-    color: var(--el-text-color-secondary);
-  }
-}
-
-.bo-vitals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 10px;
-  padding: 4px 2px;
-
-  &__item {
-    display: flex;
-    flex-direction: column;
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: var(--el-color-primary-light-9);
-  }
-
-  &__label {
-    font-size: 11px;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__value {
-    margin-top: 2px;
-    font-size: var(--font-size-base);
-    font-weight: 600;
-    color: var(--el-color-primary);
-  }
-}
-
-.bo-monitor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-
-  &__row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 2px;
-    border-bottom: 1px dashed var(--el-border-color-lighter);
-
-    &:last-of-type {
-      border-bottom: none;
-    }
-  }
-
-  &__label {
-    font-size: var(--font-size-sm);
-    color: var(--el-text-color-secondary);
-  }
-
-  &__val {
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-
-    &--danger {
-      color: var(--el-color-danger);
-    }
-    &--warning {
-      color: var(--el-color-warning);
-    }
-  }
-
-  &__btn {
-    margin-top: 6px;
-    width: 100%;
   }
 }
 </style>

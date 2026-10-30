@@ -5,7 +5,16 @@ import type {
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 
 /** 机构层级 */
-export type OrgLevel = '村卫生室' | '镇卫生院' | '县级医院' | '地级市医院' | '华西医院'
+export type OrgLevel = 'village' | 'town' | 'county' | 'city' | 'huaxi'
+
+/** 机构层级文案 */
+export const ORG_LEVEL_LABELS: Record<OrgLevel, string> = {
+  village: '村卫生室',
+  town: '镇卫生院',
+  county: '县级医院',
+  city: '地级市医院',
+  huaxi: '华西医院',
+}
 
 /** 五大中心关联的机构（用于顶部机构选择条） */
 export interface OrgMeta {
@@ -36,11 +45,11 @@ export const FIVE_CENTER_LIST: CenterMeta[] = [
 
 /** 机构选择条：村卫生室 → 镇卫生院 → 县级 → 地级市 → 华西 */
 export const ORG_LIST: OrgMeta[] = [
-  { key: 'dehe', name: '德赫村', level: '村卫生室' },
-  { key: 'qingxi', name: '清溪镇', level: '镇卫生院' },
-  { key: 'weiyuan', name: '威远县医院', level: '县级医院' },
-  { key: 'neijiang', name: '内江一院', level: '地级市医院' },
-  { key: 'huaxi', name: '华西医院', level: '华西医院' },
+  { key: 'dehe', name: '德赫村', level: 'village' },
+  { key: 'qingxi', name: '清溪镇', level: 'town' },
+  { key: 'weiyuan', name: '威远县医院', level: 'county' },
+  { key: 'neijiang', name: '内江一院', level: 'city' },
+  { key: 'huaxi', name: '华西医院', level: 'huaxi' },
 ]
 
 /** 中心顶部统计 */
@@ -60,7 +69,6 @@ export interface CenterPanel {
   center: CenterKey
   stats: CenterStats
   duty: DutyShift
-  patients: CenterPatient[]
 }
 
 /** 中心在管患者 */
@@ -126,4 +134,12 @@ export interface ReceiveConsultationRow {
   handledAt?: string
   /** 处理意见 */
   note?: string
+  /** 乐观锁版本号 */
+  version: number
+}
+
+/** 中心患者列表筛选条件 */
+export interface CenterPatientFilter {
+  keyword: string
+  stage: PatientStage | ''
 }

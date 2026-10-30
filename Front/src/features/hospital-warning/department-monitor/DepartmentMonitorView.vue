@@ -1,69 +1,257 @@
 <script setup lang="ts">
 import type {
+  BedOccupancyRow,
+  DepartmentDetail,
   DepartmentMonitorData,
   DepartmentMonitorTab,
+  DepartmentRunRow,
+  IcuAlertRow,
   IcuAlertStatus,
   InterventionRecord,
 } from '@/features/hospital-warning/department-monitor/types/department-monitor'
+import { Bell, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { mockDepartmentMonitor } from '@/mocks/department-monitor-mock'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { usePagination } from '@/composables/usePagination'
+import { ICU_ALERT_STATUS_LABELS } from '@/features/hospital-warning/department-monitor/constants/department-monitor-theme'
+import { mockDepartmentDetail } from '@/mocks/department-monitor-detail-mock'
+import {
+  mockArchiveIntervention,
+  mockDepartmentBeds,
+  mockDepartmentMonitor,
+  mockDepartmentRuns,
+  mockIcuAlerts,
+  mockInterventions,
+  mockReviewIntervention,
+} from '@/mocks/department-monitor-mock'
 import DepartmentAlertCategories from './components/DepartmentAlertCategories.vue'
-import DepartmentMonitorFooter from './components/DepartmentMonitorFooter.vue'
+import DepartmentBedCards from './components/DepartmentBedCards.vue'
+import DepartmentDetailDrawer from './components/DepartmentDetailDrawer.vue'
+import DepartmentInterventionList from './components/DepartmentInterventionList.vue'
+import DepartmentKpiCards from './components/DepartmentKpiCards.vue'
+import DepartmentMonitorAside from './components/DepartmentMonitorAside.vue'
+import DepartmentRunTable from './components/DepartmentRunTable.vue'
+import DepartmentWarningRanking from './components/DepartmentWarningRanking.vue'
 
 const TABS: Array<{ key: DepartmentMonitorTab; label: string }> = [
   { key: 'linkage', label: '重症联动' },
-  { key: 'icu', label: 'ICU 重症' },
-  { key: 'beds', label: '床位图谱' },
+  { key: 'icu', label: 'ICU 重症监护' },
+  { key: 'beds', label: '床位全景' },
   { key: 'icu-alerts', label: 'ICU 预警筛查' },
 ]
 
-const ICU_STATUS_TONES: Record<IcuAlertStatus, string> = {
-  待复核: 'status--danger',
-  处置中: 'status--warning',
-  已处置: 'status--success',
-}
+const ICU_STATUS_OPTIONS: Array<{ value: IcuAlertStatus | ''; label: string }> = [
+  { value: '', label: '全部状态' },
+  { value: 'pending', label: ICU_ALERT_STATUS_LABELS.pending },
+  { value: 'processing', label: ICU_ALERT_STATUS_LABELS.processing },
+  { value: 'handled', label: ICU_ALERT_STATUS_LABELS.handled },
+]
 
 const router = useRouter()
+const route = useRoute()
 const data = ref<DepartmentMonitorData | null>(null)
-const records = ref<InterventionRecord[]>([])
 const activeTab = ref<DepartmentMonitorTab>('linkage')
 const loading = ref(false)
+const drawerOpen = ref(false)
+const detail = ref<DepartmentDetail | null>(null)
+const detailLoading = ref(false)
 
-const visibleRunRows = computed(() => {
+/** 科室运行概况 / 床位 / ICU 筛查：服务端分页与筛选 */
+const runRows = ref<DepartmentRunRow[]>([])
+const bedRows = ref<BedOccupancyRow[]>([])
+const icuAlerts = ref<IcuAlertRow[]>([])
+const tableLoading = ref(false)
+const keyword = ref('')
+const icuStatus = ref<IcuAlertStatus | ''>('')
+const tablePager = usePagination({ pageSize: 5 })
+const { pageNum: tablePage, pageSize: tableSize, total: tableTotal } = tablePager
+
+/** 待测评与干预记录：服务端分页 */
+const records = ref<InterventionRecord[]>([])
+const recordLoading = ref(false)
+const recordPager = usePagination({ pageSize: 5 })
+const { pageNum: recordPage, pageSize: recordSize, total: recordTotal } = recordPager
+
+const runTitle = computed(() => {
+  if (activeTab.value === 'beds') {
+    return '科室床位'
+  }
+  if (activeTab.value === 'icu-alerts') {
+    return 'ICU 预警筛查'
+  }
+  return '科室运行概况'
+})
+
+const showBedCards = computed(() => activeTab.value !== 'icu-alerts')
+
+/** 九宫格当前高亮机位，点击“打开监控”时进入该机位 */
+const activeCameraId = computed(
+  () => data.value?.monitor.tiles.find((tile) => tile.active)?.id ?? 1,
+)
+
+const runHint = computed(() => {
+  if (activeTab.value === 'beds') {
+    return '按科室床位 · 占用 / 预留 / 空床对照'
+  }
+  if (activeTab.value === 'icu-alerts') {
+    return '按评分排序 · 点击患者查看档案'
+  }
+  return '左侧床号点进床旁 · 待测评行末标注重症 / 床旁'
+})
+
+const visibleBedCards = computed(() => {
   if (!data.value) {
     return []
   }
   return activeTab.value === 'icu'
-    ? data.value.runRows.filter((row) => row.key === 'icu')
-    : data.value.runRows
+    ? data.value.bedCards.filter((card) => card.key === 'icu')
+    : data.value.bedCards
 })
 
-const showRunTable = computed(() => activeTab.value === 'linkage' || activeTab.value === 'icu')
-
-/** 前往消息中心查看预警消息 */
 function goNotices() {
-  void router.push({ path: '/warning/messages', query: { category: '预警' } })
+  void router.push({ path: '/warning/messages', query: { category: 'warning' } })
 }
 
-/** 打开患者档案详情 */
 function goPatientDetail(patientId: number) {
   void router.push(`/patients/${patientId}`)
 }
 
-function archive(id: number) {
-  records.value = records.value.filter((item) => item.id !== id)
-  ElMessage.success('已归档')
+async function openDepartment(key: string) {
+  drawerOpen.value = true
+  detail.value = null
+  detailLoading.value = true
+  try {
+    const result = await mockDepartmentDetail(key)
+    if (!result) {
+      ElMessage.warning('未找到该科室的详情数据')
+      drawerOpen.value = false
+      return
+    }
+    detail.value = result
+  } finally {
+    detailLoading.value = false
+  }
 }
 
-function review(id: number) {
-  const item = records.value.find((record) => record.id === id)
-  if (!item || item.status === 'reviewed') {
-    return
+/** 抽屉关闭后清掉 hash，避免刷新时再次自动打开 */
+function clearDeptHash() {
+  if (route.hash) {
+    void router.replace({ hash: '' })
   }
-  item.status = 'reviewed'
-  ElMessage.success('已标记复评')
+}
+
+function openCamera(cameraId: number) {
+  void router.push({
+    name: 'warning-camera-monitor',
+    params: { cameraId: String(cameraId) },
+  })
+}
+
+function goDevices() {
+  void router.push({ path: '/devices' })
+}
+
+function goQualityBoard() {
+  void router.push({ path: '/medical-quality' })
+}
+
+function goBeds() {
+  void router.push({ path: '/beds' })
+}
+
+watch(drawerOpen, (open) => {
+  if (!open) {
+    clearDeptHash()
+  }
+})
+
+/** 运行概况 / 床位 / ICU 筛查各自走后端查询 */
+async function loadTable() {
+  tableLoading.value = true
+  try {
+    const query = {
+      pageNum: tablePager.pageNum.value,
+      pageSize: tablePager.pageSize.value,
+      keyword: keyword.value.trim(),
+    }
+    if (activeTab.value === 'beds') {
+      const result = await mockDepartmentBeds(query)
+      bedRows.value = result.list
+      tablePager.setTotal(result.total)
+      return
+    }
+    if (activeTab.value === 'icu-alerts') {
+      const result = await mockIcuAlerts({ ...query, status: icuStatus.value })
+      icuAlerts.value = result.list
+      tablePager.setTotal(result.total)
+      return
+    }
+    const result = await mockDepartmentRuns(query)
+    runRows.value = result.list
+    tablePager.setTotal(result.total)
+  } finally {
+    tableLoading.value = false
+  }
+}
+
+async function loadInterventions() {
+  recordLoading.value = true
+  try {
+    const result = await mockInterventions({
+      pageNum: recordPager.pageNum.value,
+      pageSize: recordPager.pageSize.value,
+    })
+    records.value = result.list
+    recordPager.setTotal(result.total)
+  } finally {
+    recordLoading.value = false
+  }
+}
+
+function searchTable() {
+  tablePager.resetPage()
+  void loadTable()
+}
+
+function changeTab(tab: DepartmentMonitorTab) {
+  activeTab.value = tab
+  keyword.value = ''
+  icuStatus.value = ''
+  tablePager.resetPage()
+  void loadTable()
+}
+
+function changeTablePage(page: number) {
+  tablePager.onPageChange(page)
+  void loadTable()
+}
+
+function changeRecordPage(page: number) {
+  recordPager.onPageChange(page)
+  void loadInterventions()
+}
+
+async function archive(id: number, version: number) {
+  try {
+    await mockArchiveIntervention(id, version)
+    ElMessage.success('已归档')
+    void loadInterventions()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '归档失败')
+    void loadInterventions()
+  }
+}
+
+async function review(id: number, version: number) {
+  try {
+    await mockReviewIntervention(id, version)
+    ElMessage.success('已标记复评')
+    void loadInterventions()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '复评失败')
+    void loadInterventions()
+  }
 }
 
 async function load() {
@@ -71,204 +259,195 @@ async function load() {
   try {
     const result = await mockDepartmentMonitor()
     data.value = result
-    records.value = result.interventions.map((item) => ({ ...item }))
+    const hashKey = route.hash.startsWith('#dept-') ? route.hash.slice(6) : ''
+    if (hashKey) {
+      void openDepartment(hashKey)
+    }
   } finally {
     loading.value = false
   }
 }
 
+watch(icuStatus, searchTable)
+
 onMounted(() => {
   void load()
+  void loadTable()
+  void loadInterventions()
 })
 </script>
 
 <template>
-  <section v-loading="loading" class="dept-page">
+  <section v-loading="loading" class="feature-page dept-page">
     <header class="page-head">
-      <h1 class="page-head__title">科室监控</h1>
-      <p class="page-head__desc">科室运行、床位与待干预记录 — 分区展示（演示数据）</p>
+      <div class="page-head__intro">
+        <h1 class="page-head__title">科室监控</h1>
+        <p class="page-head__desc">
+          院区、科室床位与待测评分区展示 · 数据更新 {{ data?.updatedAt ?? '—' }}
+        </p>
+      </div>
+      <el-button @click="goNotices">
+        <el-icon><Bell /></el-icon>
+        预警消息
+      </el-button>
     </header>
 
     <template v-if="data">
-      <div class="summary-grid">
-        <article class="summary">
-          <span class="summary__label">覆盖科室</span>
-          <strong class="summary__value">{{ data.summary.coveredDepartments }}</strong>
-        </article>
-        <article class="summary">
-          <span class="summary__label">在床患者</span>
-          <strong class="summary__value">{{ data.summary.inpatients }}</strong>
-        </article>
-        <button type="button" class="summary summary--link" @click="goNotices()">
-          <span class="summary__label">未处理预警</span>
-          <strong class="summary__value summary__value--danger">
-            {{ data.summary.pendingAlerts }}
-          </strong>
-          <span class="summary__link">查看预警消息 →</span>
-        </button>
-      </div>
+      <DepartmentKpiCards :summary="data.summary" @notices-click="goNotices" />
 
-      <DepartmentAlertCategories
-        :categories="data.alertCategories"
-        @patient-click="goPatientDetail"
-      />
+      <div class="dept-layout">
+        <div class="dept-main">
+          <DepartmentAlertCategories
+            :categories="data.alertCategories"
+            @patient-click="goPatientDetail"
+          />
 
-      <section class="section">
-        <h2 class="section__title">科室运行概况</h2>
-        <div class="tabs">
-          <button
-            v-for="item in TABS"
-            :key="item.key"
-            type="button"
-            class="tab"
-            :class="{ 'tab--active': item.key === activeTab }"
-            @click="activeTab = item.key"
-          >
-            {{ item.label }}
-          </button>
-        </div>
-
-        <div class="panel table-panel">
-          <table v-if="showRunTable" class="data-table">
-            <thead>
-              <tr>
-                <th>科室</th>
-                <th>院区</th>
-                <th>总床</th>
-                <th>在床</th>
-                <th>预警</th>
-                <th>在床率</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in visibleRunRows" :key="row.key">
-                <td>
-                  <div class="dept-name">{{ row.name }}</div>
-                  <div class="dept-code">{{ row.code }}</div>
-                </td>
-                <td>{{ row.campus }}</td>
-                <td>{{ row.totalBeds }}</td>
-                <td>{{ row.occupiedBeds }}</td>
-                <td>
-                  <button
-                    v-if="row.alerts > 0"
-                    type="button"
-                    class="alert-badge"
-                    :title="`查看${row.name}预警消息`"
-                    @click="goNotices()"
-                  >
-                    {{ row.alerts }}
-                  </button>
-                  <span v-else class="alert-badge alert-badge--empty">0</span>
-                </td>
-                <td class="rate">{{ row.occupancyRate }}%</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <table v-else-if="activeTab === 'beds'" class="data-table">
-            <thead>
-              <tr>
-                <th>科室</th>
-                <th>总床</th>
-                <th>占用</th>
-                <th>预留</th>
-                <th>空床</th>
-                <th>占用率</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in data.bedRows" :key="row.key">
-                <td class="dept-name">{{ row.name }}</td>
-                <td>{{ row.totalBeds }}</td>
-                <td>{{ row.occupied }}</td>
-                <td>{{ row.reserved }}</td>
-                <td>{{ row.empty }}</td>
-                <td class="rate">{{ row.occupancyRate }}%</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <table v-else class="data-table">
-            <thead>
-              <tr>
-                <th>患者</th>
-                <th>预警</th>
-                <th>评分</th>
-                <th>状态</th>
-                <th>时间</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in data.icuAlerts" :key="row.id">
-                <td>
-                  <button
-                    type="button"
-                    class="patient-link"
-                    @click="goPatientDetail(row.patientId)"
-                  >
-                    {{ row.patientName }}
-                  </button>
-                </td>
-                <td>{{ row.alert }}</td>
-                <td>{{ row.score }}</td>
-                <td>
-                  <span class="status" :class="ICU_STATUS_TONES[row.status]">
-                    {{ row.status }}
-                  </span>
-                </td>
-                <td class="rate">{{ row.occurredAt }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="section">
-        <h2 class="section__title">待预测与干预记录</h2>
-        <div class="panel intervention-panel">
-          <div v-for="item in records" :key="item.id" class="intervention">
-            <div class="intervention__main">
-              <p class="intervention__head">
-                <button
-                  type="button"
-                  class="patient patient--link"
-                  @click="goPatientDetail(item.patientId)"
-                >
-                  {{ item.patientName }}
-                </button>
-                <span class="dept">{{ item.department }}</span>
-                <span v-if="item.status === 'reviewed'" class="reviewed-tag">已复评</span>
-              </p>
-              <p class="intervention__note">{{ item.note }}</p>
+          <section class="section">
+            <div class="section__head">
+              <h2 class="section__title">{{ runTitle }}</h2>
+              <span class="section__hint">更新 {{ data.updatedAt }}</span>
             </div>
-            <div class="intervention__actions">
-              <button type="button" class="ghost-btn" @click="archive(item.id)">归档</button>
+
+            <div class="tabs" role="tablist" aria-label="科室监控视图">
               <button
+                v-for="item in TABS"
+                :key="item.key"
                 type="button"
-                class="ghost-btn"
-                :disabled="item.status === 'reviewed'"
-                @click="review(item.id)"
+                role="tab"
+                class="tab"
+                :class="{ 'tab--active': activeTab === item.key }"
+                :aria-selected="activeTab === item.key"
+                @click="changeTab(item.key)"
               >
-                {{ item.status === 'reviewed' ? '已复评' : '复评' }}
+                {{ item.label }}
               </button>
             </div>
-          </div>
-          <p v-if="!records.length" class="empty">暂无待干预记录</p>
-        </div>
-      </section>
 
-      <DepartmentMonitorFooter :tiles="data.monitorTiles" :hygiene="data.hygiene" />
+            <p class="tab-hint">{{ runHint }}</p>
+
+            <div class="table-filter">
+              <el-select
+                v-if="activeTab === 'icu-alerts'"
+                v-model="icuStatus"
+                class="filter-select"
+                size="small"
+              >
+                <el-option
+                  v-for="option in ICU_STATUS_OPTIONS"
+                  :key="option.label"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+              <el-input
+                v-else
+                v-model="keyword"
+                class="filter-input"
+                size="small"
+                placeholder="按科室 / 院区筛选"
+                clearable
+                @keyup.enter="searchTable"
+                @clear="searchTable"
+              >
+                <template #prefix>
+                  <el-icon><Search /></el-icon>
+                </template>
+                <template #append>
+                  <el-button size="small" @click="searchTable">查询</el-button>
+                </template>
+              </el-input>
+            </div>
+
+            <DepartmentBedCards
+              v-if="showBedCards"
+              :cards="visibleBedCards"
+              @alert-click="goNotices"
+              @department-click="openDepartment"
+            />
+
+            <div v-loading="tableLoading">
+              <DepartmentRunTable
+                :active-tab="activeTab"
+                :run-rows="runRows"
+                :bed-rows="bedRows"
+                :icu-alerts="icuAlerts"
+                @alerts-click="goNotices"
+                @patient-click="goPatientDetail"
+                @department-click="openDepartment"
+              />
+
+              <el-pagination
+                class="table-pager"
+                layout="total, prev, pager, next"
+                :total="tableTotal"
+                :current-page="tablePage"
+                :page-size="tableSize"
+                @current-change="changeTablePage"
+              />
+            </div>
+          </section>
+
+          <div v-loading="recordLoading">
+            <DepartmentInterventionList
+              :records="records"
+              :total="recordTotal"
+              @patient-click="goPatientDetail"
+              @archive-record="archive"
+              @review-record="review"
+            />
+
+            <el-pagination
+              class="table-pager"
+              layout="total, prev, pager, next"
+              :total="recordTotal"
+              :current-page="recordPage"
+              :page-size="recordSize"
+              @current-change="changeRecordPage"
+            />
+          </div>
+        </div>
+
+        <aside class="dept-aside">
+          <DepartmentWarningRanking
+            :rows="data.runRows"
+            @department-click="openDepartment"
+            @alerts-click="goNotices"
+          />
+          <DepartmentMonitorAside
+            :monitor="data.monitor"
+            @tile-click="openCamera"
+            @open-monitor="openCamera(activeCameraId)"
+          />
+        </aside>
+      </div>
     </template>
+
+    <DepartmentDetailDrawer
+      v-model="drawerOpen"
+      :detail="detail"
+      :loading="detailLoading"
+      @patient-click="goPatientDetail"
+      @alert-click="goNotices"
+      @messages-click="goNotices"
+      @devices-click="goDevices"
+      @tasks-click="goQualityBoard"
+      @beds-click="goBeds"
+    />
   </section>
 </template>
 
 <style scoped lang="scss">
 .dept-page {
   min-height: 100%;
-  padding: 22px 26px 32px;
-  color: #1e293b;
-  background: #f5f7fa;
+  color: var(--color-text);
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
 .page-head__title {
@@ -280,311 +459,136 @@ onMounted(() => {
 
 .page-head__desc {
   margin: 8px 0 0;
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-sm);
 }
 
-.section {
-  margin-top: 24px;
+.dept-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--spacing-lg);
+  align-items: start;
+  margin-top: var(--spacing-lg);
+}
+
+.dept-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xl);
+  min-width: 0;
+}
+
+.dept-aside {
+  position: sticky;
+  top: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.section__head {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 12px;
 }
 
 .section__title {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0;
+  font-size: var(--font-size-base);
   font-weight: 600;
 }
 
 .section__title::before {
   width: 3px;
   height: 14px;
-  background: #0d9488;
+  background: var(--color-primary);
   border-radius: 2px;
   content: '';
 }
 
-.summary-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.summary-grid {
-  margin-top: 18px;
-}
-
-.summary {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 18px;
-  font: inherit;
-  text-align: left;
-  cursor: default;
-  background: #f8fafc;
-  border: 1px solid #eef1f5;
-  border-radius: 6px;
-}
-
-.summary--link {
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.summary--link:hover {
-  border-color: #99d5cd;
-  box-shadow: 0 4px 14px rgb(15 23 42 / 6%);
-}
-
-.summary__link {
-  color: #0d9488;
-  font-size: 11px;
-}
-
-.summary__label {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.summary__value {
-  color: #0f172a;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.summary__value--danger {
-  color: #ef4444;
+.section__hint {
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-xs);
 }
 
 .tabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
 }
 
 .tab {
-  height: 28px;
+  height: 30px;
   padding: 0 16px;
-  color: #475569;
-  font-size: 12px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.tab:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary-light);
 }
 
 .tab--active {
-  color: #fff;
-  background: #0d9488;
-  border-color: #0d9488;
+  color: var(--color-text-inverse);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 
-.panel {
-  background: #fff;
-  border: 1px solid #eef1f5;
-  border-radius: 6px;
-}
-
-.table-panel {
-  overflow-x: auto;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th {
-  height: 38px;
-  padding: 0 18px;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-  background: #f8fafc;
-  border-bottom: 1px solid #eef1f5;
-}
-
-.data-table td {
-  height: 46px;
-  padding: 0 18px;
-  color: #475569;
-  font-size: 13px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.data-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.dept-name {
-  color: #1e293b;
-  font-weight: 600;
-}
-
-.dept-code {
-  margin-top: 2px;
-  color: #94a3b8;
-  font-size: 10px;
-}
-
-.alert-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  background: #ef4444;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.alert-badge:hover {
-  background: #dc2626;
-}
-
-.alert-badge--empty {
-  color: #64748b;
-  cursor: default;
-  background: #f1f5f9;
-}
-
-.rate {
-  color: #64748b;
-  font-variant-numeric: tabular-nums;
-}
-
-.status {
-  display: inline-block;
-  padding: 1px 8px;
-  font-size: 11px;
-  border-radius: 9px;
-}
-
-.status--danger {
-  color: #dc2626;
-  background: #fef2f2;
-}
-
-.status--warning {
-  color: #ea580c;
-  background: #fff7ed;
-}
-
-.status--success {
-  color: #16a34a;
-  background: #f0fdf4;
-}
-
-.intervention-panel {
-  padding: 0 18px;
-}
-
-.intervention {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 0;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.intervention:last-child {
-  border-bottom: none;
-}
-
-.intervention__head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: 0;
-}
-
-.patient {
-  color: #0d9488;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.patient--link {
-  padding: 0;
-  font: inherit;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-
-.patient--link:hover {
-  text-decoration: underline;
-}
-
-.dept {
-  color: #94a3b8;
+.tab-hint {
+  margin: 8px 0 10px;
+  color: var(--color-text-placeholder);
   font-size: 11px;
 }
 
-.reviewed-tag {
-  padding: 1px 7px;
-  color: #16a34a;
-  font-size: 10px;
-  background: #f0fdf4;
-  border-radius: 8px;
-}
-
-.intervention__note {
-  margin: 5px 0 0;
-  color: #94a3b8;
-  font-size: 12px;
-}
-
-.intervention__actions {
+.table-filter {
   display: flex;
-  flex: none;
-  gap: 8px;
+  justify-content: flex-end;
+  margin-bottom: 10px;
 }
 
-.ghost-btn {
-  height: 26px;
-  padding: 0 14px;
-  color: #64748b;
-  font-size: 12px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 4px;
-  cursor: pointer;
+.filter-input {
+  width: 280px;
 }
 
-.ghost-btn:hover {
-  color: #0d9488;
-  border-color: #99d5cd;
+.filter-select {
+  width: 150px;
 }
 
-.ghost-btn:disabled {
-  color: #cbd5e1;
-  cursor: default;
-  border-color: #eef1f5;
+.table-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
-.empty {
-  margin: 0;
-  padding: 32px 0;
-  color: #94a3b8;
-  font-size: 12px;
-  text-align: center;
+@media (width <= 1180px) {
+  .dept-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dept-aside {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 
-@media (width <= 1000px) {
-  .summary-grid {
+@media (width <= 720px) {
+  .dept-aside {
     grid-template-columns: 1fr;
   }
 }

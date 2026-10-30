@@ -41,6 +41,79 @@ export interface BedOverviewStats {
   maintenance: number
   /** 入住率 0~1 */
   utilizationRate: number
+  /** 床位占用率（已占用 / 可开放床位）0~1 */
+  occupancyRate: number
+}
+
+export interface BedListItem extends BedTile {
+  hospital: string
+  deptName: string
+  deptType: BedType
+}
+
+export interface BedListQuery {
+  pageNum?: number
+  pageSize?: number
+  hospital?: string
+  deptType?: BedType | ''
+  status?: BedStatus | ''
+  keyword?: string
+}
+
+export interface BedListPage {
+  list: BedListItem[]
+  total: number
+}
+
+export type BedGender = 'MALE' | 'FEMALE'
+
+export interface BedDetailPatient extends BedPatient {
+  gender: BedGender
+  age: number
+  diagnosis: string
+  admittedAt: string
+}
+
+export interface BedCamera {
+  cameraId: string
+  cameraName: string
+  online: boolean
+  playUrl: string
+  expireAt: string
+}
+
+export interface BedVitals {
+  hr: number
+  spo2: number
+  rr: number
+  nibp: string
+  temp: number
+  updatedAt: string
+}
+
+export interface BedDetail {
+  id: string
+  bedNo: string
+  hospital: string
+  deptName: string
+  deptType: BedType
+  status: BedStatus
+  patient?: BedDetailPatient
+  camera: BedCamera
+  vitals?: BedVitals
+  /** 绑定设备数量，设备明细需单独请求 GET /beds/{id}/devices */
+  deviceCount: number
+}
+
+export type BedDeviceStatus = 'BOUND' | 'IN_USE' | 'MAINTENANCE'
+
+export interface BedBoundDevice {
+  id: string
+  code: string
+  typeLabel: string
+  model: string
+  status: BedDeviceStatus
+  boundAt: string
 }
 
 export interface CriticalAlert {
@@ -278,6 +351,7 @@ function buildStats(): BedOverviewStats {
       }
     }
   }
+  const openBeds = total - maintenance
   return {
     total,
     occupied,
@@ -285,6 +359,7 @@ function buildStats(): BedOverviewStats {
     cleaning,
     maintenance,
     utilizationRate: total ? occupied / total : 0,
+    occupancyRate: openBeds > 0 ? occupied / openBeds : 0,
   }
 }
 
@@ -318,4 +393,143 @@ export async function mockFetchBedOverview(): Promise<BedOverview> {
       })),
     })),
   }
+}
+
+const DETAIL_DIAGNOSES = [
+  '急性心肌梗死',
+  '重症肺炎',
+  '脑出血术后',
+  '慢阻肺急性加重',
+  '感染性休克',
+  '急性胰腺炎',
+]
+
+const BED_DEVICE_SEEDS: Array<{
+  code: string
+  typeLabel: string
+  model: string
+  status: BedDeviceStatus
+}> = [
+  { code: 'DEV-MON', typeLabel: '监护仪', model: '迈瑞 uMEC12', status: 'IN_USE' },
+  { code: 'DEV-INF', typeLabel: '输液泵', model: '史密斯 Graseby 1200', status: 'BOUND' },
+  { code: 'DEV-VEN', typeLabel: '呼吸机', model: '德尔格 Savina 300', status: 'IN_USE' },
+]
+
+function hashCode(value: string) {
+  return Array.from(value).reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+}
+
+function listAllBeds(): BedListItem[] {
+  const list: BedListItem[] = []
+  for (const hospital of HOSPITALS) {
+    for (const dept of hospital.depts) {
+      for (const bed of dept.beds) {
+        list.push({
+          ...bed,
+          hospital: hospital.hospital,
+          deptName: dept.deptName,
+          deptType: dept.deptType,
+        })
+      }
+    }
+  }
+  return list
+}
+
+function paginate<T>(list: T[], pageNum = 1, pageSize = 10) {
+  const start = (pageNum - 1) * pageSize
+  return { list: list.slice(start, start + pageSize), total: list.length }
+}
+
+function buildBedDevices(bed: BedListItem): BedBoundDevice[] {
+  if (bed.status !== 'OCCUPIED') {
+    return []
+  }
+  const count = (bed.id.length % BED_DEVICE_SEEDS.length) + 1
+  return BED_DEVICE_SEEDS.slice(0, count).map((seed, index) => ({
+    id: `${bed.id}-dev-${index + 1}`,
+    code: `${seed.code}-${(hashCode(bed.id) % 90) + 10}`,
+    typeLabel: seed.typeLabel,
+    model: seed.model,
+    status: seed.status,
+    boundAt: '2026-10-29 08:20',
+  }))
+}
+
+/** GET /beds —— 服务端分页 + 筛选。 */
+export async function mockBedList(query: BedListQuery = {}): Promise<BedListPage> {
+  await mockDelay(150)
+  const keyword = query.keyword?.trim() ?? ''
+  const filtered = listAllBeds().filter((bed) => {
+    if (query.hospital && bed.hospital !== query.hospital) {
+      return false
+    }
+    if (query.deptType && bed.deptType !== query.deptType) {
+      return false
+    }
+    if (query.status && bed.status !== query.status) {
+      return false
+    }
+    if (keyword && !`${bed.bedNo}${bed.patient?.name ?? ''}`.includes(keyword)) {
+      return false
+    }
+    return true
+  })
+  return paginate(filtered, query.pageNum ?? 1, query.pageSize ?? 20)
+}
+
+/** GET /beds/{id} —— 床位监护详情，不复用列表行数据。 */
+export async function mockBedDetail(id: string): Promise<BedDetail> {
+  await mockDelay(150)
+  const bed = listAllBeds().find((item) => item.id === id)
+  if (!bed) {
+    throw new Error(`床位不存在：${id}`)
+  }
+  const hash = hashCode(bed.id)
+  const patient: BedDetailPatient | undefined = bed.patient
+    ? {
+        ...bed.patient,
+        gender: hash % 2 === 0 ? 'MALE' : 'FEMALE',
+        age: 40 + (hash % 40),
+        diagnosis: DETAIL_DIAGNOSES[hash % DETAIL_DIAGNOSES.length],
+        admittedAt: '2026-10-29 06:30',
+      }
+    : undefined
+  return {
+    id: bed.id,
+    bedNo: bed.bedNo,
+    hospital: bed.hospital,
+    deptName: bed.deptName,
+    deptType: bed.deptType,
+    status: bed.status,
+    patient,
+    camera: {
+      cameraId: `cam-${bed.id}`,
+      cameraName: `${bed.bedNo} 床旁摄像头`,
+      online: bed.status === 'OCCUPIED',
+      playUrl: `https://demo.huaxi.local/live/${bed.id}/index.m3u8`,
+      expireAt: '2026-10-29 12:30',
+    },
+    vitals: patient
+      ? {
+          hr: 62 + (hash % 40),
+          spo2: 88 + (hash % 10),
+          rr: 14 + (hash % 8),
+          nibp: `${110 + (hash % 30)}/${65 + (hash % 15)}`,
+          temp: Math.round(36 + (hash % 2)),
+          updatedAt: '2026-10-29 09:42',
+        }
+      : undefined,
+    deviceCount: buildBedDevices(bed).length,
+  }
+}
+
+/** GET /beds/{id}/devices —— 床位绑定设备，独立于详情接口。 */
+export async function mockBedDevices(id: string): Promise<BedBoundDevice[]> {
+  await mockDelay(150)
+  const bed = listAllBeds().find((item) => item.id === id)
+  if (!bed) {
+    throw new Error(`床位不存在：${id}`)
+  }
+  return buildBedDevices(bed)
 }

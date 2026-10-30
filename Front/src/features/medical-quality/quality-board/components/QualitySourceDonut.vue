@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { QualitySource, QualitySourceSlice } from '../types/quality-board'
+import type { QualitySourceKey, QualitySourceSlice } from '../types/quality-board'
 import { computed } from 'vue'
+import { QUALITY_SOURCE_LABELS } from '../constants/quality-board-theme'
 
 interface Props {
   /** 问题来源分布 */
@@ -10,12 +11,12 @@ interface Props {
 const props = defineProps<Props>()
 
 /** 来源对应的图表色（与业务统计页保持一致） */
-const SOURCE_COLORS: Record<QualitySource, string> = {
-  规则预警: 'var(--chart-3)',
-  绿色通道超时: 'var(--chart-5)',
-  质控检查: 'var(--chart-1)',
-  投诉反馈: 'var(--chart-4)',
-  人工登记: 'var(--chart-7)',
+const SOURCE_COLORS: Record<QualitySourceKey, string> = {
+  'rule-warning': 'var(--chart-3)',
+  'green-channel': 'var(--chart-5)',
+  'qc-inspection': 'var(--chart-1)',
+  complaint: 'var(--chart-4)',
+  manual: 'var(--chart-7)',
 }
 
 const total = computed(() => props.slices.reduce((sum, item) => sum + item.value, 0))
@@ -27,7 +28,7 @@ const donutBackground = computed(() => {
   let start = 0
   const segments = props.slices.map((item) => {
     const end = start + (item.value / total.value) * 100
-    const segment = `${SOURCE_COLORS[item.label]} ${start}% ${end}%`
+    const segment = `${SOURCE_COLORS[item.source]} ${start}% ${end}%`
     start = end
     return segment
   })
@@ -45,9 +46,9 @@ const donutBackground = computed(() => {
     />
 
     <ul class="source-donut__legend">
-      <li v-for="item in slices" :key="item.label" class="source-donut__legend-item">
-        <i class="source-donut__dot" :style="{ background: SOURCE_COLORS[item.label] }" />
-        {{ item.label }}
+      <li v-for="item in slices" :key="item.source" class="source-donut__legend-item">
+        <i class="source-donut__dot" :style="{ background: SOURCE_COLORS[item.source] }" />
+        {{ QUALITY_SOURCE_LABELS[item.source] }}
       </li>
     </ul>
   </div>

@@ -1,10 +1,30 @@
 <script setup lang="ts">
-import type { PatientDetail } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
+import type {
+  NewsRecord,
+  PatientDetail,
+  PatientVitalSigns,
+  PrehospitalRecord,
+  VitalSignsPoint,
+} from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import type { Gender, PatientStage } from '@/features/emergency-dispatch/patient-list/types/patient'
-import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
-import { mockPatientDetail } from '@/mocks/patient-detail-mock'
+import NewsHistoryPanel from '@/features/emergency-dispatch/patient-detail/components/NewsHistoryPanel.vue'
+import PatientVitalSignsPanel from '@/features/emergency-dispatch/patient-detail/components/PatientVitalSignsPanel.vue'
+import PrehospitalRecordPanel from '@/features/emergency-dispatch/patient-detail/components/PrehospitalRecordPanel.vue'
+import VitalSignsTrendPanel from '@/features/emergency-dispatch/patient-detail/components/VitalSignsTrendPanel.vue'
+import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
+import {
+  mockNewsHistory,
+  mockPatientDetail,
+  mockPatientVitalSigns,
+  mockPrehospitalRecords,
+  mockVitalSignsSeries,
+} from '@/mocks/patient-detail-mock'
+import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
+import PageBack from '@/shared/ui/PageBack.vue'
+import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
@@ -30,11 +50,26 @@ const GENDER_LABELS: Record<Gender, string> = {
 }
 
 const route = useRoute()
+const router = useRouter()
+const permission = usePermissionStore()
+const ledgerPatient = computed(() => {
+  const raw = route.params.id
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  return permission.has('handover:view') ? findHandoverPatientByEmergencyId(id) : undefined
+})
 
 const activeTab = ref('overview')
 const detail = ref<PatientDetail | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
+const vitalSigns = ref<PatientVitalSigns | null>(null)
+const vitalLoading = ref(false)
+const prehospitalRecords = ref<PrehospitalRecord[]>([])
+const prehospitalLoading = ref(false)
+const vitalSeries = ref<VitalSignsPoint[]>([])
+const vitalSeriesLoading = ref(false)
+const newsHistory = ref<NewsRecord[]>([])
+const newsLoading = ref(false)
 
 onMounted(() => {
   void load()
@@ -47,6 +82,10 @@ async function load() {
     loadFailed.value = true
     return
   }
+  void loadVitalSigns(id)
+  void loadPrehospitalRecords(id)
+  void loadVitalSeries(id)
+  void loadNewsHistory(id)
   loading.value = true
   try {
     detail.value = await mockPatientDetail(id)
@@ -55,6 +94,50 @@ async function load() {
     loadFailed.value = true
   } finally {
     loading.value = false
+  }
+}
+
+async function loadVitalSigns(id: number) {
+  vitalLoading.value = true
+  try {
+    vitalSigns.value = await mockPatientVitalSigns(id)
+  } catch {
+    vitalSigns.value = null
+  } finally {
+    vitalLoading.value = false
+  }
+}
+
+async function loadPrehospitalRecords(id: number) {
+  prehospitalLoading.value = true
+  try {
+    prehospitalRecords.value = await mockPrehospitalRecords(id)
+  } catch {
+    prehospitalRecords.value = []
+  } finally {
+    prehospitalLoading.value = false
+  }
+}
+
+async function loadVitalSeries(id: number) {
+  vitalSeriesLoading.value = true
+  try {
+    vitalSeries.value = await mockVitalSignsSeries(id)
+  } catch {
+    vitalSeries.value = []
+  } finally {
+    vitalSeriesLoading.value = false
+  }
+}
+
+async function loadNewsHistory(id: number) {
+  newsLoading.value = true
+  try {
+    newsHistory.value = await mockNewsHistory(id)
+  } catch {
+    newsHistory.value = []
+  } finally {
+    newsLoading.value = false
   }
 }
 
@@ -69,10 +152,19 @@ function stageMeta(stage: PatientStage) {
 function dateTimeText(value: string) {
   return formatDate(value, 'YYYY-MM-DD HH:mm')
 }
+
+function openHandover() {
+  if (!ledgerPatient.value) {
+    return
+  }
+  void router.push({ name: 'handover-special', params: { patientId: ledgerPatient.value.id } })
+}
 </script>
 
 <template>
   <section v-loading="loading" class="feature-page detail-page">
+    <PageBack class="detail-page__back" />
+
     <template v-if="detail">
       <header class="detail-head">
         <div class="detail-head__main">
@@ -82,6 +174,12 @@ function dateTimeText(value: string) {
             {{ detail.patient.age }} 岁 · {{ detail.patient.phone || '—' }}
           </p>
           <p class="detail-head__complaint">{{ detail.patient.chiefComplaint || '—' }}</p>
+          <div v-if="ledgerPatient" class="detail-head__handover">
+            <el-button link type="primary" @click="openHandover">查看交班</el-button>
+            <span class="detail-head__unit">
+              所在单元：{{ getUnitTemplate(ledgerPatient.unit).label }}
+            </span>
+          </div>
         </div>
         <dl class="detail-head__facts">
           <div>
@@ -110,8 +208,29 @@ function dateTimeText(value: string) {
       <el-tabs v-model="activeTab" class="detail-tabs">
         <el-tab-pane label="概览" name="overview">
           <section class="detail-section">
-            <h2 class="detail-section__title">临床时间轴</h2>
-            <DetailEmpty description="暂无临床记录" />
+            <h2 class="detail-section__title">生命体征</h2>
+            <PatientVitalSignsPanel :vital-signs="vitalSigns" :loading="vitalLoading" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="院前病历" name="prehospital">
+          <section class="detail-section">
+            <h2 class="detail-section__title">院前病历</h2>
+            <PrehospitalRecordPanel :records="prehospitalRecords" :loading="prehospitalLoading" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="体征时序" name="vital-trend">
+          <section class="detail-section">
+            <h2 class="detail-section__title">体征时序</h2>
+            <VitalSignsTrendPanel :points="vitalSeries" :loading="vitalSeriesLoading" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="NEWS 历史" name="news-history">
+          <section class="detail-section">
+            <h2 class="detail-section__title">NEWS 历史</h2>
+            <NewsHistoryPanel :records="newsHistory" :loading="newsLoading" />
           </section>
         </el-tab-pane>
 
@@ -154,9 +273,9 @@ function dateTimeText(value: string) {
           </section>
         </el-tab-pane>
 
-        <el-tab-pane label="病例记录" name="cases">
+        <el-tab-pane label="病程记录" name="cases">
           <section class="detail-section">
-            <h2 class="detail-section__title">病例记录</h2>
+            <h2 class="detail-section__title">病程记录</h2>
             <div v-if="detail.caseRecords.length > 0" class="record-table">
               <el-table :data="detail.caseRecords" row-key="id" border>
                 <el-table-column label="记录时间" width="150">
@@ -170,7 +289,68 @@ function dateTimeText(value: string) {
                 <el-table-column prop="doctorName" label="记录医生" width="110" />
               </el-table>
             </div>
-            <DetailEmpty v-else description="暂无病例记录" />
+            <DetailEmpty v-else description="暂无病程记录" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="用药记录" name="medications">
+          <section class="detail-section">
+            <h2 class="detail-section__title">用药记录</h2>
+            <div v-if="detail.medicationRecords.length > 0" class="record-table">
+              <el-table :data="detail.medicationRecords" row-key="id" border>
+                <el-table-column label="用药时间" width="150">
+                  <template #default="{ row }">
+                    {{ dateTimeText(row.administeredAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column prop="drugName" label="药品名称" min-width="160" />
+                <el-table-column prop="dosage" label="剂量" width="100" />
+                <el-table-column prop="route" label="给药途径" width="110" />
+                <el-table-column prop="frequency" label="频次" width="100" />
+                <el-table-column prop="doctorName" label="开嘱医生" width="110" />
+                <el-table-column prop="nurseName" label="执行护士" width="110" />
+              </el-table>
+            </div>
+            <DetailEmpty v-else description="暂无用药记录" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="护理记录" name="nursing">
+          <section class="detail-section">
+            <h2 class="detail-section__title">护理记录</h2>
+            <div v-if="detail.nursingRecords.length > 0" class="record-table">
+              <el-table :data="detail.nursingRecords" row-key="id" border>
+                <el-table-column label="记录时间" width="150">
+                  <template #default="{ row }">
+                    {{ dateTimeText(row.recordedAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column prop="category" label="类型" width="110" />
+                <el-table-column prop="content" label="护理内容" min-width="280" />
+                <el-table-column prop="nurseName" label="护士" width="110" />
+              </el-table>
+            </div>
+            <DetailEmpty v-else description="暂无护理记录" />
+          </section>
+        </el-tab-pane>
+
+        <el-tab-pane label="患者评分" name="scores">
+          <section class="detail-section">
+            <h2 class="detail-section__title">患者评分</h2>
+            <div v-if="detail.patientScores.length > 0" class="record-table">
+              <el-table :data="detail.patientScores" row-key="id" border>
+                <el-table-column label="评估时间" width="150">
+                  <template #default="{ row }">
+                    {{ dateTimeText(row.scoredAt) }}
+                  </template>
+                </el-table-column>
+                <el-table-column prop="itemName" label="评分项目" min-width="180" />
+                <el-table-column prop="score" label="得分" width="90" />
+                <el-table-column prop="level" label="评估结果" width="120" />
+                <el-table-column prop="scorerName" label="评估人" width="110" />
+              </el-table>
+            </div>
+            <DetailEmpty v-else description="暂无患者评分" />
           </section>
         </el-tab-pane>
 
@@ -225,6 +405,10 @@ function dateTimeText(value: string) {
   min-height: 100%;
 }
 
+.detail-page__back {
+  margin-bottom: var(--spacing-md);
+}
+
 .detail-head {
   display: flex;
   justify-content: space-between;
@@ -257,6 +441,15 @@ function dateTimeText(value: string) {
   font-size: var(--font-size-base);
   line-height: 1.6;
   color: var(--color-text);
+}
+
+.detail-head__handover {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
 }
 
 .detail-head__facts {

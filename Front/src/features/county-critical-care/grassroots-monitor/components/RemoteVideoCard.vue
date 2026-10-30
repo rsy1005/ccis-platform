@@ -1,43 +1,54 @@
 <script setup lang="ts">
-import type { RemoteVideoFeed } from '@/shared/api/grassroots-monitor-api'
+import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { Grid, Tickets } from '@element-plus/icons-vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = defineProps<{
-  feed: RemoteVideoFeed
+  session: ConsultationRequest
   institutionName: string
 }>()
 
 defineEmits<{
-  click: [feed: RemoteVideoFeed]
-  alert: [feed: RemoteVideoFeed]
+  click: [session: ConsultationRequest]
+  start: [session: ConsultationRequest]
+  alert: [session: ConsultationRequest]
 }>()
 
 const router = useRouter()
 
-const borderClass = computed(() =>
-  props.feed.online ? 'video-card--online' : 'video-card--offline',
-)
+/** 视频会话在线状态由会诊单 rtcStatus 驱动。 */
+const online = computed(() => props.session.rtcStatus === 'ONLINE')
+
+/** 房间名称缺失时退化为科室名。 */
+const roomLabel = computed(() => props.session.roomName ?? props.session.departmentName)
+
+const borderClass = computed(() => (online.value ? 'video-card--online' : 'video-card--offline'))
 
 function openBedMonitor() {
-  void router.push({ name: 'critical-grassroots-bed-monitor', params: { feedId: props.feed.id } })
+  void router.push({
+    name: 'critical-grassroots-bed-monitor',
+    params: { feedId: String(props.session.id) },
+  })
 }
 
 function openArchive() {
-  void router.push({ name: 'critical-grassroots-archive', params: { feedId: props.feed.id } })
+  void router.push({
+    name: 'critical-grassroots-archive',
+    params: { feedId: String(props.session.id) },
+  })
 }
 </script>
 
 <template>
-  <div class="video-card" :class="borderClass" @click="$emit('click', feed)">
+  <div class="video-card" :class="borderClass" @click="$emit('click', session)">
     <!-- 视频画面区 -->
     <div class="video-card__screen">
       <!-- 左上：机构标签 -->
       <div class="video-card__inst">{{ institutionName }}</div>
 
       <!-- 中央：播放 SVG 占位 -->
-      <button type="button" class="video-card__play" @click.stop="$emit('click', feed)">
+      <button type="button" class="video-card__play" @click.stop="$emit('click', session)">
         <svg viewBox="0 0 48 48" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
           <path
             d="M16 12.5v23c0 .8.9 1.3 1.6.8l18.5-11.5c.6-.4.6-1.3 0-1.7L17.6 11.7c-.7-.4-1.6 0-1.6.8z"
@@ -46,7 +57,7 @@ function openArchive() {
       </button>
 
       <!-- 右上：本地告警按钮 -->
-      <button type="button" class="video-card__alert" @click.stop="$emit('alert', feed)">
+      <button type="button" class="video-card__alert" @click.stop="$emit('alert', session)">
         <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
           <path
             d="M10 2a6 6 0 0 0-6 6v3.586l-.707.707A1 1 0 0 0 4 14h12a1 1 0 0 0 .707-1.707L16 11.586V8a6 6 0 0 0-6-6zM10 18a3 3 0 0 1-3-3h6a3 3 0 0 1-3 3z"
@@ -70,14 +81,25 @@ function openArchive() {
       </div>
 
       <!-- 右下：在线角标 -->
-      <span v-if="feed.online" class="video-card__live">LIVE</span>
+      <span v-if="online" class="video-card__live">LIVE</span>
       <span v-else class="video-card__offline-tag">离线</span>
     </div>
 
     <!-- 底部信息条 -->
     <footer class="video-card__footer">
-      <span class="video-card__room">{{ feed.roomName }}</span>
-      <span class="video-card__patient">{{ feed.patientName }}</span>
+      <div class="video-card__info">
+        <span class="video-card__room">{{ roomLabel }}</span>
+        <span class="video-card__patient">{{ session.patientName }}</span>
+      </div>
+      <el-button
+        type="primary"
+        link
+        size="small"
+        class="video-card__start"
+        @click.stop="$emit('start', session)"
+      >
+        发起会诊
+      </el-button>
     </footer>
   </div>
 </template>
@@ -266,11 +288,23 @@ function openArchive() {
 
 .video-card__footer {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
   padding: 10px 12px;
   border-top: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
+}
+
+.video-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.video-card__start {
+  flex-shrink: 0;
 }
 
 .video-card__room {

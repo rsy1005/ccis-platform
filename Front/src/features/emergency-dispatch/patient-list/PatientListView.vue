@@ -5,12 +5,18 @@ import type {
   PatientRow,
   PatientStage,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
+import type { HandoverUnit } from '@/features/handover-center/types/handover-unit'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDebounceFn } from '@/composables/useDebounce'
 import { useExport } from '@/composables/useExport'
+import PatientEditDialog from '@/features/emergency-dispatch/patient-list/components/PatientEditDialog.vue'
+import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
+import { HANDOVER_UNITS } from '@/features/handover-center/types/handover-unit'
 import { mockDutyShift, mockPatientList } from '@/mocks/patient-mock'
+import { admitFromEmergency, findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
+import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
@@ -49,6 +55,22 @@ const patients = ref<PatientRow[]>([])
 const loading = ref(false)
 const dutyShift = ref<DutyShift | null>(null)
 const dutyLoading = ref(false)
+const editVisible = ref(false)
+const currentRow = ref<PatientRow | null>(null)
+const permission = usePermissionStore()
+const canAdmitToHandover = permission.has('handover:fill:doctor')
+const admitVisible = ref(false)
+const admitRow = ref<PatientRow | null>(null)
+const admitForm = ref<{ unit: HandoverUnit; source: string; bedNo: string }>({
+  unit: 'RESCUE',
+  source: '',
+  bedNo: '',
+})
+const admitSources = computed(
+  () =>
+    getUnitTemplate(admitForm.value.unit).sections.find((section) => section.key === 'admitDetail')
+      ?.items ?? [],
+)
 
 const applyKeyword = useDebounceFn(() => {
   appliedKeyword.value = query.value.keyword.trim()
@@ -159,6 +181,64 @@ function openDetail(row: PatientRow) {
   void router.push({ name: 'patient-detail', params: { id: row.id } })
 }
 
+function handleEdit(row: PatientRow) {
+  currentRow.value = row
+  editVisible.value = true
+}
+
+async function handleUpdated() {
+  await load()
+}
+
+function openAdmitDialog(row: PatientRow) {
+  admitRow.value = row
+  admitForm.value = { unit: 'RESCUE', source: '', bedNo: row.bedNo ?? '' }
+  admitForm.value.source = admitSources.value[0]?.id ?? ''
+  admitVisible.value = true
+}
+
+function handleAdmitUnitChange() {
+  admitForm.value.source = admitSources.value[0]?.id ?? ''
+}
+
+async function confirmAdmit() {
+  const row = admitRow.value
+  if (!row) {
+    return
+  }
+  const unit = admitForm.value.unit
+  const existing = findHandoverPatientByEmergencyId(row.id)
+  if (existing) {
+    ElMessage.info('该患者已在交班台账中')
+    admitVisible.value = false
+    await router.push({
+      path: '/handover/board',
+      query: { unit: existing.unit, patientId: existing.id },
+    })
+    return
+  }
+  try {
+    const patient = await admitFromEmergency(
+      {
+        patientId: row.id,
+        patientNo: row.patientNo,
+        name: row.name,
+        gender: row.gender,
+        age: row.age,
+        bedNo: admitForm.value.bedNo,
+        chiefComplaint: row.chiefComplaint,
+      },
+      unit,
+      admitForm.value.source,
+    )
+    ElMessage.success('已纳入交班台账')
+    admitVisible.value = false
+    await router.push({ path: '/handover/board', query: { unit, patientId: patient.id } })
+  } catch {
+    ElMessage.warning('纳入交班失败，请稍后重试')
+  }
+}
+
 async function handleExport() {
   const header = '患者编号,姓名,性别,年龄,电话,机构,科室,床位,主诉,关联事件,阶段,建档时间'
   const lines = filteredRows.value.map((row) =>
@@ -187,11 +267,6 @@ async function handleExport() {
 
 <template>
   <section class="feature-page patient-page">
-    <header class="patient-page__head">
-      <h1 class="patient-page__title">患者列表</h1>
-      <span class="patient-page__count">共 {{ filteredRows.length }} 人</span>
-    </header>
-
     <div v-loading="dutyLoading" class="duty-bar">
       <span class="duty-badge">
         <span class="duty-badge__dot" />
@@ -251,6 +326,7 @@ async function handleExport() {
         <el-button link type="info" @click="resetQuery"> 重置 </el-button>
       </div>
       <div class="patient-filter__actions">
+        <span class="patient-page__count">共 {{ filteredRows.length }} 人</span>
         <el-button :loading="loading" @click="load"> 刷新 </el-button>
         <el-button :loading="exportLoading" @click="handleExport"> 导出 </el-button>
         <el-button type="primary" @click="handleRegister"> 院前登记 </el-button>
@@ -309,28 +385,62 @@ async function handleExport() {
             <span class="datetime">{{ createdAtText(row.createdAt) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button link type="primary" @click.stop="openDetail(row)">查看详情</el-button>
+              <el-button link type="primary" @click.stop="handleEdit(row)">编辑</el-button>
+              <el-button
+                v-if="canAdmitToHandover"
+                link
+                type="primary"
+                @click.stop="openAdmitDialog(row)"
+              >
+                纳入交班
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
+
+    <el-dialog v-model="admitVisible" title="纳入交班" width="420px">
+      <el-form label-width="88px">
+        <el-form-item label="护理单元">
+          <el-select v-model="admitForm.unit" @change="handleAdmitUnitChange">
+            <el-option
+              v-for="item in HANDOVER_UNITS"
+              :key="item"
+              :label="getUnitTemplate(item).label"
+              :value="item"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="来源项">
+          <el-select v-model="admitForm.source">
+            <el-option
+              v-for="item in admitSources"
+              :key="item.id"
+              :label="item.label"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="床号">
+          <el-input v-model="admitForm.bedNo" placeholder="请输入床号" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="admitVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmAdmit">确认</el-button>
+      </template>
+    </el-dialog>
+
+    <PatientEditDialog v-model="editVisible" :row="currentRow" @updated="handleUpdated" />
   </section>
 </template>
 
 <style scoped lang="scss">
-.patient-page__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-lg);
-  margin-bottom: var(--spacing-md);
-}
-
-.patient-page__title {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-text);
-}
-
 .patient-page__count {
   flex: none;
   font-size: var(--font-size-sm);
@@ -491,6 +601,16 @@ async function handleExport() {
 .event-link {
   color: var(--color-secondary);
   word-break: break-all;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-sm);
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 .pill {

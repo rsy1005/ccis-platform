@@ -5,9 +5,12 @@ import type {
   ReceiveConsultSource,
   ReceiveConsultStatus,
 } from '@/features/county-critical-care/five-centers/types/five-centers'
+import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useDebounceFn } from '@/composables/useDebounce'
 import { useDict } from '@/composables/useDict'
+import { usePagination } from '@/composables/usePagination'
 import {
   acceptReceiveConsultation,
   completeReceiveConsultation,
@@ -49,31 +52,36 @@ const rows = ref<ReceiveConsultationRow[]>([])
 const loading = ref(false)
 const actingId = ref<number | null>(null)
 const activeStatus = ref<ReceiveConsultStatus>('PENDING')
+const keyword = ref('')
+const { pageNum, pageSize, total, setTotal, resetPage, onPageChange } = usePagination({
+  pageSize: 5,
+})
+
+let requestSeq = 0
 
 watch(
   () => props.centerKey,
   () => {
     activeStatus.value = 'PENDING'
+    keyword.value = ''
+    resetPage()
+    rows.value = []
     void load()
   },
 )
 
-onMounted(() => {
+watch(activeStatus, () => {
+  resetPage()
   void load()
 })
 
-const filteredRows = computed(() => rows.value.filter((row) => row.status === activeStatus.value))
+const applyKeyword = useDebounceFn(() => {
+  resetPage()
+  void load()
+}, 300)
 
-const statusCounts = computed<Record<ReceiveConsultStatus, number>>(() => {
-  const counts: Record<ReceiveConsultStatus, number> = {
-    PENDING: 0,
-    PROCESSING: 0,
-    PROCESSED: 0,
-  }
-  for (const row of rows.value) {
-    counts[row.status] += 1
-  }
-  return counts
+onMounted(() => {
+  void load()
 })
 
 const emptyText = computed(() => {
@@ -104,15 +112,31 @@ function createdAtText(row: ReceiveConsultationRow) {
 }
 
 async function load() {
-  if (loading.value) {
-    return
-  }
+  const current = ++requestSeq
   loading.value = true
   try {
-    rows.value = await fetchReceiveConsultations(props.centerKey)
+    const result = await fetchReceiveConsultations({
+      centerCode: props.centerKey,
+      status: activeStatus.value,
+      keyword: keyword.value.trim(),
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+    })
+    if (current !== requestSeq) {
+      return
+    }
+    rows.value = result.list
+    setTotal(result.total)
   } finally {
-    loading.value = false
+    if (current === requestSeq) {
+      loading.value = false
+    }
   }
+}
+
+function handlePageChange(page: number) {
+  onPageChange(page)
+  void load()
 }
 
 async function refresh() {
@@ -120,7 +144,7 @@ async function refresh() {
   emit('changed')
 }
 
-/** 接收会诊：待处理 → 处理中 */
+/** 接收会诊：待处理 → 处理中（请求体携带 version 乐观锁） */
 async function handleAccept(row: ReceiveConsultationRow) {
   if (actingId.value !== null) {
     return
@@ -139,7 +163,7 @@ async function handleAccept(row: ReceiveConsultationRow) {
   }
   actingId.value = row.id
   try {
-    const updated = await acceptReceiveConsultation({ id: row.id })
+    const updated = await acceptReceiveConsultation({ id: row.id, version: row.version })
     ElMessage.success(`已接收会诊，${updated.handlerName ?? '值班医生'} 开始处理`)
     await refresh()
   } catch (error) {
@@ -149,7 +173,7 @@ async function handleAccept(row: ReceiveConsultationRow) {
   }
 }
 
-/** 完成处理：处理中 → 已处理 */
+/** 完成处理：处理中 → 已处理（请求体携带 version 乐观锁） */
 async function handleComplete(row: ReceiveConsultationRow) {
   if (actingId.value !== null) {
     return
@@ -180,7 +204,7 @@ async function handleComplete(row: ReceiveConsultationRow) {
   }
   actingId.value = row.id
   try {
-    await completeReceiveConsultation({ id: row.id, note })
+    await completeReceiveConsultation({ id: row.id, version: row.version, note })
     ElMessage.success(`会诊 ${row.consultNo} 已处理完毕`)
     await refresh()
   } catch (error) {
@@ -212,19 +236,27 @@ function handleRecord(row: ReceiveConsultationRow) {
       <el-tab-pane v-for="tab in STATUS_TABS" :key="tab.key" :name="tab.key">
         <template #label>
           <span>{{ tab.label }}</span>
-          <span class="fc-consult__count">{{ statusCounts[tab.key] }}</span>
         </template>
       </el-tab-pane>
     </el-tabs>
 
     <div class="fc-consult__body">
-      <el-table
-        v-loading="loading"
-        :data="filteredRows"
-        row-key="id"
-        border
-        :empty-text="emptyText"
-      >
+      <div class="fc-consult__filter">
+        <el-input
+          v-model="keyword"
+          class="fc-consult__search"
+          placeholder="会诊编号、患者、发起方"
+          clearable
+          @input="applyKeyword"
+          @clear="applyKeyword"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+      </div>
+
+      <el-table v-loading="loading" :data="rows" row-key="id" border :empty-text="emptyText">
         <el-table-column prop="consultNo" label="会诊编号" min-width="150" fixed="left" />
         <el-table-column label="来源" width="96" align="center">
           <template #default="{ row }">
@@ -288,6 +320,16 @@ function handleRecord(row: ReceiveConsultationRow) {
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="fc-consult__pager">
+        <el-pagination
+          layout="total, prev, pager, next"
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          @current-change="handlePageChange"
+        />
+      </div>
     </div>
   </section>
 </template>
@@ -322,20 +364,29 @@ function handleRecord(row: ReceiveConsultationRow) {
   }
 }
 
-.fc-consult__count {
-  margin-left: var(--spacing-xs);
-  padding: 0 6px;
-  border-radius: 10px;
-  background: var(--el-color-primary-light-5);
-  color: var(--el-color-primary);
-  font-size: var(--font-size-xs);
-  line-height: 18px;
-}
-
 .fc-consult__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
   padding: var(--spacing-lg);
   background: var(--color-bg-container);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--border-radius-base);
+}
+
+.fc-consult__filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.fc-consult__search {
+  width: 280px;
+}
+
+.fc-consult__pager {
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

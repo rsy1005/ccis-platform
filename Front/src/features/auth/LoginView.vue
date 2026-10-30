@@ -12,7 +12,7 @@ import { getFieldErrors } from '@/utils/request'
 import { safeRedirect } from '@/utils/safe-redirect'
 
 interface LoginForm {
-  username: string
+  loginName: string
   password: string
 }
 
@@ -25,17 +25,17 @@ const remember = ref(savedAccount !== '')
 const loginError = ref('')
 
 const form = reactive<LoginForm>({
-  username: savedAccount,
+  loginName: savedAccount,
   password: '',
 })
 
 const serverErrors = reactive({
-  username: '',
+  loginName: '',
   password: '',
 })
 
 const rules: FormRules<LoginForm> = {
-  username: [requiredText('请输入账号')],
+  loginName: [requiredText('请输入账号')],
   password: [requiredText('请输入密码')],
 }
 
@@ -43,9 +43,9 @@ const { formRef, validate } = useFormValidate(rules)
 const { loading, execute } = useRequest(loginApi)
 
 watch(
-  () => form.username,
+  () => form.loginName,
   () => {
-    serverErrors.username = ''
+    serverErrors.loginName = ''
     loginError.value = ''
   },
 )
@@ -69,7 +69,7 @@ async function handleSubmit() {
   try {
     const result = await execute({ ...form })
     if (remember.value) {
-      localStorage.setItem(REMEMBERED_ACCOUNT_KEY, form.username)
+      localStorage.setItem(REMEMBERED_ACCOUNT_KEY, form.loginName)
     } else {
       localStorage.removeItem(REMEMBERED_ACCOUNT_KEY)
     }
@@ -77,9 +77,9 @@ async function handleSubmit() {
     await router.push(safeRedirect(route.query.redirect))
   } catch (error) {
     const fields = getFieldErrors(error)
-    serverErrors.username = fields.username ?? ''
+    serverErrors.loginName = fields.loginName ?? ''
     serverErrors.password = fields.password ?? ''
-    if (!serverErrors.username && !serverErrors.password) {
+    if (!serverErrors.loginName && !serverErrors.password) {
       loginError.value = '当前状态下无法执行此操作。'
     }
   }
@@ -115,8 +115,8 @@ async function handleSubmit() {
           label-position="top"
           @submit.prevent="handleSubmit"
         >
-          <el-form-item label="账号" prop="username" :error="serverErrors.username">
-            <el-input v-model="form.username" placeholder="请输入账号" />
+          <el-form-item label="账号" prop="loginName" :error="serverErrors.loginName">
+            <el-input v-model="form.loginName" placeholder="请输入账号" />
           </el-form-item>
           <el-form-item label="密码" prop="password" :error="serverErrors.password">
             <el-input

@@ -1,29 +1,84 @@
 <script setup lang="ts">
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
+  ConsultationAction,
   ConsultationForm,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
-import { Plus, User } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { onMounted, ref } from 'vue'
 import ConsultationCreateDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationCreateDialog.vue'
+import ConsultationDetailDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationDetailDialog.vue'
+import ConsultationMaterialDrawer from '@/features/emergency-dispatch/remote-consultation/components/ConsultationMaterialDrawer.vue'
+import ConsultationOpinionDrawer from '@/features/emergency-dispatch/remote-consultation/components/ConsultationOpinionDrawer.vue'
+import ConsultationParticipantDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationParticipantDialog.vue'
 import ConsultationPatientPicker from '@/features/emergency-dispatch/remote-consultation/components/ConsultationPatientPicker.vue'
 import {
-  mockAssignConsultationDoctor,
+  consultationStatusTag,
+  consultationStatusText,
+} from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
+import {
+  mockConsultationAction,
   mockConsultationList,
   mockCreateConsultation,
+  mockUpdateConsultation,
 } from '@/mocks/remote-consultation-mock'
+import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
+
+interface ActionMeta {
+  title: string
+  button: string
+  confirm: (item: ConsultationRequest) => string
+  success: (item: ConsultationRequest) => string
+}
+
+const ACTION_META: Record<ConsultationAction, ActionMeta> = {
+  start: {
+    title: '开始会诊',
+    button: '开始',
+    confirm: (item) => `确认开始患者「${item.patientName}」的会诊？`,
+    success: (item) => `会诊 ${item.consultationNo} 已开始`,
+  },
+  finish: {
+    title: '结束会诊',
+    button: '结束',
+    confirm: (item) => `确认结束患者「${item.patientName}」的会诊？`,
+    success: (item) => `会诊 ${item.consultationNo} 已结束`,
+  },
+  cancel: {
+    title: '取消会诊',
+    button: '取消会诊',
+    confirm: (item) => `确认取消患者「${item.patientName}」的会诊？`,
+    success: (item) => `会诊 ${item.consultationNo} 已取消`,
+  },
+}
 
 const consultations = ref<ConsultationRequest[]>([])
 const loading = ref(false)
-const assigningId = ref<number | null>(null)
-const doctorDrafts = reactive<Record<number, string>>({})
+const actingId = ref<number | null>(null)
 
 const pickerVisible = ref(false)
 const createVisible = ref(false)
 const creating = ref(false)
 const selectedPatient = ref<PatientRow | null>(null)
+
+const detailVisible = ref(false)
+const detailId = ref<number | null>(null)
+
+const editVisible = ref(false)
+const editItem = ref<ConsultationRequest | null>(null)
+const savingEdit = ref(false)
+
+const materialVisible = ref(false)
+const materialItem = ref<ConsultationRequest | null>(null)
+
+const opinionVisible = ref(false)
+const opinionItem = ref<ConsultationRequest | null>(null)
+
+const participantVisible = ref(false)
+const participantItem = ref<ConsultationRequest | null>(null)
 
 onMounted(() => {
   void loadConsultations()
@@ -35,38 +90,36 @@ async function loadConsultations() {
   }
   loading.value = true
   try {
-    const rows = await mockConsultationList()
-    consultations.value = rows
-    for (const row of rows) {
-      doctorDrafts[row.id] = ''
-    }
+    consultations.value = await mockConsultationList()
+  } catch (error) {
+    showActionError(error)
   } finally {
     loading.value = false
   }
 }
 
-function genderText(gender: ConsultationRequest['gender']) {
-  return gender === 'female' ? '女' : '男'
+function createdAtText(item: ConsultationRequest) {
+  return formatDate(item.createdAt, 'MM-DD HH:mm')
 }
 
-async function handleAssign(item: ConsultationRequest) {
-  const doctorName = (doctorDrafts[item.id] ?? '').trim()
-  if (!doctorName) {
-    ElMessage.warning('请输入要分配的医生')
-    return
-  }
-  if (assigningId.value !== null) {
-    return
-  }
-  assigningId.value = item.id
-  try {
-    await mockAssignConsultationDoctor(item.id, doctorName)
-    consultations.value = consultations.value.filter((row) => row.id !== item.id)
-    delete doctorDrafts[item.id]
-    ElMessage.success(`已将患者 ${item.patientName} 分配给 ${doctorName}`)
-  } finally {
-    assigningId.value = null
-  }
+function canEdit(item: ConsultationRequest) {
+  return item.status === 'PENDING' || item.status === 'ONGOING'
+}
+
+function canStart(item: ConsultationRequest) {
+  return item.status === 'PENDING'
+}
+
+function canFinish(item: ConsultationRequest) {
+  return item.status === 'ONGOING'
+}
+
+function canCancel(item: ConsultationRequest) {
+  return item.status === 'PENDING'
+}
+
+function canAddParticipants(item: ConsultationRequest) {
+  return canEdit(item)
 }
 
 function openPatientPicker() {
@@ -79,6 +132,31 @@ function handlePatientSelected(patient: PatientRow) {
   createVisible.value = true
 }
 
+function openDetail(item: ConsultationRequest) {
+  detailId.value = item.id
+  detailVisible.value = true
+}
+
+function openEdit(item: ConsultationRequest) {
+  editItem.value = item
+  editVisible.value = true
+}
+
+function openMaterial(item: ConsultationRequest) {
+  materialItem.value = item
+  materialVisible.value = true
+}
+
+function openOpinion(item: ConsultationRequest) {
+  opinionItem.value = item
+  opinionVisible.value = true
+}
+
+function openParticipants(item: ConsultationRequest) {
+  participantItem.value = item
+  participantVisible.value = true
+}
+
 async function handleCreateConsultation(form: ConsultationForm) {
   if (creating.value) {
     return
@@ -86,12 +164,57 @@ async function handleCreateConsultation(form: ConsultationForm) {
   creating.value = true
   try {
     const created = await mockCreateConsultation(form)
-    consultations.value = [created, ...consultations.value]
-    doctorDrafts[created.id] = form.doctorName
     createVisible.value = false
     ElMessage.success(`已为患者 ${created.patientName} 发起会诊`)
+    await loadConsultations()
+  } catch (error) {
+    showActionError(error)
   } finally {
     creating.value = false
+  }
+}
+
+async function handleUpdateConsultation(form: ConsultationForm) {
+  const item = editItem.value
+  if (!item || savingEdit.value) {
+    return
+  }
+  savingEdit.value = true
+  try {
+    await mockUpdateConsultation(item.id, form)
+    editVisible.value = false
+    ElMessage.success('会诊信息已更新')
+    await loadConsultations()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    savingEdit.value = false
+  }
+}
+
+async function handleAction(item: ConsultationRequest, action: ConsultationAction) {
+  if (actingId.value !== null) {
+    return
+  }
+  const meta = ACTION_META[action]
+  try {
+    await ElMessageBox.confirm(meta.confirm(item), meta.title, {
+      confirmButtonText: meta.button,
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  actingId.value = item.id
+  try {
+    const updated = await mockConsultationAction(item.id, action)
+    ElMessage.success(meta.success(updated))
+    await loadConsultations()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    actingId.value = null
   }
 }
 </script>
@@ -106,48 +229,92 @@ async function handleCreateConsultation(form: ConsultationForm) {
       </el-button>
     </header>
 
-    <section class="pending-block">
-      <header class="pending-block__head">
-        <h2 class="pending-block__title">科室待接诊</h2>
-        <span class="pending-block__count">{{ consultations.length }}</span>
+    <section class="consultation-block">
+      <header class="consultation-block__head">
+        <h2 class="consultation-block__title">会诊申请</h2>
+        <span class="consultation-block__count">{{ consultations.length }}</span>
       </header>
 
       <div v-loading="loading" class="consultation-list">
         <article v-for="item in consultations" :key="item.id" class="consultation-card">
-          <h3 class="consultation-card__name">
-            {{ item.patientName }}
-            <span class="consultation-card__gender">{{ genderText(item.gender) }}</span>
-          </h3>
-          <p
-            class="consultation-card__meta"
-            :title="`距本院 ${item.distanceKm} 公里 · 已等待 ${item.waitingMinutes} 分钟`"
-          >
-            {{ item.organizationName }} → {{ item.distanceKm }} · {{ item.waitingMinutes }}
+          <header class="consultation-card__head">
+            <h3 class="consultation-card__name">
+              {{ item.patientName }}
+              <span class="consultation-card__gender">
+                {{ item.gender === 'female' ? '女' : '男' }} · {{ item.age }} 岁
+              </span>
+            </h3>
+            <el-tag :type="consultationStatusTag(item.status)" size="small">
+              {{ consultationStatusText(item.status) }}
+            </el-tag>
+          </header>
+
+          <p class="consultation-card__meta">
+            {{ item.consultationNo }} · {{ item.organizationName }} / {{ item.departmentName }} ·
+            {{ createdAtText(item) }}
           </p>
           <p class="consultation-card__complaint">{{ item.chiefComplaint }}</p>
-          <p class="consultation-card__applicant">申请人：{{ item.applicantName }}</p>
 
-          <div class="consultation-card__assign">
-            <el-input
-              v-model="doctorDrafts[item.id]"
-              class="consultation-card__doctor"
-              placeholder="指定具体医生"
-              clearable
-              @keyup.enter="handleAssign(item)"
-            />
-            <el-button
-              class="consultation-card__confirm"
-              :loading="assigningId === item.id"
-              @click="handleAssign(item)"
-            >
-              <el-icon><User /></el-icon>
-              <span>确认分配医生</span>
+          <div class="consultation-card__meta-row">
+            <p class="consultation-card__applicant">
+              申请人：{{ item.applicantName || '—' }} · 指定医生：{{ item.doctorName || '—' }} ·
+              参与人 {{ item.participants.length }} 人
+            </p>
+            <div class="consultation-card__links">
+              <el-button link type="primary" @click="openDetail(item)">详情</el-button>
+              <el-button link type="primary" @click="openMaterial(item)">资料</el-button>
+              <el-button link type="primary" @click="openOpinion(item)">过程意见</el-button>
+            </div>
+          </div>
+
+          <div class="consultation-card__actions">
+            <el-button v-if="canEdit(item)" link type="primary" @click="openEdit(item)">
+              编辑
             </el-button>
+            <el-button
+              v-if="canAddParticipants(item)"
+              link
+              type="primary"
+              @click="openParticipants(item)"
+            >
+              追加参与人
+            </el-button>
+            <template v-if="canStart(item) || canFinish(item) || canCancel(item)">
+              <span class="consultation-card__divider" />
+              <el-button
+                v-if="canStart(item)"
+                type="primary"
+                size="small"
+                :loading="actingId === item.id"
+                @click="handleAction(item, 'start')"
+              >
+                开始会诊
+              </el-button>
+              <el-button
+                v-if="canFinish(item)"
+                type="success"
+                size="small"
+                :loading="actingId === item.id"
+                @click="handleAction(item, 'finish')"
+              >
+                结束会诊
+              </el-button>
+              <el-button
+                v-if="canCancel(item)"
+                type="danger"
+                size="small"
+                plain
+                :loading="actingId === item.id"
+                @click="handleAction(item, 'cancel')"
+              >
+                取消会诊
+              </el-button>
+            </template>
           </div>
         </article>
 
         <div v-if="!loading && consultations.length === 0" class="consultation-empty">
-          <el-empty description="暂无待接诊的会诊申请" :image-size="72" />
+          <el-empty description="暂无会诊申请" :image-size="72" />
         </div>
       </div>
     </section>
@@ -158,6 +325,21 @@ async function handleCreateConsultation(form: ConsultationForm) {
       :patient="selectedPatient"
       :submitting="creating"
       @submit="handleCreateConsultation"
+    />
+    <ConsultationCreateDialog
+      v-model="editVisible"
+      :patient="null"
+      :consultation="editItem"
+      :submitting="savingEdit"
+      @submit="handleUpdateConsultation"
+    />
+    <ConsultationDetailDialog v-model="detailVisible" :consultation-id="detailId" />
+    <ConsultationMaterialDrawer v-model="materialVisible" :consultation="materialItem" />
+    <ConsultationOpinionDrawer v-model="opinionVisible" :consultation="opinionItem" />
+    <ConsultationParticipantDialog
+      v-model="participantVisible"
+      :consultation="participantItem"
+      @saved="loadConsultations"
     />
   </section>
 </template>
@@ -179,14 +361,14 @@ async function handleCreateConsultation(form: ConsultationForm) {
   color: var(--color-text);
 }
 
-.pending-block__head {
+.consultation-block__head {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 14px;
 }
 
-.pending-block__title {
+.consultation-block__title {
   margin: 0;
   font-size: var(--font-size-lg);
   font-weight: 600;
@@ -194,7 +376,7 @@ async function handleCreateConsultation(form: ConsultationForm) {
   color: var(--color-text);
 }
 
-.pending-block__count {
+.consultation-block__count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -210,17 +392,38 @@ async function handleCreateConsultation(form: ConsultationForm) {
 }
 
 .consultation-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--spacing-lg);
   min-height: 160px;
 }
 
+@media (width <= 1100px) {
+  .consultation-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 .consultation-card {
-  padding: var(--spacing-xl);
+  padding: var(--spacing-lg);
   background: var(--color-bg-container);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-lg);
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+
+  &:hover {
+    border-color: var(--el-color-primary-light-5);
+    box-shadow: 0 2px 12px 0 rgb(0 0 0 / 4%);
+  }
+}
+
+.consultation-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
 }
 
 .consultation-card__name {
@@ -233,8 +436,9 @@ async function handleCreateConsultation(form: ConsultationForm) {
 
 .consultation-card__gender {
   margin-left: 6px;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-base);
   font-weight: 500;
+  color: var(--color-text-secondary);
 }
 
 .consultation-card__meta {
@@ -251,58 +455,48 @@ async function handleCreateConsultation(form: ConsultationForm) {
   color: var(--color-text);
 }
 
+.consultation-card__meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  margin-top: 10px;
+}
+
 .consultation-card__applicant {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: var(--font-size-base);
   line-height: 1.5;
   color: var(--color-text-secondary);
 }
 
-.consultation-card__assign {
+.consultation-card__links {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spacing-md);
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.consultation-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
   margin-top: var(--spacing-lg);
+  padding-top: var(--spacing-md);
+  border-top: 1px dashed var(--color-border);
 }
 
-.consultation-card__doctor {
-  width: 100%;
-  max-width: 560px;
-}
-
-.consultation-card__confirm {
-  margin-left: 0;
+.consultation-card__divider {
+  width: 1px;
+  height: 20px;
+  background: var(--color-border);
 }
 
 .consultation-empty {
   background: var(--color-bg-container);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-lg);
-}
-
-.patient-picker__search {
-  margin-bottom: var(--spacing-md);
-}
-
-.patient-picker :deep(.el-table) {
-  --el-table-header-bg-color: var(--color-bg-muted);
-  --el-table-row-hover-bg-color: var(--color-bg-active);
-  --el-table-border-color: var(--color-border);
-  --el-table-header-text-color: var(--color-text-secondary);
-  --el-table-text-color: var(--color-text);
-
-  font-size: var(--font-size-sm);
-}
-
-.patient-picker :deep(.el-table th.el-table__cell) {
-  height: 40px;
-  padding: 6px 0;
-  font-weight: 600;
-}
-
-.patient-picker :deep(.el-table td.el-table__cell) {
-  padding: 10px 0;
 }
 
 @media (width <= 900px) {

@@ -39,6 +39,21 @@
 </DataTable>
 ```
 
+## PageBack
+
+- 路径：`src/shared/ui/PageBack.vue`
+- 用途：子页面返回上一级。返回目标取路由 `meta.back`，按钮文案取 `meta.backLabel`（默认「返回上一级」）；未配置 `meta.back` 时不渲染。
+- 逻辑：浏览历史上一页正是返回目标时回退历史，否则直接跳转，兼容外部链接直接打开子页面的情况。
+
+```ts
+// router.ts 路由 meta
+meta: { back: { name: 'patients' }, backLabel: '返回患者列表' }
+```
+
+```vue
+<PageBack class="detail-page__back" />
+```
+
 ## 指令
 
 `v-permission` 定义在 `src/directives/permission-directive.ts`。传入一个权限码或权限码数组，权限变化后会重新判断并隐藏元素。

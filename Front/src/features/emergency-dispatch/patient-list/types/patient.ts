@@ -26,6 +26,16 @@ export interface DutyDoctor {
   phone: string
 }
 
+/** 患者信息修改白名单 */
+export interface PatientUpdatePayload {
+  name: string
+  gender: Gender
+  age: number
+  phone: string
+  bedNo: string
+  chiefComplaint: string
+}
+
 export interface DutyShift {
   startAt: string
   endAt: string

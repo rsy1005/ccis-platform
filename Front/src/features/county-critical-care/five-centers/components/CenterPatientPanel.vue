@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import type { CenterPatient } from '@/features/county-critical-care/five-centers/types/five-centers'
+import type {
+  CenterPatient,
+  CenterPatientFilter,
+} from '@/features/county-critical-care/five-centers/types/five-centers'
 import type {
   DutyShift,
   Gender,
   PatientStage,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
-import { computed } from 'vue'
+import { Search } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
+import { useDebounceFn } from '@/composables/useDebounce'
 import { formatDate } from '@/utils/format-date'
 
 type DisplayMode = 'card' | 'table'
@@ -19,9 +24,17 @@ interface StageMeta {
 
 const props = defineProps<{
   duty: DutyShift | null
-  patients: CenterPatient[]
+  list: CenterPatient[]
+  total: number
+  pageNum: number
+  pageSize: number
   loading: boolean
   displayMode: DisplayMode
+}>()
+
+const emit = defineEmits<{
+  filterChange: [filter: CenterPatientFilter]
+  pageChange: [page: number]
 }>()
 
 const GENDER_TEXT: Record<Gender, string> = {
@@ -39,7 +52,29 @@ const STAGE_META: Record<PatientStage, StageMeta> = {
   discharged: { label: '出院', tag: 'success' },
 }
 
+const STAGE_OPTIONS = (Object.keys(STAGE_META) as PatientStage[]).map((key) => ({
+  key,
+  label: STAGE_META[key].label,
+}))
+
+const keyword = ref('')
+const stage = ref<PatientStage | ''>('')
+
 const hasDuty = computed(() => (props.duty?.doctors.length ?? 0) > 0)
+
+function emitFilter() {
+  emit('filterChange', { keyword: keyword.value.trim(), stage: stage.value })
+}
+
+const applyKeyword = useDebounceFn(emitFilter, 300)
+
+function handleStageChange() {
+  emitFilter()
+}
+
+function handlePageChange(page: number) {
+  emit('pageChange', page)
+}
 
 function stageText(row: CenterPatient) {
   return STAGE_META[row.stage].label
@@ -66,10 +101,39 @@ function maskPhone(phone: string) {
   <section class="fc-patients">
     <header class="fc-patients__head">
       <h2 class="fc-patients__title">患者列表</h2>
-      <span class="fc-patients__count">在管 {{ patients.length }} 人</span>
+      <span class="fc-patients__count">在管 {{ total }} 人</span>
     </header>
 
     <div v-loading="loading" class="fc-patients__body">
+      <div class="fc-patient-filter">
+        <el-input
+          v-model="keyword"
+          class="fc-patient-filter__search"
+          placeholder="姓名、编号、主诉"
+          clearable
+          @input="applyKeyword"
+          @clear="emitFilter"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+        <el-select
+          v-model="stage"
+          class="fc-patient-filter__stage"
+          placeholder="全部阶段"
+          clearable
+          @change="handleStageChange"
+        >
+          <el-option
+            v-for="item in STAGE_OPTIONS"
+            :key="item.key"
+            :label="item.label"
+            :value="item.key"
+          />
+        </el-select>
+      </div>
+
       <div v-if="hasDuty" class="duty-bar">
         <span class="duty-badge">
           <span class="duty-badge__dot" />
@@ -85,7 +149,7 @@ function maskPhone(phone: string) {
       </div>
 
       <template v-if="displayMode === 'table'">
-        <el-table :data="patients" row-key="id" border empty-text="当前中心暂无在管患者">
+        <el-table :data="list" row-key="id" border empty-text="当前中心暂无在管患者">
           <el-table-column prop="patientNo" label="患者编号" min-width="140" fixed="left" />
           <el-table-column prop="name" label="姓名" min-width="90" />
           <el-table-column label="性别" width="64" align="center">
@@ -128,7 +192,7 @@ function maskPhone(phone: string) {
       </template>
 
       <div v-else class="patient-cards">
-        <article v-for="row in patients" :key="row.id" class="patient-card">
+        <article v-for="row in list" :key="row.id" class="patient-card">
           <header class="patient-card__head">
             <span class="patient-card__name">{{ row.name }}</span>
             <span class="patient-card__meta">{{ genderText(row) }} · {{ row.age }} 岁</span>
@@ -146,10 +210,20 @@ function maskPhone(phone: string) {
           </footer>
         </article>
         <el-empty
-          v-if="patients.length === 0"
+          v-if="list.length === 0"
           class="patient-cards__empty"
           description="当前中心暂无在管患者"
           :image-size="72"
+        />
+      </div>
+
+      <div class="fc-patient-pager">
+        <el-pagination
+          layout="total, prev, pager, next"
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          @current-change="handlePageChange"
         />
       </div>
     </div>
@@ -184,6 +258,26 @@ function maskPhone(phone: string) {
   background: var(--color-bg-container);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--border-radius-base);
+}
+
+.fc-patient-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.fc-patient-filter__search {
+  width: 260px;
+}
+
+.fc-patient-filter__stage {
+  width: 150px;
+}
+
+.fc-patient-pager {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .duty-bar {

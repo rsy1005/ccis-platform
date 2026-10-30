@@ -8,10 +8,16 @@ import {
   DEVICE_STATUS,
   dictToOptions,
   EMERGENCY_LEVEL,
+  HANDOVER_CLINICAL_TAG,
+  HANDOVER_EVENT_TYPE,
+  HANDOVER_SHEET_STATUS,
+  HANDOVER_SHIFT,
+  HANDOVER_UNIT,
   HOSPITAL_LIST,
   ICU_BED_STATUS,
   INSTITUTION_TYPE,
   ORDER_STATUS,
+  PATIENT_SEVERITY,
   RECEIVE_CONSULT_STATUS,
   TRANSFER_DIRECTION,
   TRANSFER_STATUS,
@@ -36,6 +42,12 @@ export function setupDictionaries() {
   dictStore.setLocal('institution_type', dictToOptions(INSTITUTION_TYPE))
   dictStore.setLocal('device_status', dictToOptions(DEVICE_STATUS))
   dictStore.setLocal('device_return_state', dictToOptions(DEVICE_RETURN_STATE))
+  dictStore.setLocal('handover_unit', dictToOptions(HANDOVER_UNIT))
+  dictStore.setLocal('handover_shift', dictToOptions(HANDOVER_SHIFT))
+  dictStore.setLocal('handover_sheet_status', dictToOptions(HANDOVER_SHEET_STATUS))
+  dictStore.setLocal('patient_severity', dictToOptions(PATIENT_SEVERITY))
+  dictStore.setLocal('handover_event_type', dictToOptions(HANDOVER_EVENT_TYPE))
+  dictStore.setLocal('handover_clinical_tag', dictToOptions(HANDOVER_CLINICAL_TAG))
 }
 
 export async function restoreSession() {

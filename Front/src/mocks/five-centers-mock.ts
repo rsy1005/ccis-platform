@@ -3,9 +3,28 @@ import type {
   CenterPanel,
   CenterPatient,
   ReceiveConsultationRow,
+  ReceiveConsultStatus,
 } from '@/features/county-critical-care/five-centers/types/five-centers'
-import type { DutyShift } from '@/features/emergency-dispatch/patient-list/types/patient'
+import type {
+  DutyShift,
+  PatientStage,
+} from '@/features/emergency-dispatch/patient-list/types/patient'
+import type { PageData, PageQuery } from '@/shared/types/page-result'
 import { mockDelay } from '@/mocks/mock-delay'
+
+/** 中心患者列表查询参数（GET /five-centers/{code}/patients） */
+export interface CenterPatientQuery extends PageQuery {
+  centerCode: CenterKey
+  keyword?: string
+  stage?: PatientStage | ''
+}
+
+/** 接收会诊列表查询参数（GET /five-centers/{code}/consultations） */
+export interface ReceiveConsultQuery extends PageQuery {
+  centerCode: CenterKey
+  status?: ReceiveConsultStatus
+  keyword?: string
+}
 
 /**
  * 五大中心演示数据。
@@ -117,6 +136,58 @@ const patients: CenterPatient[] = [
     dutyDoctorName: '周雯',
     joinedAt: '2026-10-22T10:02:00',
   },
+  {
+    id: 9,
+    center: 'chestPain',
+    patientNo: 'PAT-20261022-009',
+    name: '彭德全',
+    gender: 'male',
+    age: 63,
+    chiefComplaint: '劳力性胸痛 1 周，加重 1 天',
+    stage: 'pending',
+    bedNo: null,
+    dutyDoctorName: '王秀兰',
+    joinedAt: '2026-10-22T12:10:00',
+  },
+  {
+    id: 10,
+    center: 'chestPain',
+    patientNo: 'PAT-20261022-010',
+    name: '曾庆芳',
+    gender: 'female',
+    age: 69,
+    chiefComplaint: '反复心悸伴胸闷 3 个月',
+    stage: 'received',
+    bedNo: null,
+    dutyDoctorName: '陈志强',
+    joinedAt: '2026-10-22T12:35:00',
+  },
+  {
+    id: 11,
+    center: 'chestPain',
+    patientNo: 'PAT-20261021-012',
+    name: '唐建华',
+    gender: 'male',
+    age: 55,
+    chiefComplaint: 'PCI 术后 3 个月复查',
+    stage: 'discharged',
+    bedNo: null,
+    dutyDoctorName: '王秀兰',
+    joinedAt: '2026-10-21T14:20:00',
+  },
+  {
+    id: 12,
+    center: 'chestPain',
+    patientNo: 'PAT-20261021-013',
+    name: '邓淑华',
+    gender: 'female',
+    age: 77,
+    chiefComplaint: '胸痛伴晕厥 1 次',
+    stage: 'transporting',
+    bedNo: null,
+    dutyDoctorName: '陈志强',
+    joinedAt: '2026-10-21T18:05:00',
+  },
 ]
 
 const dutyByCenter: Record<CenterKey, DutyShift> = {
@@ -164,6 +235,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '李国强（随车医生）',
     createdAt: '2026-10-22T10:26:00',
     status: 'PENDING',
+    version: 1,
   },
   {
     id: 2,
@@ -178,6 +250,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '何俊（随车医生）',
     createdAt: '2026-10-22T09:05:00',
     status: 'PROCESSING',
+    version: 1,
     handlerName: '王秀兰',
   },
   {
@@ -193,6 +266,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '吴海（基层医生）',
     createdAt: '2026-10-21T16:20:00',
     status: 'PROCESSED',
+    version: 1,
     handlerName: '王秀兰',
     handledAt: '2026-10-21T16:55:00',
     note: '已启动导管室备用，建议就近转运，到院直入急诊造影。',
@@ -210,6 +284,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '马春花（基层医生）',
     createdAt: '2026-10-22T11:02:00',
     status: 'PENDING',
+    version: 1,
   },
   {
     id: 5,
@@ -224,6 +299,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '徐斌（随车医生）',
     createdAt: '2026-10-22T07:48:00',
     status: 'PROCESSED',
+    version: 1,
     handlerName: '李建平',
     handledAt: '2026-10-22T08:20:00',
     note: '已通知卒中团队待命，患者到院直接进入 CT 快速通道。',
@@ -241,6 +317,7 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '杨光（随车医生）',
     createdAt: '2026-10-22T11:40:00',
     status: 'PENDING',
+    version: 1,
   },
   {
     id: 7,
@@ -255,17 +332,19 @@ const consultations: ReceiveConsultationRow[] = [
     initiatorName: '沈丹（村医）',
     createdAt: '2026-10-22T08:15:00',
     status: 'PROCESSING',
+    version: 1,
     handlerName: '周雯',
   },
 ]
 
-function consultationsOf(center: CenterKey) {
-  return consultations.filter((row) => row.center === center)
+function paginate<T>(rows: T[], pageNum: number, pageSize: number): PageData<T> {
+  const start = (pageNum - 1) * pageSize
+  return { list: rows.slice(start, start + pageSize), total: rows.length }
 }
 
 export async function mockCenterPanel(center: CenterKey, _orgKey?: string): Promise<CenterPanel> {
   await mockDelay(280)
-  const rows = consultationsOf(center)
+  const rows = consultations.filter((row) => row.center === center)
   return {
     center,
     stats: {
@@ -278,33 +357,82 @@ export async function mockCenterPanel(center: CenterKey, _orgKey?: string): Prom
       ...dutyByCenter[center],
       doctors: dutyByCenter[center].doctors.map((doctor) => ({ ...doctor })),
     },
-    patients: patients.filter((row) => row.center === center).map((row) => ({ ...row })),
   }
 }
 
-export async function mockReceiveConsultations(
-  center: CenterKey,
-  _orgKey?: string,
-): Promise<ReceiveConsultationRow[]> {
-  await mockDelay(260)
-  return consultationsOf(center).map((row) => ({ ...row }))
+/** 中心患者列表 · GET /five-centers/{code}/patients（服务端分页 + 筛选） */
+export async function mockCenterPatients(
+  query: CenterPatientQuery,
+): Promise<PageData<CenterPatient>> {
+  await mockDelay(240)
+  const keyword = (query.keyword ?? '').trim()
+  const rows = patients.filter((row) => {
+    if (row.center !== query.centerCode) {
+      return false
+    }
+    if (query.stage && row.stage !== query.stage) {
+      return false
+    }
+    if (!keyword) {
+      return true
+    }
+    return [row.patientNo, row.name, row.chiefComplaint].some((value) => value.includes(keyword))
+  })
+  return paginate(
+    rows.map((row) => ({ ...row })),
+    query.pageNum,
+    query.pageSize,
+  )
 }
 
-/** 接收会诊：待处理 → 处理中，默认交给中心当前值班医生接诊 */
-export async function mockAcceptConsultation(id: number): Promise<ReceiveConsultationRow> {
+/** 接收会诊列表 · GET /five-centers/{code}/consultations（服务端分页 + 筛选） */
+export async function mockReceiveConsultations(
+  query: ReceiveConsultQuery,
+): Promise<PageData<ReceiveConsultationRow>> {
+  await mockDelay(260)
+  const keyword = (query.keyword ?? '').trim()
+  const rows = consultations.filter((row) => {
+    if (row.center !== query.centerCode) {
+      return false
+    }
+    if (query.status && row.status !== query.status) {
+      return false
+    }
+    if (!keyword) {
+      return true
+    }
+    return [row.consultNo, row.patientName, row.sourceName].some((value) => value.includes(keyword))
+  })
+  return paginate(
+    rows.map((row) => ({ ...row })),
+    query.pageNum,
+    query.pageSize,
+  )
+}
+
+/** 接收会诊 · POST /five-centers/consultations/{id}/accept（乐观锁） */
+export async function mockAcceptConsultation(payload: {
+  id: number
+  version: number
+}): Promise<ReceiveConsultationRow> {
   await mockDelay(360)
-  const row = consultations.find((item) => item.id === id)
+  const row = consultations.find((item) => item.id === payload.id)
   if (!row) {
     throw new Error('会诊申请不存在')
   }
+  if (row.version !== payload.version) {
+    throw new Error('会诊申请已被他人处理，请刷新后重试')
+  }
   row.status = 'PROCESSING'
   row.handlerName = dutyByCenter[row.center].doctors[0]?.name ?? '值班医生'
+  row.version += 1
   return { ...row }
 }
 
-/** 完成处理：处理中 → 已处理，回填处理意见 */
+/** 完成处理 · POST /five-centers/consultations/{id}/complete（乐观锁） */
 export async function mockCompleteConsultation(payload: {
   id: number
+  version: number
   note: string
 }): Promise<ReceiveConsultationRow> {
   await mockDelay(360)
@@ -312,8 +440,12 @@ export async function mockCompleteConsultation(payload: {
   if (!row) {
     throw new Error('会诊申请不存在')
   }
+  if (row.version !== payload.version) {
+    throw new Error('会诊申请已被他人处理，请刷新后重试')
+  }
   row.status = 'PROCESSED'
   row.handledAt = new Date().toISOString()
   row.note = payload.note.trim()
+  row.version += 1
   return { ...row }
 }

@@ -4,6 +4,7 @@ import type {
   ChannelOption,
   RegisterChannel,
   RegisterForm,
+  RegisterResult,
 } from '@/features/emergency-dispatch/patient-register/types/registration'
 import { Location, Microphone, PhoneFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -12,7 +13,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { useFormValidate } from '@/composables/useFormValidate'
 import { requiredText } from '@/constants/validation'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
+import ConsultationInviteDialog from '@/features/emergency-dispatch/patient-register/components/ConsultationInviteDialog.vue'
+import PatientVitalSignsForm from '@/features/emergency-dispatch/patient-register/components/PatientVitalSignsForm.vue'
+import RegisterProcessAside from '@/features/emergency-dispatch/patient-register/components/RegisterProcessAside.vue'
+import RegisterSuccessDialog from '@/features/emergency-dispatch/patient-register/components/RegisterSuccessDialog.vue'
 import { mockRegisterPatient, mockVoiceRecognize } from '@/mocks/patient-register-mock'
+import { formatDate } from '@/utils/format-date'
 
 const CHANNEL_OPTIONS: ChannelOption[] = [
   { value: 'scene', label: '现场登记', icon: Location },
@@ -35,14 +41,6 @@ const SYMPTOM_OPTIONS = [
   '肢体无力',
   '抽搐',
   '无明显不适',
-]
-
-const PROCESS_STEPS = [
-  '现场 / 120 通话登记',
-  '通话结束后同步',
-  '短信会诊链接',
-  '院前远程会诊',
-  '当地处置 / 转诊交接',
 ]
 
 const optionalMobileRule: FormItemRule = {
@@ -70,6 +68,9 @@ const activeChannel = ref<RegisterChannel>(route.hash === CHANNEL_HASH.sync ? 's
 const voiceLoading = ref(false)
 const submitting = ref(false)
 const createVisible = ref(false)
+const successVisible = ref(false)
+const inviteVisible = ref(false)
+const registerResult = ref<RegisterResult | null>(null)
 const form = reactive<RegisterForm>({
   organizationName: '威远县人民医院',
   departmentName: '',
@@ -79,6 +80,7 @@ const form = reactive<RegisterForm>({
   phone: '',
   symptoms: [],
   note: '',
+  vitalSigns: {},
 })
 
 watch(
@@ -133,6 +135,19 @@ function handleEventCreated() {
   ElMessage.success('新增急救事件成功（演示）')
 }
 
+function handleInvite() {
+  successVisible.value = false
+  inviteVisible.value = true
+}
+
+function handleFinish() {
+  void router.push({ name: 'patients' })
+}
+
+function handleInviteClosed() {
+  void router.push({ name: 'patients' })
+}
+
 async function handleSubmit() {
   if (submitting.value) {
     return
@@ -141,11 +156,24 @@ async function handleSubmit() {
   if (!valid) {
     return
   }
+  const vitalSigns = form.vitalSigns
+  const hasVitalSigns = [
+    vitalSigns.temperature,
+    vitalSigns.heartRate,
+    vitalSigns.respiratoryRate,
+    vitalSigns.systolicPressure,
+    vitalSigns.diastolicPressure,
+    vitalSigns.oxygenSaturation,
+  ].some((value) => value !== undefined)
+  if (hasVitalSigns) {
+    vitalSigns.measuredAt = formatDate(new Date(), 'YYYY-MM-DDTHH:mm:ss')
+    vitalSigns.source = '手工录入'
+  }
   submitting.value = true
   try {
     const result = await mockRegisterPatient(form)
-    ElMessage.success(`患者 ${result.name} 登记成功，编号 ${result.patientNo}`)
-    await router.push({ name: 'patients' })
+    registerResult.value = result
+    successVisible.value = true
   } finally {
     submitting.value = false
   }
@@ -264,6 +292,8 @@ function handleCancel() {
             </el-checkbox-group>
           </section>
 
+          <PatientVitalSignsForm v-model="form.vitalSigns" />
+
           <section class="field-section">
             <h2 class="field-section__title">情况补充</h2>
             <el-input
@@ -284,30 +314,24 @@ function handleCancel() {
         </footer>
       </div>
 
-      <aside class="register-aside">
-        <div class="aside-actions">
-          <el-button size="large" @click="handleIdRecognize">证件识别</el-button>
-          <el-button type="primary" plain size="large" @click="handleCreateEvent">
-            创建事件
-          </el-button>
-        </div>
-
-        <section class="process-card">
-          <h2 class="process-card__title">院前接入流程</h2>
-          <ol class="process-list">
-            <li v-for="(step, index) in PROCESS_STEPS" :key="step" class="process-list__item">
-              <span class="process-list__index">{{ index + 1 }}</span>
-              <span>{{ step }}</span>
-            </li>
-          </ol>
-          <p class="process-card__note">
-            院外服务定位：登记后可在会诊队列中关联患者；现场工作台可继续补录体征与附件。
-          </p>
-        </section>
-      </aside>
+      <RegisterProcessAside @id-recognize="handleIdRecognize" @create-event="handleCreateEvent" />
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleEventCreated" />
+    <RegisterSuccessDialog
+      v-model="successVisible"
+      :patient-name="registerResult?.name ?? ''"
+      :patient-no="registerResult?.patientNo ?? ''"
+      @invite="handleInvite"
+      @finish="handleFinish"
+    />
+    <ConsultationInviteDialog
+      v-model="inviteVisible"
+      :patient-name="registerResult?.name ?? ''"
+      :patient-no="registerResult?.patientNo ?? ''"
+      :default-phone="form.phone"
+      @closed="handleInviteClosed"
+    />
   </section>
 </template>
 
@@ -529,77 +553,6 @@ function handleCancel() {
 
 .register-footer :deep(.el-button + .el-button) {
   margin-left: 0;
-}
-
-.register-aside {
-  min-width: 0;
-}
-
-.aside-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-md);
-}
-
-.aside-actions :deep(.el-button + .el-button) {
-  margin-left: 0;
-}
-
-.process-card {
-  padding: var(--spacing-xl);
-  margin-top: var(--spacing-lg);
-  background: var(--color-bg-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--border-radius-lg);
-}
-
-.process-card__title {
-  margin: 0 0 var(--spacing-lg);
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-text);
-}
-
-.process-list {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.process-list__item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  font-size: var(--font-size-base);
-  line-height: 1.5;
-  color: var(--color-text);
-}
-
-.process-list__index {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-inverse);
-  background: var(--color-secondary);
-  border-radius: 50%;
-}
-
-.process-card__note {
-  padding-top: var(--spacing-lg);
-  margin: var(--spacing-lg) 0 0;
-  font-size: var(--font-size-sm);
-  line-height: 1.7;
-  color: var(--color-text-secondary);
-  border-top: 1px solid var(--color-border);
 }
 
 @media (width <= 1280px) {

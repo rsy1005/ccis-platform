@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import type {
-  BedsideDevicesOverview,
+  DeviceExtSource,
   DeviceRow,
   DeviceStatus,
+  DeviceSyncStatus,
+  DeviceTypeCode,
+  DeviceTypeOption,
 } from '@/shared/api/bedside-devices-api'
 import { computed, onMounted, ref } from 'vue'
 import { useDict } from '@/composables/useDict'
-import BindDeviceDialog from '@/features/county-critical-care/bedside-devices/components/BindDeviceDialog.vue'
+import { usePagination } from '@/composables/usePagination'
+import {
+  COLLECTION_STATUS_LABELS,
+  EXT_SOURCE_LABELS,
+  SYNC_STATUS_LABELS,
+  SYNC_STATUS_TAG_TYPES,
+} from '@/features/county-critical-care/bedside-devices/bedside-device-display'
 import DeviceDetailDialog from '@/features/county-critical-care/bedside-devices/components/DeviceDetailDialog.vue'
-import EndUseDialog from '@/features/county-critical-care/bedside-devices/components/EndUseDialog.vue'
-import StartUseDialog from '@/features/county-critical-care/bedside-devices/components/StartUseDialog.vue'
-import UnbindDeviceDialog from '@/features/county-critical-care/bedside-devices/components/UnbindDeviceDialog.vue'
-import { fetchBedsideDevices } from '@/shared/api/bedside-devices-api'
+import { fetchDevices, fetchDeviceTypeOptions } from '@/shared/api/bedside-devices-api'
 import { showActionError } from '@/utils/request'
 
 type FilterKey = 'ALL' | DeviceStatus
@@ -24,125 +30,152 @@ const FILTER_TABS: Array<{ key: FilterKey; label: string; status?: DeviceStatus 
   { key: 'MAINTENANCE', label: '维修中', status: 'MAINTENANCE' },
 ]
 
-const TYPE_OPTIONS = ['全部', '监护仪', '输液泵', '除颤仪', '呼吸机', '检测仪']
-
 const { label: statusLabel, color: statusColor } = useDict('device_status')
 
-const overview = ref<BedsideDevicesOverview>({ devices: [], inspections: [] })
-const loading = ref(false)
+const devices = ref<DeviceRow[]>([])
+const typeOptions = ref<DeviceTypeOption[]>([])
+const listLoading = ref(false)
 const filterKey = ref<FilterKey>('ALL')
-const queryType = ref('全部')
+const queryType = ref<DeviceTypeCode | ''>('')
+const patientKeyword = ref('')
+const dept = ref('')
+const codeKeyword = ref('')
+const statusCounts = ref<Record<DeviceStatus, number>>({
+  IDLE: 0,
+  BOUND: 0,
+  IN_USE: 0,
+  MAINTENANCE: 0,
+})
 
-// 弹窗状态
-const bindDialogVisible = ref(false)
-const startDialogVisible = ref(false)
-const endDialogVisible = ref(false)
-const detailDialogVisible = ref(false)
-const unbindDialogVisible = ref(false)
-const activeRow = ref<DeviceRow | null>(null)
+const detailVisible = ref(false)
+const activeDeviceId = ref<string | null>(null)
 
-async function loadData() {
-  loading.value = true
+const pagination = usePagination({ pageSize: 10 })
+const { pageNum, pageSize, total } = pagination
+
+const typeLabelMap = computed<Record<string, string>>(() =>
+  Object.fromEntries(typeOptions.value.map((option) => [option.value, option.label])),
+)
+
+function typeLabelOf(typeCode: string) {
+  return typeLabelMap.value[typeCode] ?? typeCode
+}
+
+/** 镜像字段中文展示，表格列按字符串取映射 */
+function extSourceLabel(source: DeviceExtSource) {
+  return EXT_SOURCE_LABELS[source] ?? source
+}
+
+function syncStatusLabel(status: DeviceSyncStatus) {
+  return SYNC_STATUS_LABELS[status] ?? status
+}
+
+function syncStatusTagType(status: DeviceSyncStatus) {
+  return SYNC_STATUS_TAG_TYPES[status] ?? 'info'
+}
+
+/** GET /devices —— 服务端分页与筛选。 */
+async function loadDevices() {
+  listLoading.value = true
   try {
-    overview.value = await fetchBedsideDevices()
+    const result = await fetchDevices({
+      ...pagination.params.value,
+      status: filterKey.value === 'ALL' ? '' : filterKey.value,
+      typeCode: queryType.value,
+      patientKeyword: patientKeyword.value,
+      dept: dept.value,
+      code: codeKeyword.value,
+    })
+    devices.value = result.list
+    statusCounts.value = result.statusCounts
+    pagination.setTotal(result.total)
   } catch (error) {
+    devices.value = []
     showActionError(error)
   } finally {
-    loading.value = false
+    listLoading.value = false
   }
 }
 
-onMounted(() => {
-  void loadData()
-})
-
-const filteredDevices = computed(() => {
-  let list = overview.value.devices
-  if (filterKey.value !== 'ALL') {
-    list = list.filter((d) => d.status === filterKey.value)
+async function loadTypeOptions() {
+  try {
+    typeOptions.value = await fetchDeviceTypeOptions()
+  } catch (error) {
+    showActionError(error)
   }
-  if (queryType.value !== '全部') {
-    list = list.filter((d) => d.type === queryType.value)
-  }
-  return list
-})
+}
 
 function countByStatus(status?: DeviceStatus) {
-  if (!status) {
-    return overview.value.devices.length
-  }
-  return overview.value.devices.filter((d) => d.status === status).length
+  return status ? statusCounts.value[status] : total.value
+}
+
+function handleFilterTab(key: FilterKey) {
+  filterKey.value = key
+  pagination.resetPage()
+  void loadDevices()
 }
 
 function handleQuery() {
-  // 纯前端筛选，已在 computed 里生效
+  pagination.resetPage()
+  void loadDevices()
 }
 
 function handleReset() {
   filterKey.value = 'ALL'
-  queryType.value = '全部'
+  queryType.value = ''
+  patientKeyword.value = ''
+  dept.value = ''
+  codeKeyword.value = ''
+  pagination.resetPage()
+  void loadDevices()
 }
 
-function openBindDialog(row: DeviceRow) {
-  activeRow.value = row
-  bindDialogVisible.value = true
-}
-
-function openStartDialog(row: DeviceRow) {
-  activeRow.value = row
-  startDialogVisible.value = true
-}
-
-function openEndDialog(row: DeviceRow) {
-  activeRow.value = row
-  endDialogVisible.value = true
+function handlePageChange(page: number) {
+  pagination.onPageChange(page)
+  void loadDevices()
 }
 
 function openDetailDialog(row: DeviceRow) {
-  activeRow.value = row
-  detailDialogVisible.value = true
+  activeDeviceId.value = row.id
+  detailVisible.value = true
 }
 
-function openUnbindDialog(row: DeviceRow) {
-  activeRow.value = row
-  unbindDialogVisible.value = true
-}
-
-function onDialogSubmitted() {
-  void loadData()
-}
-
-function elTagType(c: string) {
-  if (c === 'red') {
+function elTagType(color?: string) {
+  if (color === 'red') {
     return 'danger'
   }
-  if (c === 'orange') {
+  if (color === 'orange') {
     return 'warning'
   }
-  if (c === 'green') {
+  if (color === 'green') {
     return 'success'
   }
-  if (c === 'blue') {
+  if (color === 'blue') {
     return 'primary'
   }
   return 'info'
 }
+
+onMounted(() => {
+  void loadDevices()
+  void loadTypeOptions()
+})
 </script>
 
 <template>
-  <section v-loading="loading" class="feature-page devices-view">
+  <section class="feature-page devices-view">
     <!-- 顶部标题 -->
     <header class="dv-header">
       <div class="dv-header__title">
-        <h1 class="page-title">床旁设备与绑定</h1>
+        <h1 class="page-title">床旁设备</h1>
         <p class="dv-header__subtitle">
-          监护仪、输液泵等设备
-          <strong>绑定、使用与归还全周期管理</strong>
+          监护仪、输液泵、摄像头等设备的
+          <strong>只读台账</strong>
           。
           <br />
-          <strong class="dv-flow">领用流程：</strong>
-          空闲 → 绑定（科室/医生/患者）→ 开始使用（确认医生与时间）→ 结束使用（确认设备状态归还）→
-          空闲。 设备状态异常时自动转入维修，并生成巡校验记录。
+          设备主数据来自外部系统，列表展示
+          <strong>镜像来源、外部主键与同步状态</strong>
+          ，不提供新增、绑定、使用或巡检操作。
         </p>
       </div>
     </header>
@@ -151,28 +184,40 @@ function elTagType(c: string) {
     <div class="dv-search">
       <el-form :inline="true" size="default" @submit.prevent>
         <el-form-item label="设备类型">
-          <el-select v-model="queryType" placeholder="全部" style="width: 120px">
-            <el-option v-for="t in TYPE_OPTIONS" :key="t" :label="t" :value="t" />
+          <el-select v-model="queryType" placeholder="全部类型" style="width: 150px">
+            <el-option label="全部类型" value="" />
+            <el-option
+              v-for="opt in typeOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            >
+              <span class="dv-type-option">{{ opt.label }}</span>
+              <span class="dv-type-option__status">
+                {{ COLLECTION_STATUS_LABELS[opt.collectionStatus] }}
+              </span>
+            </el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="患者/医生">
-          <el-input placeholder="输入姓名搜索" style="width: 160px" />
+          <el-input v-model="patientKeyword" placeholder="输入姓名搜索" style="width: 160px" />
         </el-form-item>
         <el-form-item label="科室">
-          <el-input placeholder="急诊科/ICU..." style="width: 160px" />
+          <el-input v-model="dept" placeholder="急诊科/ICU..." style="width: 160px" />
         </el-form-item>
         <el-form-item label="设备编号/序列号">
-          <el-input placeholder="DEV-xxx" style="width: 160px" />
+          <el-input
+            v-model="codeKeyword"
+            placeholder="DEV-xxx"
+            style="width: 160px"
+            @keyup.enter="handleQuery"
+          />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleQuery">查询</el-button>
           <el-button @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
-      <div class="dv-search__actions">
-        <el-button>导出</el-button>
-        <el-button type="primary">+ 新增设备</el-button>
-      </div>
     </div>
 
     <!-- 状态筛选 tab -->
@@ -183,7 +228,7 @@ function elTagType(c: string) {
         type="button"
         class="dv-tab"
         :class="{ 'is-active': filterKey === tab.key }"
-        @click="filterKey = tab.key"
+        @click="handleFilterTab(tab.key)"
       >
         <span class="dv-tab__label">{{ tab.label }}</span>
         <span class="dv-tab__count">{{ countByStatus(tab.status) }}</span>
@@ -191,150 +236,83 @@ function elTagType(c: string) {
     </div>
 
     <!-- 设备列表表格 -->
-    <section class="dv-table">
-      <el-table :data="filteredDevices" stripe size="default">
-        <el-table-column prop="code" label="设备编号" width="160">
+    <section v-loading="listLoading" class="dv-table">
+      <el-table :data="devices" stripe size="default">
+        <el-table-column prop="code" label="设备编号" width="150" fixed="left">
           <template #default="{ row }">
             <strong class="dv-code">{{ row.code }}</strong>
           </template>
         </el-table-column>
-        <el-table-column prop="type" label="设备类型" width="100" />
+        <el-table-column label="设备类型" width="100">
+          <template #default="{ row }">
+            {{ typeLabelOf(row.typeCode) }}
+          </template>
+        </el-table-column>
         <el-table-column prop="orgDept" label="所属科室" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="boundDept" label="绑定科室" width="110">
+        <el-table-column prop="boundDept" label="绑定科室" width="100">
           <template #default="{ row }">
             {{ row.boundDept || '—' }}
           </template>
         </el-table-column>
-        <el-table-column prop="bedNo" label="关联床位" width="110">
+        <el-table-column prop="bedNo" label="关联床位" width="100">
           <template #default="{ row }">
             {{ row.bedNo || '—' }}
           </template>
         </el-table-column>
-        <el-table-column prop="doctorName" label="关联医生" width="110">
-          <template #default="{ row }">
-            {{ row.doctorName || '—' }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="patientName" label="关联患者" width="110">
+        <el-table-column prop="patientName" label="关联患者" width="100">
           <template #default="{ row }">
             {{ row.patientName || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110" align="center">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="elTagType(statusColor(row.status) ?? '')" size="small" effect="light">
+            <el-tag :type="elTagType(statusColor(row.status))" size="small" effect="light">
               {{ statusLabel(row.status) ?? row.status }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="useDuration" label="使用时长" width="110" align="center">
+        <el-table-column prop="useDuration" label="使用时长" width="100" align="center">
           <template #default="{ row }">
             {{ row.useDuration ?? '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="镜像来源" width="110">
           <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'IDLE'"
-              type="primary"
-              link
-              size="small"
-              @click="openBindDialog(row)"
-            >
-              绑定
-            </el-button>
-            <el-button
-              v-if="row.status === 'BOUND'"
-              type="success"
-              link
-              size="small"
-              @click="openStartDialog(row)"
-            >
-              开始使用
-            </el-button>
-            <el-button
-              v-if="row.status === 'IN_USE'"
-              type="warning"
-              link
-              size="small"
-              @click="openEndDialog(row)"
-            >
-              结束使用
-            </el-button>
-            <el-button type="info" link size="small" @click="openDetailDialog(row)">
+            {{ extSourceLabel(row.extSource) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="extId" label="外部主键" width="150" show-overflow-tooltip />
+        <el-table-column label="同步状态" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="syncStatusTagType(row.syncStatus)" size="small" effect="plain">
+              {{ syncStatusLabel(row.syncStatus) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="syncedAt" label="同步时间" width="150" />
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link size="small" @click="openDetailDialog(row)">
               详情
             </el-button>
-            <el-button v-if="row.status === 'MAINTENANCE'" type="danger" link size="small">
-              维修
-            </el-button>
-            <el-button
-              v-if="row.status === 'IN_USE' || row.status === 'MAINTENANCE'"
-              type="danger"
-              link
-              size="small"
-            >
-              编辑
-            </el-button>
-            <el-button
-              v-if="row.status === 'BOUND'"
-              type="warning"
-              link
-              size="small"
-              @click="openUnbindDialog(row)"
-            >
-              解绑
-            </el-button>
-            <el-button v-if="row.status === 'IDLE'" type="info" link size="small"> 编辑 </el-button>
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="dv-table__footer">
+        <span class="dv-table__total">共 {{ total }} 台设备</span>
+        <el-pagination
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          layout="prev, pager, next"
+          background
+          @current-change="handlePageChange"
+        />
+      </div>
     </section>
 
-    <!-- 设备巡检记录 -->
-    <section class="dv-inspections">
-      <header class="dv-inspections__header">
-        <h2>设备巡检</h2>
-        <el-button link type="primary">发起巡检</el-button>
-      </header>
-      <el-table :data="overview.inspections" stripe size="default">
-        <el-table-column prop="deviceCode" label="设备" width="140">
-          <template #default="{ row }">
-            <strong class="dv-code">{{ row.deviceCode }}</strong>
-          </template>
-        </el-table-column>
-        <el-table-column prop="itemName" label="巡检项" width="180" />
-        <el-table-column label="结果" width="100" align="center">
-          <template #default="{ row }">
-            <span
-              class="dv-insp-result"
-              :class="{
-                'dv-insp-result--abnormal': row.result === '异常',
-                'dv-insp-result--normal': row.result === '正常',
-              }"
-            >
-              {{ row.result === '异常' ? '⚠ 异常' : '正常' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="inspector" label="巡检人" width="110" />
-        <el-table-column prop="time" label="时间" width="200">
-          <template #default="{ row }">
-            {{ new Date(row.time).toLocaleString('zh-CN') }}
-          </template>
-        </el-table-column>
-      </el-table>
-    </section>
-
-    <!-- 弹窗 -->
-    <BindDeviceDialog v-model="bindDialogVisible" :row="activeRow" @submitted="onDialogSubmitted" />
-    <StartUseDialog v-model="startDialogVisible" :row="activeRow" @submitted="onDialogSubmitted" />
-    <EndUseDialog v-model="endDialogVisible" :row="activeRow" @submitted="onDialogSubmitted" />
-    <UnbindDeviceDialog
-      v-model="unbindDialogVisible"
-      :row="activeRow"
-      @submitted="onDialogSubmitted"
-    />
-    <DeviceDetailDialog v-model="detailDialogVisible" :row="activeRow" />
+    <DeviceDetailDialog v-model="detailVisible" :device-id="activeDeviceId" />
   </section>
 </template>
 
@@ -368,10 +346,6 @@ function elTagType(c: string) {
       color: var(--el-text-color-primary);
       font-weight: 600;
     }
-
-    .dv-flow {
-      color: var(--el-color-primary);
-    }
   }
 }
 
@@ -384,11 +358,13 @@ function elTagType(c: string) {
   border-radius: var(--border-radius-base);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
+}
 
-  &__actions {
-    display: flex;
-    gap: var(--spacing-xs);
-  }
+.dv-type-option__status {
+  float: right;
+  margin-left: 12px;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
 }
 
 /* --- 筛选 tab --- */
@@ -449,44 +425,24 @@ function elTagType(c: string) {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   overflow: hidden;
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  &__total {
+    font-size: var(--font-size-xs);
+    color: var(--el-text-color-secondary);
+  }
 }
 
 .dv-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--font-size-sm);
   color: var(--el-color-primary);
-}
-
-/* --- 巡检 --- */
-.dv-inspections {
-  border-radius: var(--border-radius-base);
-  background: var(--el-bg-color);
-  padding: var(--spacing-md) var(--spacing-lg);
-  border: 1px solid var(--el-border-color-lighter);
-
-  &__header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-bottom: var(--spacing-sm);
-
-    h2 {
-      margin: 0;
-      font-size: var(--font-size-base);
-      font-weight: 600;
-    }
-  }
-}
-
-.dv-insp-result {
-  font-weight: 600;
-
-  &--abnormal {
-    color: var(--el-color-danger);
-  }
-
-  &--normal {
-    color: var(--el-color-success);
-  }
 }
 </style>

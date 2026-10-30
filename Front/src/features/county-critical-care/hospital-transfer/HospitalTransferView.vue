@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import type {
+  TransferAction,
+  TransferDetail,
   TransferQuery,
   TransferRow,
-  TransferStats,
   TransferStatus,
 } from '@/shared/api/hospital-transfer-api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useDict } from '@/composables/useDict'
-import { useRequest } from '@/composables/useRequest'
 import { useTable } from '@/composables/useTable'
 import TransferCreateDialog from '@/features/county-critical-care/hospital-transfer/components/TransferCreateDialog.vue'
+import TransferDetailDrawer from '@/features/county-critical-care/hospital-transfer/components/TransferDetailDrawer.vue'
 import TransferHandoverDialog from '@/features/county-critical-care/hospital-transfer/components/TransferHandoverDialog.vue'
+import { HANDOVER_UNITS } from '@/features/handover-center/types/handover-unit'
+import { addPatientEvent, fetchLedgerPatients } from '@/shared/api/handover-api'
 import {
   fetchTransferList,
-  fetchTransferStats,
-  receiveTransfer,
+  transferAction,
+  TransferVersionConflictError,
 } from '@/shared/api/hospital-transfer-api'
 import DataTable from '@/shared/ui/DataTable.vue'
 import SearchForm from '@/shared/ui/SearchForm.vue'
@@ -30,31 +33,24 @@ const {
 } = useDict('transfer_direction')
 const { options: hospitalOptions } = useDict('hospital')
 
-type StatsKey = keyof TransferStats
-
-/** 状态 tab 定义。value 为空字符串时表示「全部」。 */
-const STATUS_TABS: Array<{ key: string; label: string; statKey?: StatsKey }> = [
-  { key: '', label: '全部' },
-  { key: 'PENDING_INIT', label: '待发起', statKey: 'pendingInit' },
-  { key: 'PENDING_RECEIVE', label: '待接收', statKey: 'pendingReceive' },
-  { key: 'RECEIVED', label: '已接收', statKey: 'received' },
-  { key: 'COMPLETED', label: '已完成', statKey: 'completed' },
-  { key: 'REJECTED', label: '已拒绝', statKey: 'rejected' },
+/** 状态 tab，key 直接对应后端状态码；空串表示「全部」 */
+const STATUS_TABS: Array<'' | TransferStatus> = [
+  '',
+  'DRAFT',
+  'SUBMITTED',
+  'ACCEPTED',
+  'DISPATCHED',
+  'ARRIVED',
+  'COMPLETED',
+  'CANCELED',
 ]
 
-/** 顶部 5 张统计卡 */
-const STATS_CARDS: Array<{ key: string; label: string; statKey: StatsKey }> = [
-  { key: 'PENDING_RECEIVE', label: '待接收（待上级医院确认）', statKey: 'pendingReceive' },
-  { key: 'RECEIVED', label: '已接收（待交班）', statKey: 'received' },
-  { key: 'COMPLETED', label: '已完成', statKey: 'completed' },
-  { key: 'REJECTED', label: '已拒绝', statKey: 'rejected' },
-]
+/** 底部医院胶囊仅展示机构类字典项 */
+const HOSPITAL_CHIPS = ['huaxi', 'weiyuan', 'lianjie', 'chuanshi']
 
-const { data: stats, loading: statsLoading, execute: loadStats } = useRequest(fetchTransferStats)
-
-function refreshStats() {
-  void loadStats()
-}
+const hospitalChips = computed(() =>
+  hospitalOptions.value.filter((item) => HOSPITAL_CHIPS.includes(String(item.value))),
+)
 
 const {
   loading,
@@ -70,19 +66,27 @@ const {
   handlePageChange,
   handlePageSizeChange,
 } = useTable<TransferRow, TransferQuery>({
-  defaultQuery: { keyword: '', status: '', direction: '', hospital: '' },
+  defaultQuery: { keyword: '', status: [], direction: '', hospital: '' },
   fetchFn: (params) => fetchTransferList(params),
 })
 
 const activeTab = ref<'' | TransferStatus>('')
 
-watch(activeTab, (key) => {
-  query.value.status = key
+function handleTabChange(name: string | number) {
+  const value = String(name) as '' | TransferStatus
+  activeTab.value = value
+  query.value.status = value ? [value] : []
   void search()
-})
+}
 
-function switchHospital(value: string) {
-  query.value.hospital = query.value.hospital === value ? '' : value
+/** 纯前端重置筛选条件后重新请求，不调用后端 reset 接口 */
+function handleReset() {
+  activeTab.value = ''
+  void reset()
+}
+
+function switchHospital(label: string) {
+  query.value.hospital = query.value.hospital === label ? '' : label
   void search()
 }
 
@@ -102,9 +106,6 @@ function statusTagType(value: string) {
   if (c === 'blue') {
     return 'primary'
   }
-  if (c === 'cyan') {
-    return 'info'
-  }
   return 'info'
 }
 
@@ -119,29 +120,57 @@ function directionTagType(value: string) {
   return 'info'
 }
 
-function createdText(row: TransferRow) {
-  return formatDate(row.createdAt)
+type RowActionKey = 'detail' | 'edit' | 'handover' | 'cancel' | TransferAction
+
+interface RowAction {
+  key: RowActionKey
+  label: string
+  type: '' | 'primary' | 'success' | 'warning' | 'danger'
 }
 
-/** 根据状态决定操作列按钮：发起转诊 / 确认接收 / 到院交接 / 记录（只读） */
-function rowAction(row: TransferRow) {
-  if (row.status === 'PENDING_INIT') {
-    return { kind: 'create', label: '发起转诊' }
+/** 按状态生成操作按钮：详情 + 当前状态可执行的流转动作 */
+function rowActions(row: TransferRow): RowAction[] {
+  const actions: RowAction[] = [{ key: 'detail', label: '详情', type: '' }]
+  switch (row.status) {
+    case 'DRAFT':
+      actions.push({ key: 'edit', label: '编辑', type: '' })
+      actions.push({ key: 'submit', label: '提交', type: 'primary' })
+      break
+    case 'SUBMITTED':
+      actions.push({ key: 'receive', label: '接收', type: 'success' })
+      break
+    case 'ACCEPTED':
+      actions.push({ key: 'dispatch', label: '发车', type: 'primary' })
+      break
+    case 'DISPATCHED':
+      actions.push({ key: 'arrive', label: '到院', type: 'primary' })
+      break
+    case 'ARRIVED':
+      actions.push({ key: 'handover', label: '交接', type: 'primary' })
+      break
   }
-  if (row.status === 'PENDING_RECEIVE') {
-    return { kind: 'receive', label: '确认接收' }
+  if (row.status !== 'COMPLETED' && row.status !== 'CANCELED') {
+    actions.push({ key: 'cancel', label: '取消', type: 'danger' })
   }
-  if (row.status === 'RECEIVED') {
-    return { kind: 'handover', label: '到院交接' }
-  }
-  return { kind: 'log', label: '记录' }
+  return actions
+}
+
+const ACTION_LABELS: Record<TransferAction, string> = {
+  submit: '转诊申请已提交',
+  receive: '已确认接收',
+  dispatch: '救护车已发车',
+  arrive: '已确认到院',
+  complete: '交接已完成',
+  cancel: '转诊已取消',
 }
 
 const createDialogVisible = ref(false)
 const handoverDialogVisible = ref(false)
+const detailVisible = ref(false)
+const detailId = ref<number | null>(null)
 const currentRow = ref<TransferRow | null>(null)
 
-function openCreate(row: TransferRow) {
+function openEdit(row: TransferRow) {
   currentRow.value = row
   createDialogVisible.value = true
 }
@@ -151,37 +180,105 @@ function openHandover(row: TransferRow) {
   handoverDialogVisible.value = true
 }
 
-async function handleReceive(row: TransferRow) {
+function openDetail(row: TransferRow) {
+  detailId.value = row.id
+  detailVisible.value = true
+}
+
+/** 详情抽屉内编辑草稿 */
+function handleDrawerEdit(row: TransferDetail) {
+  currentRow.value = row
+  createDialogVisible.value = true
+}
+
+/** POST /transfers/{id}/actions，请求体携带 version */
+async function runAction(row: TransferRow, action: TransferAction) {
   try {
-    await ElMessageBox.confirm(
-      `确认接收来自「${row.fromDept}」的患者「${row.patientName}」？`,
-      '接收确认',
-      { confirmButtonText: '确认接收', cancelButtonText: '暂不接收', type: 'warning' },
-    )
-    await receiveTransfer({ transferNo: row.transferNo })
-    ElMessage.success('已确认接收，等待车辆到位后执行到院交接')
+    await transferAction(row.id, { action, version: row.version })
+    ElMessage.success(ACTION_LABELS[action])
     await refresh()
-    refreshStats()
   } catch (error) {
-    // 用户点取消时 error === 'cancel'，不需要弹错误提示
-    if (error !== 'cancel') {
-      showActionError(error)
+    if (error instanceof TransferVersionConflictError) {
+      ElMessage.warning(error.message)
+      await refresh()
+      return
     }
+    showActionError(error)
   }
 }
 
-function openCreateDirect() {
-  const pending = list.value.find((r) => r.status === 'PENDING_INIT')
-  if (pending) {
-    openCreate(pending)
-  } else {
-    ElMessage.info('当前没有待发起的转诊记录')
+async function handleCancel(row: TransferRow) {
+  try {
+    await ElMessageBox.confirm(`确认取消患者「${row.patientName}」的转诊申请？`, '取消转诊', {
+      confirmButtonText: '确认取消',
+      cancelButtonText: '返回',
+      type: 'warning',
+    })
+  } catch {
+    return
   }
+  await runAction(row, 'cancel')
+}
+
+function handleRowAction(row: TransferRow, key: RowActionKey) {
+  if (key === 'detail') {
+    openDetail(row)
+    return
+  }
+  if (key === 'edit') {
+    openEdit(row)
+    return
+  }
+  if (key === 'handover') {
+    openHandover(row)
+    return
+  }
+  if (key === 'cancel') {
+    void handleCancel(row)
+    return
+  }
+  void runAction(row, key)
+}
+
+function openCreateDirect() {
+  const draft = list.value.find((row) => row.status === 'DRAFT')
+  if (!draft) {
+    ElMessage.info('当前没有待发起的转诊草稿')
+    return
+  }
+  openEdit(draft)
 }
 
 async function afterDialogSubmitted() {
   await refresh()
-  refreshStats()
+}
+
+/** 交接完成后把转诊单作为 TRANSFER_IN 事件记入交班台账，失败不阻断原流程 */
+async function afterHandoverSubmitted() {
+  const row = currentRow.value
+  await refresh()
+  if (!row) {
+    return
+  }
+  try {
+    const targetUnit = row.direction === 'DOWN' ? 'OBSERVE' : 'RESCUE'
+    const ledgerList = (
+      await Promise.all(HANDOVER_UNITS.map((unit) => fetchLedgerPatients(unit)))
+    ).flat()
+    const ledger = ledgerList.find((patient) => patient.name === row.patientName)
+    if (!ledger) {
+      console.warn('[handover-sync] 未在交班台账匹配到患者', row.transferNo)
+      return
+    }
+    await addPatientEvent(ledger.id, {
+      type: 'TRANSFER_IN',
+      targetUnit,
+      transferNo: row.transferNo,
+    })
+    ElMessage.success('已同步记入交班台账')
+  } catch {
+    ElMessage.warning('交班台账同步失败，不影响转诊流程')
+  }
 }
 </script>
 
@@ -189,23 +286,27 @@ async function afterDialogSubmitted() {
   <section class="feature-page hospital-transfer-view">
     <h1 class="page-title">医院转诊</h1>
 
-    <!-- 顶部统计卡 -->
-    <div v-loading="statsLoading" class="htv-stats">
-      <div v-for="card in STATS_CARDS" :key="card.key" class="htv-stats__card">
-        <div class="htv-stats__num">{{ stats?.[card.statKey] ?? 0 }}</div>
-        <div class="htv-stats__label">{{ card.label }}</div>
-      </div>
+    <!-- 医院胶囊筛选 -->
+    <div class="htv-hospitals">
+      <button
+        v-for="item in hospitalChips"
+        :key="String(item.value)"
+        type="button"
+        class="htv-hospitals__chip"
+        :class="{ 'is-active': activeHospital === item.label }"
+        @click="switchHospital(item.label)"
+      >
+        {{ item.label }}
+      </button>
     </div>
 
     <!-- 状态 tab + 右上发起按钮 -->
     <div class="htv-tabs-row">
-      <el-tabs v-model="activeTab" class="htv-tabs">
-        <el-tab-pane v-for="tab in STATUS_TABS" :key="tab.key" :name="tab.key">
+      <el-tabs v-model="activeTab" class="htv-tabs" @tab-change="handleTabChange">
+        <el-tab-pane v-for="tab in STATUS_TABS" :key="tab" :name="tab">
           <template #label>
-            <span>{{ tab.label }}</span>
-            <span class="htv-tabs__count">
-              {{ tab.statKey && stats ? stats[tab.statKey] : total }}
-            </span>
+            <span>{{ tab ? statusLabel(tab) : '全部' }}</span>
+            <span v-if="!tab" class="htv-tabs__count">{{ total }}</span>
           </template>
         </el-tab-pane>
       </el-tabs>
@@ -213,7 +314,7 @@ async function afterDialogSubmitted() {
     </div>
 
     <!-- 查询区 -->
-    <SearchForm class="htv-search" @search="search" @reset="reset">
+    <SearchForm class="htv-search" @search="search" @reset="handleReset">
       <el-form-item label="关键词">
         <el-input
           v-model="query.keyword"
@@ -245,15 +346,15 @@ async function afterDialogSubmitted() {
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
     >
-      <el-table-column prop="transferNo" label="转诊编号" width="180" fixed="left" />
-      <el-table-column prop="patientName" label="患者" width="100" />
-      <el-table-column prop="fromDept" label="转出科室" min-width="180" />
-      <el-table-column label="转入机构" min-width="180">
-        <template #default="{ row }">
-          {{ row.toHospital }}
-        </template>
+      <el-table-column prop="transferNo" label="转诊编号" width="170" fixed="left" />
+      <el-table-column prop="patientName" label="患者" width="90" />
+      <el-table-column label="转出机构 / 科室" min-width="200">
+        <template #default="{ row }"> {{ row.fromHospital }} · {{ row.fromDept }} </template>
       </el-table-column>
-      <el-table-column prop="reason" label="转出原因" min-width="220" show-overflow-tooltip />
+      <el-table-column label="转入机构 / 科室" min-width="200">
+        <template #default="{ row }"> {{ row.toHospital }} · {{ row.toDept }} </template>
+      </el-table-column>
+      <el-table-column prop="reason" label="转诊原因" min-width="220" show-overflow-tooltip />
       <el-table-column label="方向" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="directionTagType(row.direction)" size="small">
@@ -261,7 +362,7 @@ async function afterDialogSubmitted() {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="110" align="center">
+      <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="statusTagType(row.status)" size="small">
             {{ statusLabel(row.status) }}
@@ -270,55 +371,30 @@ async function afterDialogSubmitted() {
       </el-table-column>
       <el-table-column label="发起时间" width="160">
         <template #default="{ row }">
-          {{ createdText(row) }}
+          {{ formatDate(row.createdAt) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right" align="center">
+      <el-table-column label="操作" width="260" fixed="right" align="center">
         <template #default="{ row }">
           <el-button
-            v-if="rowAction(row).kind === 'create'"
-            type="primary"
+            v-for="act in rowActions(row)"
+            :key="act.key"
+            :type="act.type"
             link
-            @click="openCreate(row)"
+            @click="handleRowAction(row, act.key)"
           >
-            {{ rowAction(row).label }}
-          </el-button>
-          <el-button
-            v-else-if="rowAction(row).kind === 'receive'"
-            type="success"
-            link
-            @click="handleReceive(row)"
-          >
-            {{ rowAction(row).label }}
-          </el-button>
-          <el-button
-            v-else-if="rowAction(row).kind === 'handover'"
-            type="primary"
-            link
-            @click="openHandover(row)"
-          >
-            {{ rowAction(row).label }}
-          </el-button>
-          <el-button v-else link disabled>
-            {{ rowAction(row).label }}
+            {{ act.label }}
           </el-button>
         </template>
       </el-table-column>
     </DataTable>
 
-    <!-- 底部医院胶囊筛选 -->
-    <div class="htv-hospitals">
-      <button
-        v-for="item in hospitalOptions"
-        :key="String(item.value)"
-        type="button"
-        class="htv-hospitals__chip"
-        :class="{ 'is-active': activeHospital === item.value }"
-        @click="switchHospital(String(item.value))"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <!-- 详情抽屉 / 轨迹 -->
+    <TransferDetailDrawer
+      v-model="detailVisible"
+      :transfer-id="detailId"
+      @edit="handleDrawerEdit"
+    />
 
     <!-- 弹窗 -->
     <TransferCreateDialog
@@ -329,7 +405,7 @@ async function afterDialogSubmitted() {
     <TransferHandoverDialog
       v-model="handoverDialogVisible"
       :row="currentRow"
-      @submitted="afterDialogSubmitted"
+      @submitted="afterHandoverSubmitted"
     />
   </section>
 </template>
@@ -340,36 +416,6 @@ async function afterDialogSubmitted() {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-
-.htv-stats {
-  display: flex;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-
-  &__card {
-    flex: 1;
-    padding: var(--spacing-lg) var(--spacing-xl);
-    border-radius: var(--border-radius-base);
-    background: var(--color-bg-container);
-    border-left: 4px solid var(--el-color-primary);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-  }
-
-  &__num {
-    font-size: 24px;
-    font-weight: 600;
-    color: var(--el-color-primary);
-    line-height: 1.2;
-  }
-
-  &__label {
-    margin-top: var(--spacing-xs);
-    font-size: var(--font-size-sm);
-    color: var(--el-text-color-secondary);
-  }
 }
 
 .htv-tabs-row {
@@ -402,7 +448,7 @@ async function afterDialogSubmitted() {
   flex-wrap: wrap;
   gap: var(--spacing-sm);
   padding: var(--spacing-md) var(--spacing-lg);
-  margin-top: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
   background: var(--color-bg-container);
   border-radius: var(--border-radius-base);
 

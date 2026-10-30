@@ -1,6 +1,4 @@
 <script setup lang="ts" generic="T extends object">
-import { onMounted, onUnmounted, ref } from 'vue'
-
 const props = withDefaults(
   defineProps<{
     data: T[]
@@ -19,29 +17,6 @@ const emit = defineEmits<{
   pageChange: [page: number]
   pageSizeChange: [size: number]
 }>()
-
-const bodyRef = ref<HTMLElement>()
-const tableHeight = ref(320)
-let observer: ResizeObserver | undefined
-
-function updateHeight() {
-  if (!bodyRef.value) {
-    return
-  }
-  tableHeight.value = Math.max(240, Math.floor(bodyRef.value.clientHeight))
-}
-
-onMounted(() => {
-  updateHeight()
-  observer = new ResizeObserver(() => updateHeight())
-  if (bodyRef.value) {
-    observer.observe(bodyRef.value)
-  }
-})
-
-onUnmounted(() => {
-  observer?.disconnect()
-})
 </script>
 
 <template>
@@ -49,11 +24,10 @@ onUnmounted(() => {
     <div v-if="$slots.toolbar" class="data-table__toolbar">
       <slot name="toolbar" />
     </div>
-    <div ref="bodyRef" class="data-table__body">
+    <div class="data-table__body">
       <el-table
         v-loading="props.loading"
         :data="props.data"
-        :height="tableHeight"
         :row-key="props.rowKey"
         border
         empty-text="暂无数据"

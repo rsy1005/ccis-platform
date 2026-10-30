@@ -4,16 +4,19 @@ import type {
   FocusPatientStatus,
 } from '@/features/hospital-warning/focus-patients/types/focus-patients'
 import { Microphone, Plus } from '@element-plus/icons-vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { usePagination } from '@/composables/usePagination'
+import {
+  FOCUS_PATIENT_GENDER_LABELS,
+  FOCUS_PATIENT_STATUS_LABELS,
+} from '@/features/hospital-warning/focus-patients/constants/focus-patients-theme'
 import { mockFocusPatients } from '@/mocks/focus-patients-mock'
-
-const PAGE_SIZE = 10
 
 const STATUS_OPTIONS: Array<{ value: FocusPatientStatus | ''; label: string }> = [
   { value: '', label: '全部状态' },
-  { value: '已入院', label: '已入院' },
-  { value: '会诊中', label: '会诊中' },
+  { value: 'admitted', label: '已入院' },
+  { value: 'consulting', label: '会诊中' },
 ]
 
 const route = useRoute()
@@ -23,32 +26,14 @@ const loading = ref(false)
 const keyword = ref('')
 const status = ref<FocusPatientStatus | ''>('')
 const onlyFocus = ref(true)
-const currentPage = ref(1)
 const detailVisible = ref(false)
 const selectedPatient = ref<FocusPatientRow | null>(null)
 
-const filteredPatients = computed(() => {
-  const keywordValue = keyword.value.trim()
-  return patients.value.filter((row) => {
-    if (onlyFocus.value && !row.focus) {
-      return false
-    }
-    if (status.value && row.status !== status.value) {
-      return false
-    }
-    if (!keywordValue) {
-      return true
-    }
-    return [row.name, row.code, row.complaint].some((value) => value.includes(keywordValue))
-  })
-})
+/** 列表筛选与分页均交给服务端，前端只维护查询参数 */
+const pagination = usePagination({ pageSize: 10 })
+const { pageNum, pageSize, total } = pagination
 
-const total = computed(() => filteredPatients.value.length)
-
-const pagedPatients = computed(() => {
-  const start = (currentPage.value - 1) * PAGE_SIZE
-  return filteredPatients.value.slice(start, start + PAGE_SIZE)
-})
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 function openDetail(row: FocusPatientRow) {
   selectedPatient.value = row
@@ -74,7 +59,41 @@ function goNotice(row: FocusPatientRow | null) {
     return
   }
   detailVisible.value = false
-  void router.push({ path: '/warning/messages', query: { category: '预警' } })
+  void router.push({ path: '/warning/messages', query: { category: 'warning' } })
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const result = await mockFocusPatients({
+      ...pagination.params.value,
+      keyword: keyword.value,
+      status: status.value,
+      onlyFocus: onlyFocus.value,
+    })
+    patients.value = result.list
+    pagination.setTotal(result.total)
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 筛选条件变化回到第一页重新请求 */
+function searchNow() {
+  pagination.resetPage()
+  void load()
+}
+
+function handleSearch() {
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+  }
+  searchTimer = setTimeout(searchNow, 250)
+}
+
+function handlePageChange(page: number) {
+  pagination.onPageChange(page)
+  void load()
 }
 
 /** 从其他页面带患者姓名进入时，自动按姓名筛选 */
@@ -84,18 +103,8 @@ function applyPatientQuery() {
   keyword.value = patientName ?? ''
 }
 
-async function load() {
-  loading.value = true
-  try {
-    patients.value = await mockFocusPatients()
-  } finally {
-    loading.value = false
-  }
-}
-
-watch([keyword, status, onlyFocus], () => {
-  currentPage.value = 1
-})
+watch([status, onlyFocus], searchNow)
+watch(keyword, handleSearch)
 
 watch(
   () => route.query.patient,
@@ -103,6 +112,12 @@ watch(
     applyPatientQuery()
   },
 )
+
+onBeforeUnmount(() => {
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+  }
+})
 
 onMounted(() => {
   applyPatientQuery()
@@ -149,14 +164,14 @@ onMounted(() => {
     <div class="panel table-panel">
       <table class="patient-table">
         <colgroup>
-          <col style="width: 16%">
-          <col style="width: 22%">
-          <col style="width: 9%">
-          <col style="width: 14%">
-          <col style="width: 10%">
-          <col style="width: 14%">
-          <col style="width: 8%">
-          <col style="width: 7%">
+          <col style="width: 16%" />
+          <col style="width: 22%" />
+          <col style="width: 9%" />
+          <col style="width: 14%" />
+          <col style="width: 10%" />
+          <col style="width: 14%" />
+          <col style="width: 8%" />
+          <col style="width: 7%" />
         </colgroup>
         <thead>
           <tr>
@@ -171,7 +186,7 @@ onMounted(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in pagedPatients" :key="row.id">
+          <tr v-for="row in patients" :key="row.id">
             <td>
               <button
                 type="button"
@@ -186,7 +201,7 @@ onMounted(() => {
               <div class="org-name">{{ row.organization }}</div>
               <div class="dept-name">{{ row.department }}</div>
             </td>
-            <td>{{ row.age }} / {{ row.gender }}</td>
+            <td>{{ row.age }} / {{ FOCUS_PATIENT_GENDER_LABELS[row.gender] }}</td>
             <td>{{ row.complaint }}</td>
             <td>{{ row.source }}</td>
             <td>
@@ -195,16 +210,18 @@ onMounted(() => {
             <td>
               <span
                 class="status-tag"
-                :class="row.status === '会诊中' ? 'status-tag--consult' : 'status-tag--admitted'"
+                :class="
+                  row.status === 'consulting' ? 'status-tag--consult' : 'status-tag--admitted'
+                "
               >
-                {{ row.status }}
+                {{ FOCUS_PATIENT_STATUS_LABELS[row.status] }}
               </span>
             </td>
             <td>
               <button type="button" class="detail-link" @click="openDetail(row)">查看详情</button>
             </td>
           </tr>
-          <tr v-if="!pagedPatients.length">
+          <tr v-if="!patients.length">
             <td colspan="8" class="empty">暂无匹配患者</td>
           </tr>
         </tbody>
@@ -213,11 +230,12 @@ onMounted(() => {
       <div class="table-footer">
         <span class="table-footer__total">共 {{ total }} 条记录</span>
         <el-pagination
-          v-model:current-page="currentPage"
-          :page-size="PAGE_SIZE"
+          :current-page="pageNum"
+          :page-size="pageSize"
           :total="total"
           layout="prev, pager, next"
           background
+          @current-change="handlePageChange"
         />
       </div>
     </div>
@@ -238,7 +256,9 @@ onMounted(() => {
         </div>
         <div class="detail-item">
           <dt>年龄 / 性别</dt>
-          <dd>{{ selectedPatient.age }} / {{ selectedPatient.gender }}</dd>
+          <dd>
+            {{ selectedPatient.age }} / {{ FOCUS_PATIENT_GENDER_LABELS[selectedPatient.gender] }}
+          </dd>
         </div>
         <div class="detail-item">
           <dt>主诉</dt>
@@ -271,7 +291,6 @@ onMounted(() => {
   min-height: 100%;
   padding: 22px 26px 32px;
   color: #1e293b;
-  background: #f5f7fa;
 }
 
 .page-head {

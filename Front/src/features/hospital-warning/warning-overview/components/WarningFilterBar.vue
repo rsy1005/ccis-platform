@@ -20,8 +20,10 @@ const emit = defineEmits<{
   change: []
 }>()
 
+/** 筛选条件变更即应用，由父级按新条件重新请求 */
 function update(patch: Partial<WarningFilterState>) {
   emit('update:modelValue', { ...props.modelValue, ...patch })
+  emit('change')
 }
 </script>
 

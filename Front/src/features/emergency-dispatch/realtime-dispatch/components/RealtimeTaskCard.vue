@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type {
-  RealtimeVehicle,
+  DispatchTask,
   StatusTone,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { computed } from 'vue'
 
 const props = defineProps<{
-  vehicle: RealtimeVehicle
+  task: DispatchTask
   statusLabel: string
   statusTone: StatusTone
   active: boolean
@@ -16,9 +16,10 @@ const emit = defineEmits<{
   select: []
   consult: []
   viewCabin: []
+  detail: []
 }>()
 
-const crewText = computed(() => props.vehicle.crewNames.join(' / ') || '—')
+const crewText = computed(() => props.task.crewNames.join(' / ') || '—')
 </script>
 
 <template>
@@ -32,25 +33,33 @@ const crewText = computed(() => props.vehicle.crewNames.join(' / ') || '—')
     @keydown.space.prevent="emit('select')"
   >
     <div class="task-card__head">
-      <span class="task-card__plate">{{ vehicle.plateNo }}</span>
+      <span class="task-card__plate">{{ task.plateNo }}</span>
       <button type="button" class="task-card__cabin" @click.stop="emit('viewCabin')">
         查看车内画面
       </button>
     </div>
 
     <div class="task-card__section">
-      <span class="task-card__section-label">任务信息</span>
-      <el-button size="small" @click.stop="emit('consult')"> 发起会诊 </el-button>
+      <span class="task-card__section-label">
+        任务信息
+        <span class="task-card__source" :class="`task-card__source--${task.source}`">
+          {{ task.source === 'external' ? '120 自动' : '手动补录' }}
+        </span>
+      </span>
+      <div class="task-card__actions">
+        <el-button size="small" @click.stop="emit('detail')"> 详情 </el-button>
+        <el-button size="small" @click.stop="emit('consult')"> 发起会诊 </el-button>
+      </div>
     </div>
 
     <dl class="task-card__info">
       <div class="task-card__row">
         <dt>120 任务号</dt>
-        <dd>{{ vehicle.taskNo ?? '—' }}</dd>
+        <dd>{{ task.taskNo }}</dd>
       </div>
       <div class="task-card__row">
         <dt>所属医院</dt>
-        <dd>{{ vehicle.hospitalName }}</dd>
+        <dd>{{ task.hospitalName }}</dd>
       </div>
       <div class="task-card__row">
         <dt>随车人员</dt>
@@ -60,7 +69,7 @@ const crewText = computed(() => props.vehicle.crewNames.join(' / ') || '—')
 
     <footer class="task-card__foot">
       <span class="status-pill" :class="`status-pill--${statusTone}`">{{ statusLabel }}</span>
-      <span class="task-card__hospital">{{ vehicle.hospitalName }}</span>
+      <span class="task-card__hospital">{{ task.hospitalName }}</span>
     </footer>
   </article>
 </template>
@@ -131,10 +140,38 @@ const crewText = computed(() => props.vehicle.crewNames.join(' / ') || '—')
   margin-top: 14px;
 }
 
+.task-card__actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
 .task-card__section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--font-size-sm);
   font-weight: 500;
   color: var(--color-text-secondary);
+}
+
+.task-card__source {
+  padding: 1px 6px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.5;
+  border-radius: var(--border-radius-sm);
+}
+
+.task-card__source--external {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.task-card__source--manual {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
 }
 
 .task-card__info {

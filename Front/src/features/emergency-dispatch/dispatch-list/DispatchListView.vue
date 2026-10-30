@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import type { StatusTimeoutInfo } from '@/features/emergency-dispatch/dispatch-list/composables/useStatusTimeout'
 import type {
   AmbulanceRow,
   AmbulanceStatus,
 } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import { computed, onMounted, ref } from 'vue'
-import { mockAmbulanceList } from '@/mocks/ambulance-mock'
+import AmbulanceDetailDrawer from '@/features/emergency-dispatch/dispatch-list/components/AmbulanceDetailDrawer.vue'
+import {
+  evaluateStatusTimeout,
+  statusTimeoutText,
+} from '@/features/emergency-dispatch/dispatch-list/composables/useStatusTimeout'
+import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 
 type StatusTone = 'orange' | 'red' | 'blue' | 'gray'
 
@@ -28,12 +34,23 @@ const STATUS_FILTERS = [
 const activeStatus = ref('all')
 const loading = ref(false)
 const ambulances = ref<AmbulanceRow[]>([])
+const detailVisible = ref(false)
+const detailId = ref<number | null>(null)
 
 const filteredRows = computed(() =>
   activeStatus.value === 'all'
     ? ambulances.value
     : ambulances.value.filter((row) => row.status === activeStatus.value),
 )
+
+/** 行 id -> 超时判定结果，随列表刷新时重算（无独立定时器）。 */
+const timeoutMap = computed(() => {
+  const map: Record<number, StatusTimeoutInfo> = {}
+  for (const row of ambulances.value) {
+    map[row.id] = evaluateStatusTimeout(row.status, row.statusSince)
+  }
+  return map
+})
 
 onMounted(() => {
   void refresh()
@@ -55,13 +72,18 @@ function selectStatus(value: string) {
   activeStatus.value = value
 }
 
+function handleDetail(row: AmbulanceRow) {
+  detailId.value = row.id
+  detailVisible.value = true
+}
+
 async function refresh() {
   if (loading.value) {
     return
   }
   loading.value = true
   try {
-    ambulances.value = await mockAmbulanceList()
+    ambulances.value = await fetchAmbulanceList()
   } finally {
     loading.value = false
   }
@@ -109,9 +131,14 @@ async function refresh() {
         </el-table-column>
         <el-table-column label="状态" width="150">
           <template #default="{ row }">
-            <span class="status-badge" :class="`status-badge--${statusMeta(row).tone}`">
-              {{ statusMeta(row).label }}
-            </span>
+            <div class="status-cell">
+              <span class="status-badge" :class="`status-badge--${statusMeta(row).tone}`">
+                {{ statusMeta(row).label }}
+              </span>
+              <span v-if="timeoutMap[row.id]?.isTimeout" class="status-cell__timeout">
+                {{ statusTimeoutText(timeoutMap[row.id]) }}
+              </span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="关联事件" min-width="180">
@@ -119,8 +146,15 @@ async function refresh() {
             <span :class="{ 'is-empty': !row.taskNo }">{{ taskText(row) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="handleDetail(row)"> 详情 </el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
+
+    <AmbulanceDetailDrawer v-model="detailVisible" :vehicle-id="detailId" />
   </section>
 </template>
 
@@ -277,6 +311,19 @@ async function refresh() {
 .status-badge--gray {
   color: var(--color-info);
   background: var(--color-info-bg);
+}
+
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.status-cell__timeout {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 
 .is-empty {

@@ -1,10 +1,18 @@
-export type EventStatus = 'ongoing' | 'finished'
+export type EventStatus = 'draft' | 'ongoing' | 'closed' | 'voided'
+
+/** 处置推进节点：接警 → 出车 → 到场 → 转运 → 到院 */
+export type EventStage = 'received' | 'dispatched' | 'on_scene' | 'transferring' | 'arrived'
 
 export type TriageLevel = 'I' | 'II' | 'III'
 
-export type EventStage = 'created' | 'on_scene' | 'transferring' | 'arrived'
-
 export type RiskLevel = 'high' | 'medium' | 'low'
+
+/** 只读时间线节点，来自事件详情字段 */
+export interface EventTimelineNode {
+  stage: string
+  content: string
+  occurredAt: string
+}
 
 export interface EventRow {
   id: number
@@ -21,4 +29,13 @@ export interface EventRow {
   expectedArrivalAt: string | null
   patientName: string | null
   patientNo: string | null
+  timeline: EventTimelineNode[]
+}
+
+/** 事件信息修改白名单 */
+export interface EventUpdatePayload {
+  chiefComplaint: string
+  provisionalDiagnosis: string
+  address: string
+  riskLevel: RiskLevel
 }

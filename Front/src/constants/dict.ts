@@ -11,14 +11,15 @@ export const ORDER_STATUS: Record<string, DictSeedItem> = {
   COMPLETED: { label: '已完成', color: 'green' },
 }
 
-/** 医院转诊状态（唯一真值来源）。驱动 tab 筛选、表格状态 tag、操作按钮显隐。 */
+/** 医院转诊状态（与后端英文码一致）。驱动 tab 筛选、表格状态 tag、操作按钮显隐。 */
 export const TRANSFER_STATUS: Record<string, DictSeedItem> = {
-  PENDING_INIT: { label: '待发起', color: 'gray' },
-  PENDING_RECEIVE: { label: '待接收', color: 'orange' },
-  RECEIVED: { label: '已接收', color: 'blue' },
-  IN_TRANSIT: { label: '转运中', color: 'cyan' },
+  DRAFT: { label: '草稿', color: 'gray' },
+  SUBMITTED: { label: '待接收', color: 'orange' },
+  ACCEPTED: { label: '已接收', color: 'blue' },
+  DISPATCHED: { label: '转运中', color: 'cyan' },
+  ARRIVED: { label: '已到院', color: 'teal' },
   COMPLETED: { label: '已完成', color: 'green' },
-  REJECTED: { label: '已拒绝', color: 'red' },
+  CANCELED: { label: '已取消', color: 'red' },
 }
 
 /** 转诊方向：基层→上级（上转）或 上级→基层（下转） */
@@ -78,11 +79,13 @@ export const BED_TYPE: Record<string, DictSeedItem> = {
   GENERAL: { label: '普通病房', color: '' },
 }
 
-/** 基层远程监护——机构类型。驱动左侧机构列表的角标和图标。 */
+/** 基层远程监护——机构类型。取值与后端 `/grassroots-monitor/summary` 的 institutions[].type 一致。 */
 export const INSTITUTION_TYPE: Record<string, DictSeedItem> = {
-  COUNTY_HOSPITAL: { label: '县人民医院', color: 'blue' },
-  TOWN_HEALTH: { label: '镇卫生院', color: 'green' },
-  VILLAGE: { label: '村卫生室', color: 'gray' },
+  HOSPITAL: { label: '医院', color: 'blue' },
+  TOWN_HEALTH_CENTER: { label: '镇卫生院', color: 'green' },
+  VILLAGE_CLINIC: { label: '村卫生室', color: 'gray' },
+  MATERNAL_CHILD_CENTER: { label: '妇幼保健院', color: 'purple' },
+  OTHER: { label: '其他', color: 'gray' },
 }
 
 /** 床旁设备——设备状态。驱动主表格状态 tag、筛选 tab、操作按钮显隐。 */
@@ -98,6 +101,63 @@ export const DEVICE_RETURN_STATE: Record<string, DictSeedItem> = {
   NORMAL: { label: '正常', color: 'green' },
   ABNORMAL_OK: { label: '异常 可回位', color: 'orange' },
   NEED_REPAIR: { label: '需要维修', color: 'red' },
+}
+
+/** 交班中心——护理单元。驱动单元筛选、矩阵行、台账分组。 */
+export const HANDOVER_UNIT: Record<string, DictSeedItem> = {
+  RESCUE: { label: '抢救区', color: 'red' },
+  OBSERVE: { label: '观察区（三抢）', color: 'orange' },
+  FEVER: { label: '发热监护单元', color: 'teal' },
+  EICU: { label: 'EICU', color: 'purple' },
+}
+
+/** 交班中心——班次。驱动矩阵列与导出列。 */
+export const HANDOVER_SHIFT: Record<string, DictSeedItem> = {
+  MORNING: { label: '早班', color: 'green' },
+  AFTERNOON: { label: '中班', color: 'blue' },
+  NIGHT: { label: '夜班', color: 'purple' },
+}
+
+/** 交班单状态机。状态色与风险色分离：状态走蓝/紫/青/绿，差异告警统一走红色。 */
+export const HANDOVER_SHEET_STATUS: Record<string, DictSeedItem> = {
+  DRAFT: { label: '草稿', color: 'gray' },
+  SUBMITTED: { label: '已提交', color: 'blue' },
+  REVIEWED: { label: '已审核', color: 'purple' },
+  RECEIVED: { label: '已签收', color: 'teal' },
+  LOCKED: { label: '已锁定', color: 'green' },
+  NONE: { label: '未生成', color: '' },
+}
+
+/** 交班关注标签。驱动床卡角标与筛选。 */
+export const HANDOVER_CLINICAL_TAG: Record<string, DictSeedItem> = {
+  CONSULT_PENDING: { label: '待会诊', color: 'orange' },
+  TRANSFER_PENDING: { label: '待转运', color: 'blue' },
+  SURGERY_PENDING: { label: '待手术', color: 'purple' },
+  EXAM_PENDING: { label: '待检查', color: 'cyan' },
+  ALLERGY: { label: '过敏史', color: 'red' },
+  KEY_ORDER: { label: '重点医嘱', color: 'orange' },
+  ISOLATION: { label: '特殊感染', color: 'red' },
+  NEW_CHANGE: { label: '本班变化', color: 'orange' },
+  OVERSTAY: { label: '超时滞留', color: 'red' },
+}
+
+/** 交班患者严重程度。驱动床卡角标。 */
+export const PATIENT_SEVERITY: Record<string, DictSeedItem> = {
+  CRITICAL: { label: '病危', color: 'red' },
+  URGENT: { label: '病重', color: 'orange' },
+  GENERAL: { label: '一般', color: 'green' },
+}
+
+/** 交班台账事件类型。驱动时间线图标与颜色。 */
+export const HANDOVER_EVENT_TYPE: Record<string, DictSeedItem> = {
+  ADMIT: { label: '新入', color: 'green' },
+  TRANSFER_IN: { label: '转入', color: 'blue' },
+  TRANSFER_OUT: { label: '转出', color: 'orange' },
+  DISCHARGE: { label: '离院', color: 'gray' },
+  DEATH: { label: '死亡', color: 'red' },
+  TRANSFER_DEPT: { label: '转科', color: 'cyan' },
+  TAG_ADD: { label: '打标签', color: 'blue' },
+  TAG_REMOVE: { label: '移除标签', color: 'gray' },
 }
 
 export function dictToOptions(dict: Record<string, DictSeedItem>): DictOption[] {

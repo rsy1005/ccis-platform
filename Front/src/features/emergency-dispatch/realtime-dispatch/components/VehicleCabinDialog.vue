@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import type { RealtimeVehicle } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type {
+  RealtimeVehicle,
+  VehicleDevice,
+} from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { VideoCamera } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { mockFetchVehicleDevices } from '@/mocks/realtime-dispatch-mock'
 
 const props = defineProps<{
   modelValue: boolean
@@ -30,8 +34,27 @@ const expanded = reactive({
   plan: true,
 })
 
+const devices = ref<VehicleDevice[]>([])
+
+watch(
+  () => props.modelValue,
+  (opened) => {
+    if (opened && props.vehicle) {
+      devices.value = []
+      void loadDevices()
+    }
+  },
+)
+
 function toggleExpanded(key: 'score' | 'plan') {
   expanded[key] = !expanded[key]
+}
+
+async function loadDevices() {
+  if (!props.vehicle) {
+    return
+  }
+  devices.value = await mockFetchVehicleDevices(props.vehicle.id)
 }
 
 function handlePreview() {
@@ -81,9 +104,19 @@ function handleConsult() {
               <dt>随车人员</dt>
               <dd>{{ crewText }}</dd>
             </div>
-            <div class="info-row">
-              <dt>通信模组</dt>
-              <dd>5G 模组未接入</dd>
+          </dl>
+        </section>
+
+        <section class="side-block">
+          <h3 class="side-block__title">车载设备</h3>
+          <dl class="info-list">
+            <div v-for="device in devices" :key="device.type" class="info-row">
+              <dt>{{ device.name }}</dt>
+              <dd>
+                <span class="device-status" :class="device.online ? 'is-online' : 'is-offline'">
+                  {{ device.online ? '在线' : '离线' }}
+                </span>
+              </dd>
             </div>
           </dl>
         </section>
@@ -317,6 +350,19 @@ function handleConsult() {
   margin: 0;
   color: var(--color-text);
   word-break: break-all;
+}
+
+.device-status {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.device-status.is-online {
+  color: var(--color-success);
+}
+
+.device-status.is-offline {
+  color: var(--color-text-placeholder);
 }
 
 .cabin-main {

@@ -4,7 +4,7 @@ import type { TransferRow } from '@/shared/api/hospital-transfer-api'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredSelect } from '@/constants/validation'
-import { completeHandover } from '@/shared/api/hospital-transfer-api'
+import { transferAction, TransferVersionConflictError } from '@/shared/api/hospital-transfer-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
@@ -101,14 +101,23 @@ async function handleConfirm() {
   }
   saving.value = true
   try {
-    await completeHandover({
-      transferNo: props.row.transferNo,
+    await transferAction(props.row.id, {
+      action: 'complete',
+      version: props.row.version,
       patientDestination: form.value.destination,
+      receiverDoctor: form.value.receiverDoctor,
+      remark: form.value.remark || undefined,
     })
     ElMessage.success('交接已完成，患者自动转入科室')
     emit('submitted')
     visible.value = false
   } catch (error) {
+    if (error instanceof TransferVersionConflictError) {
+      ElMessage.warning(error.message)
+      emit('submitted')
+      visible.value = false
+      return
+    }
     showActionError(error)
   } finally {
     saving.value = false

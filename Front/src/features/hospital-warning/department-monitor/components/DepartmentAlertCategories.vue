@@ -22,21 +22,41 @@ function openPatient(note: CategoryAlertNote) {
 
 <template>
   <section class="section">
-    <h2 class="section__title">分类预警统计</h2>
+    <div class="section__head">
+      <h2 class="section__title">分类预警统计</h2>
+      <span class="section__hint">总数 / 已干预 / 待复核</span>
+    </div>
+
     <div class="category-grid">
       <article v-for="item in categories" :key="item.key" class="category">
-        <h3 class="category__title">{{ item.name }}</h3>
-        <p class="category__line">
-          合计 <strong>{{ item.total }}</strong>
-          <span class="category__divider">·</span>
-          已处置 <strong class="category__handled">{{ item.handled }}</strong>
-          <span class="category__divider">·</span>
-          待处理
-          <strong :class="`category__pending--${item.pendingTone}`">
-            {{ item.pending }}
-          </strong>
-        </p>
-        <div v-if="item.note" class="category__note">
+        <header class="category__head">
+          <h3 class="category__title">{{ item.name }}</h3>
+          <span
+            class="category__state"
+            :class="item.pending > 0 ? 'category__state--warning' : 'category__state--success'"
+          >
+            {{ item.pending > 0 ? '有待复核' : '全部已复核' }}
+          </span>
+        </header>
+
+        <div class="category__stats">
+          <div class="category__stat">
+            <strong class="category__number">{{ item.total }}</strong>
+            <span>总数</span>
+          </div>
+          <div class="category__stat">
+            <strong class="category__number category__number--success">{{ item.handled }}</strong>
+            <span>已干预</span>
+          </div>
+          <div class="category__stat">
+            <strong class="category__number" :class="`category__number--${item.pendingTone}`">
+              {{ item.pending }}
+            </strong>
+            <span>待复核</span>
+          </div>
+        </div>
+
+        <p v-if="item.note" class="category__note">
           <button
             v-if="item.note.patientId"
             type="button"
@@ -45,103 +65,148 @@ function openPatient(note: CategoryAlertNote) {
           >
             {{ item.note.patientName }}
           </button>
-          <span v-else>{{ item.note.patientName }}</span>
-          · {{ item.note.text }} ·
-          <span class="category__note-status">{{ item.note.status }}</span>
-        </div>
+          <span v-else class="category__patient">{{ item.note.patientName }}</span>
+          <span class="category__dot">·</span>
+          {{ item.note.text }}
+          <span class="category__dot">·</span>
+          <span
+            class="category__note-status"
+            :class="{ 'is-success': item.note.status === '已复核' }"
+          >
+            {{ item.note.status }}
+          </span>
+        </p>
       </article>
     </div>
   </section>
 </template>
 
 <style scoped lang="scss">
-.section {
-  margin-top: 24px;
+.section__head {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 12px;
 }
 
 .section__title {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
   font-weight: 600;
 }
 
 .section__title::before {
   width: 3px;
   height: 14px;
-  background: #0d9488;
+  background: var(--color-primary);
   border-radius: 2px;
   content: '';
+}
+
+.section__hint {
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-xs);
 }
 
 .category-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--spacing-md);
 }
 
 .category {
-  min-height: 84px;
-  padding: 14px 18px;
-  background: #f8fafc;
-  border: 1px solid #eef1f5;
-  border-radius: 6px;
+  padding: 14px 16px;
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+}
+
+.category__head {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  justify-content: space-between;
 }
 
 .category__title {
-  margin: 0 0 10px;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.category__line {
   margin: 0;
-  color: #64748b;
-  font-size: 12px;
-}
-
-.category__line strong {
-  color: #1e293b;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
   font-weight: 600;
 }
 
-.category__divider {
-  margin: 0 6px;
-  color: #cbd5e1;
+.category__state {
+  padding: 1px 7px;
+  font-size: 10px;
+  border-radius: 999px;
 }
 
-.category__handled {
-  color: #0d9488 !important;
+.category__state--warning {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
 }
 
-.category__pending--danger {
-  color: #ef4444 !important;
+.category__state--success {
+  color: var(--color-success);
+  background: var(--color-success-bg);
 }
 
-.category__pending--warning {
-  color: #f97316 !important;
+.category__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+  margin-top: 10px;
+}
+
+.category__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--color-bg-muted);
+  border-radius: var(--border-radius-base);
+}
+
+.category__stat span {
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-xs);
+}
+
+.category__number {
+  color: var(--color-text);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.category__number--success {
+  color: var(--color-success);
+}
+
+.category__number--danger {
+  color: var(--color-danger);
+}
+
+.category__number--warning {
+  color: var(--color-warning);
 }
 
 .category__note {
-  margin-top: 10px;
-  padding: 7px 10px;
-  color: #64748b;
-  font-size: 12px;
-  background: #fffbeb;
-  border: 1px solid #fef3c7;
-  border-radius: 4px;
-}
-
-.category__note-status {
-  color: #d97706;
+  margin: 10px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
 }
 
 .category__patient {
   padding: 0;
-  color: #0d9488;
+  color: var(--color-text);
   font: inherit;
   font-weight: 600;
   background: transparent;
@@ -149,11 +214,25 @@ function openPatient(note: CategoryAlertNote) {
   cursor: pointer;
 }
 
-.category__patient:hover {
+button.category__patient:hover {
+  color: var(--color-primary);
   text-decoration: underline;
 }
 
-@media (width <= 1000px) {
+.category__dot {
+  margin: 0 4px;
+  color: var(--color-text-disabled);
+}
+
+.category__note-status {
+  color: var(--color-warning);
+}
+
+.category__note-status.is-success {
+  color: var(--color-success);
+}
+
+@media (width <= 1100px) {
   .category-grid {
     grid-template-columns: 1fr;
   }

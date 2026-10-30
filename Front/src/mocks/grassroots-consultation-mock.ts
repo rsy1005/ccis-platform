@@ -1,3 +1,4 @@
+import type { Gender } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
 
 /**
@@ -6,14 +7,14 @@ import { mockDelay } from '@/mocks/mock-delay'
  */
 
 export type ConsultationStatus = 'PENDING' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED'
-export type ConsultationType = '远程会诊' | '双向转诊会诊' | '现场会诊' | '教学会诊'
+export type ConsultationType = 'remote' | 'bidirectional' | 'onsite' | 'teaching'
 
 export interface GrassrootsConsultationRow {
   id: string
   type: ConsultationType
   code: string
   patientName: string
-  gender: '男' | '女'
+  gender: Gender
   age: number
   sourceOrg: string
   sourceDept: string
@@ -28,7 +29,7 @@ export interface GrassrootsConsultationRow {
 
 export interface GrassrootsConsultationForm {
   patientName: string
-  gender: '男' | '女'
+  gender: Gender
   age: number | null
   chiefComplaint: string
   sourceOrg: string
@@ -40,10 +41,10 @@ export interface GrassrootsConsultationForm {
 const BASE_ROWS: GrassrootsConsultationRow[] = [
   {
     id: 'gc-001',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261022-008',
     patientName: '冯建军',
-    gender: '男',
+    gender: 'male',
     age: 54,
     sourceOrg: '威远县界牌镇卫生院',
     sourceDept: '观察床',
@@ -55,10 +56,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-002',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261022-009',
     patientName: '赵国辉',
-    gender: '男',
+    gender: 'male',
     age: 71,
     sourceOrg: '威远县新场镇卫生院',
     sourceDept: '综合内科',
@@ -72,10 +73,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-003',
-    type: '双向转诊会诊',
+    type: 'bidirectional',
     code: 'HZ-20261022-010',
     patientName: '李建国',
-    gender: '男',
+    gender: 'male',
     age: 62,
     sourceOrg: '清溪镇中心卫生院',
     sourceDept: '急诊科',
@@ -89,10 +90,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-004',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261022-011',
     patientName: '赵敏',
-    gender: '女',
+    gender: 'female',
     age: 68,
     sourceOrg: '威远县连界镇卫生院',
     sourceDept: '观察床 03',
@@ -106,10 +107,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-005',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261021-012',
     patientName: '郭庆南',
-    gender: '男',
+    gender: 'male',
     age: 77,
     sourceOrg: '威远县人民医院',
     sourceDept: 'ICU-02',
@@ -123,10 +124,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-006',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261021-013',
     patientName: '何秀兰',
-    gender: '女',
+    gender: 'female',
     age: 42,
     sourceOrg: '威远县人民医院',
     sourceDept: 'ICU',
@@ -140,10 +141,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-007',
-    type: '教学会诊',
+    type: 'teaching',
     code: 'HZ-20261021-014',
     patientName: '张佳美',
-    gender: '女',
+    gender: 'female',
     age: 55,
     sourceOrg: '威远县人民医院',
     sourceDept: '神经内科',
@@ -157,10 +158,10 @@ const BASE_ROWS: GrassrootsConsultationRow[] = [
   },
   {
     id: 'gc-008',
-    type: '远程会诊',
+    type: 'remote',
     code: 'HZ-20261022-015',
     patientName: '林瑞清',
-    gender: '女',
+    gender: 'female',
     age: 77,
     sourceOrg: '威远县人民医院',
     sourceDept: '急诊科',
@@ -187,7 +188,7 @@ export async function mockCreateGrassrootsConsultation(
   const code = `HZ-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${String(BASE_ROWS.length + 1).padStart(3, '0')}`
   return {
     id: `gc-new-${Date.now()}`,
-    type: '远程会诊',
+    type: 'remote',
     code,
     patientName: form.patientName,
     gender: form.gender,

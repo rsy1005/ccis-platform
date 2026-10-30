@@ -1,54 +1,114 @@
 <script setup lang="ts">
-import type { VideoItem } from '@/features/grassroots-dr/video-showcase/types/video'
-import { ElMessage } from 'element-plus'
-import { computed, ref } from 'vue'
-import { videoShowcaseItems } from '@/mocks/video-mock'
+import type {
+  VideoDetail,
+  VideoItem,
+  VideoTranscript,
+} from '@/features/grassroots-dr/video-showcase/types/video'
+import { onMounted, ref, watch } from 'vue'
+import { mockVideoDetail, mockVideoList, mockVideoTranscript } from '@/mocks/video-mock'
 
-const videos = ref<VideoItem[]>(videoShowcaseItems)
-const selectedId = ref(2)
+const videos = ref<VideoItem[]>([])
+const loading = ref(false)
+const selectedId = ref('')
+const detail = ref<VideoDetail | null>(null)
+const detailLoading = ref(false)
 const continuousPlay = ref(true)
-const selectedVideo = computed(
-  () => videos.value.find((item) => item.id === selectedId.value) ?? videos.value[0],
-)
+const transcriptVisible = ref(false)
+const transcript = ref<VideoTranscript | null>(null)
+const transcriptLoading = ref(false)
 
 function itemNo(index: number) {
   return String(index + 1).padStart(2, '0')
 }
 
-function selectVideo(id: number) {
+function selectVideo(id: string) {
   selectedId.value = id
 }
 
-function handlePlay() {
-  ElMessage.info('当前条目未配置视频地址（演示数据）')
+function durationText(seconds: number) {
+  const total = Math.round(seconds)
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return rest === 0 ? `${minutes} 分钟` : `${minutes} 分 ${rest} 秒`
 }
+
+async function loadList() {
+  loading.value = true
+  try {
+    const result = await mockVideoList({ pageNum: 1, pageSize: 100 })
+    videos.value = result.list
+    if (!selectedId.value && result.list.length > 0) {
+      selectedId.value = result.list[0].id
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadDetail() {
+  if (!selectedId.value) {
+    detail.value = null
+    return
+  }
+  detailLoading.value = true
+  try {
+    detail.value = await mockVideoDetail(selectedId.value)
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+async function handleTranscript() {
+  if (!selectedId.value) {
+    return
+  }
+  transcriptVisible.value = true
+  transcriptLoading.value = true
+  try {
+    transcript.value = await mockVideoTranscript(selectedId.value)
+  } finally {
+    transcriptLoading.value = false
+  }
+}
+
+watch(selectedId, () => {
+  void loadDetail()
+})
+
+onMounted(() => {
+  void loadList()
+})
 </script>
 
 <template>
   <section class="feature-page video-page">
     <header class="video-page__head">
-      <h1 class="video-page__title">操作技能视频</h1>
-      <p class="video-page__subtitle">规范操作示范，边看边练（演示数据）</p>
+      <div class="video-page__heading">
+        <h1 class="video-page__title">操作技能视频</h1>
+        <p class="video-page__subtitle">规范操作示范，边看边练（演示数据）</p>
+      </div>
     </header>
 
     <div class="video-page__body">
       <div class="video-page__main">
-        <div class="video-player">
-          <button
-            type="button"
-            class="video-player__play"
-            aria-label="播放视频"
-            @click="handlePlay"
-          >
+        <div v-loading="detailLoading" class="video-player">
+          <button type="button" class="video-player__play" aria-label="播放视频">
             <span class="video-player__triangle" aria-hidden="true" />
           </button>
-          <p class="video-player__hint">当前条目未配置视频地址，请从右侧列表切换或接入院内资源。</p>
+          <p class="video-player__hint">当前条目未配置真实播放地址，接入院内资源后可直接播放。</p>
         </div>
 
-        <article class="video-detail">
-          <p class="video-detail__source">来源：{{ selectedVideo.source }}</p>
-          <h2 class="video-detail__title">{{ selectedVideo.title }}</h2>
-          <p class="video-detail__desc">{{ selectedVideo.description }}</p>
+        <article v-if="detail" class="video-detail">
+          <p class="video-detail__source">
+            {{ detail.categoryName }} · {{ detail.source }} · 发布于 {{ detail.publishedAt }} ·
+            {{ durationText(detail.durationSeconds) }}
+          </p>
+          <h2 class="video-detail__title">{{ detail.title }}</h2>
+          <p class="video-detail__desc">{{ detail.description }}</p>
+          <p class="video-detail__statement">{{ detail.sourceStatement }}</p>
+          <div class="video-detail__actions">
+            <el-button :loading="transcriptLoading" @click="handleTranscript">语音转文字</el-button>
+          </div>
         </article>
       </div>
 
@@ -58,7 +118,7 @@ function handlePlay() {
           <el-switch v-model="continuousPlay" aria-label="连续播放" />
         </div>
 
-        <ul class="video-list">
+        <ul v-loading="loading" class="video-list">
           <li v-for="(item, index) in videos" :key="item.id">
             <button
               type="button"
@@ -69,7 +129,7 @@ function handlePlay() {
             >
               <span class="video-item__index">{{ itemNo(index) }}</span>
               <span class="video-item__body">
-                <span class="video-item__category">{{ item.category }}</span>
+                <span class="video-item__category">{{ item.categoryName }}</span>
                 <span class="video-item__title">{{ item.title }}</span>
                 <span class="video-item__source">{{ item.source }}</span>
               </span>
@@ -81,12 +141,32 @@ function handlePlay() {
         <p class="video-side__note">内容仅供临床医生培训与参考，不替代专业判断与诊疗规范。</p>
       </aside>
     </div>
+
+    <el-dialog v-model="transcriptVisible" title="语音转文字" width="560px">
+      <div v-loading="transcriptLoading" class="transcript">
+        <p v-if="transcript" class="transcript__text">{{ transcript.text }}</p>
+        <p v-if="transcript" class="transcript__meta">
+          音频时长 {{ durationText(transcript.durationSeconds) }}
+        </p>
+      </div>
+      <template #footer>
+        <el-button @click="transcriptVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <style scoped lang="scss">
 .video-page__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-lg);
   margin-bottom: var(--spacing-lg);
+}
+
+.video-page__heading {
+  min-width: 0;
 }
 
 .video-page__title {
@@ -148,14 +228,6 @@ function handlePlay() {
   border-top: 34px solid transparent;
   border-bottom: 34px solid transparent;
   border-left: 56px solid currentcolor;
-  transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
-}
-
-.video-player__play:hover .video-player__triangle {
-  opacity: 0.85;
-  transform: scale(1.06);
 }
 
 .video-player__hint {
@@ -196,6 +268,17 @@ function handlePlay() {
   line-height: 1.8;
   color: var(--color-text);
   border-top: 1px solid var(--color-border);
+}
+
+.video-detail__statement {
+  margin: var(--spacing-md) 0 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: var(--color-text-placeholder);
+}
+
+.video-detail__actions {
+  margin-top: var(--spacing-lg);
 }
 
 .video-side {
@@ -308,6 +391,19 @@ function handlePlay() {
   margin: var(--spacing-lg) 0 0;
   font-size: var(--font-size-xs);
   line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.transcript__text {
+  margin: 0;
+  font-size: var(--font-size-base);
+  line-height: 1.8;
+  color: var(--color-text);
+}
+
+.transcript__meta {
+  margin: var(--spacing-md) 0 0;
+  font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
 }
 

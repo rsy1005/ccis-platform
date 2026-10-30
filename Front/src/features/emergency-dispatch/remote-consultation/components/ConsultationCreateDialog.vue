@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
-import type { ConsultationForm } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type {
+  ConsultationForm,
+  ConsultationRequest,
+} from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { Clock } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredText } from '@/constants/validation'
@@ -10,6 +13,8 @@ import { mockConsultationDoctors } from '@/mocks/remote-consultation-mock'
 const props = defineProps<{
   modelValue: boolean
   patient: PatientRow | null
+  /** 传入会诊详情时切换为编辑模式 */
+  consultation?: ConsultationRequest | null
   submitting: boolean
 }>()
 
@@ -50,6 +55,8 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
+const isEdit = computed(() => Boolean(props.consultation))
+
 watch(
   () => props.modelValue,
   (opened) => {
@@ -57,7 +64,23 @@ watch(
       return
     }
     form.value = { ...EMPTY_FORM }
-    if (props.patient) {
+    if (props.consultation) {
+      const detail = props.consultation
+      form.value = {
+        patientName: detail.patientName,
+        patientNo: detail.patientNo,
+        gender: detail.gender,
+        age: detail.age,
+        chiefComplaint: detail.chiefComplaint,
+        organizationName: detail.organizationName,
+        departmentName: detail.departmentName,
+        targetHospitalName: detail.targetHospitalName,
+        targetDepartmentName: detail.targetDepartmentName,
+        doctorName: detail.doctorName,
+        note: detail.note,
+        appointmentTime: detail.appointmentTime,
+      }
+    } else if (props.patient) {
       form.value.patientName = props.patient.name
       form.value.patientNo = props.patient.patientNo
       form.value.gender = props.patient.gender
@@ -96,7 +119,12 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="发起会诊" width="680px" :close-on-click-modal="false">
+  <el-dialog
+    v-model="visible"
+    :title="isEdit ? '编辑会诊' : '发起会诊'"
+    width="680px"
+    :close-on-click-modal="false"
+  >
     <el-form
       ref="formRef"
       :model="form"
@@ -171,7 +199,9 @@ async function handleSubmit() {
 
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit"> 发起会诊 </el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+        {{ isEdit ? '保存修改' : '发起会诊' }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

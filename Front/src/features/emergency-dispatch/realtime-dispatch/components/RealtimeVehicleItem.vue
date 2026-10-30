@@ -10,23 +10,26 @@ defineProps<{
 
 const emit = defineEmits<{
   select: []
+  track: []
 }>()
 </script>
 
 <template>
-  <button
-    type="button"
+  <div
     class="vehicle-item"
     :class="{ 'is-active': active }"
-    :aria-pressed="active"
+    role="button"
+    tabindex="0"
     @click="emit('select')"
+    @keydown.enter="emit('select')"
   >
     <el-icon class="vehicle-item__icon"><Van /></el-icon>
     <span class="vehicle-item__body">
       <span class="vehicle-item__plate">{{ vehicle.plateNo }}</span>
       <span class="vehicle-item__meta">{{ vehicle.vehicleCode }} · {{ statusLabel }}</span>
     </span>
-  </button>
+    <button type="button" class="vehicle-item__track" @click.stop="emit('track')">轨迹</button>
+  </div>
 </template>
 
 <style scoped lang="scss">
@@ -76,6 +79,7 @@ const emit = defineEmits<{
 
 .vehicle-item__body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -92,5 +96,23 @@ const emit = defineEmits<{
   font-size: var(--font-size-xs);
   line-height: 1.4;
   color: var(--color-text-secondary);
+}
+
+.vehicle-item__track {
+  flex: none;
+  padding: 3px 9px;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-primary-soft);
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  transition: background-color 0.18s ease;
+}
+
+.vehicle-item__track:hover {
+  background: var(--color-primary-light);
 }
 </style>

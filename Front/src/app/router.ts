@@ -71,7 +71,13 @@ const routes: RouteRecordRaw[] = [
             name: 'patient-detail',
             component: () =>
               import('@/features/emergency-dispatch/patient-detail/PatientDetailView.vue'),
-            meta: { title: '患者详情', topNav: 'emergency', icon: 'MapLocation' },
+            meta: {
+              title: '患者详情',
+              topNav: 'emergency',
+              icon: 'MapLocation',
+              back: { name: 'patients' },
+              backLabel: '返回患者列表',
+            },
           },
         ],
       },
@@ -96,6 +102,66 @@ const routes: RouteRecordRaw[] = [
           },
         ],
       },
+      // 交班中心
+      {
+        path: 'handover',
+        component: () => import('@/app/layouts/RouteGroup.vue'),
+        meta: { title: '交班中心', topNav: 'handover', icon: 'Notebook' },
+        children: [
+          {
+            path: '',
+            name: 'handover',
+            component: () =>
+              import('@/features/handover-center/workbench/HandoverWorkbenchView.vue'),
+            meta: { title: '交班工作台', topNav: 'handover', icon: 'Notebook' },
+          },
+          {
+            path: 'board',
+            name: 'handover-board',
+            component: () =>
+              import('@/features/handover-center/patient-ledger/PatientLedgerView.vue'),
+            meta: { title: '患者台账', topNav: 'handover', icon: 'Notebook' },
+          },
+          {
+            path: 'shift/:sheetId',
+            name: 'handover-shift',
+            component: () => import('@/features/handover-center/shift-report/ShiftReportView.vue'),
+            meta: {
+              title: '交班填报',
+              topNav: 'handover',
+              icon: 'Notebook',
+              back: { name: 'handover' },
+              backLabel: '返回交班工作台',
+            },
+          },
+          {
+            path: 'special/:patientId',
+            name: 'handover-special',
+            component: () =>
+              import('@/features/handover-center/special-patient/SpecialPatientView.vue'),
+            meta: {
+              title: '特殊患者',
+              topNav: 'handover',
+              icon: 'Notebook',
+              back: { name: 'handover-board' },
+              backLabel: '返回患者台账',
+            },
+          },
+          {
+            path: 'export',
+            name: 'handover-export',
+            component: () =>
+              import('@/features/handover-center/export-center/ExportCenterView.vue'),
+            meta: { title: '交班本导出', topNav: 'handover', icon: 'Notebook' },
+          },
+          {
+            path: 'settings',
+            name: 'handover-settings',
+            component: () => import('@/features/handover-center/settings/HandoverSettingsView.vue'),
+            meta: { title: '交班设置', topNav: 'handover', icon: 'Notebook' },
+          },
+        ],
+      },
       // 院内早期预警
       {
         path: 'warning',
@@ -115,6 +181,13 @@ const routes: RouteRecordRaw[] = [
             component: () =>
               import('@/features/hospital-warning/department-monitor/DepartmentMonitorView.vue'),
             meta: { title: '科室监控', topNav: 'warning', icon: 'Bell' },
+          },
+          {
+            path: 'departments/camera/:cameraId',
+            name: 'warning-camera-monitor',
+            component: () =>
+              import('@/features/hospital-warning/department-monitor/CameraMonitorView.vue'),
+            meta: { title: '视频监控', topNav: 'warning', icon: 'Bell' },
           },
           {
             path: 'focus-patients',
@@ -221,6 +294,20 @@ const routes: RouteRecordRaw[] = [
               import('@/features/medical-quality/quality-statistics/QualityStatisticsView.vue'),
             meta: { title: '业务统计', topNav: 'quality', icon: 'DataAnalysis' },
           },
+          {
+            path: 'standards',
+            name: 'quality-standards',
+            component: () =>
+              import('@/features/medical-quality/quality-standards/QualityStandardsView.vue'),
+            meta: { title: '质控标准管理', topNav: 'quality', icon: 'DataAnalysis' },
+          },
+          {
+            path: 'rules',
+            name: 'quality-rules',
+            component: () =>
+              import('@/features/medical-quality/quality-rules/QualityRulesView.vue'),
+            meta: { title: '质控规则管理', topNav: 'quality', icon: 'DataAnalysis' },
+          },
         ],
       },
       // 基层医声 Dr.
@@ -229,6 +316,54 @@ const routes: RouteRecordRaw[] = [
         name: 'dr-videos',
         component: () => import('@/features/grassroots-dr/video-showcase/VideoShowcaseView.vue'),
         meta: { title: '视频展示', topNav: 'dr', icon: 'VideoCamera' },
+      },
+      // 系统配置
+      {
+        path: 'config',
+        component: () => import('@/app/layouts/RouteGroup.vue'),
+        meta: { title: '系统配置', topNav: 'config', icon: 'Setting' },
+        children: [
+          {
+            path: 'dict',
+            name: 'config-dict',
+            component: () => import('@/features/system-config/dict-settings/DictSettingsView.vue'),
+            meta: { title: '基础设置', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'users',
+            name: 'config-users',
+            component: () =>
+              import('@/features/system-config/user-management/UserManagementView.vue'),
+            meta: { title: '用户管理', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'roles',
+            name: 'config-roles',
+            component: () =>
+              import('@/features/system-config/role-permission/RolePermissionView.vue'),
+            meta: { title: '角色权限', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'integration',
+            name: 'config-integration',
+            component: () =>
+              import('@/features/system-config/external-systems/ExternalSystemsView.vue'),
+            meta: { title: '外部系统接入', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'audit',
+            name: 'config-audit',
+            component: () => import('@/features/system-config/audit-log/AuditLogView.vue'),
+            meta: { title: '操作审计日志', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'videos',
+            name: 'config-videos',
+            component: () =>
+              import('@/features/system-config/video-management/VideoManagementView.vue'),
+            meta: { title: '视频管理', topNav: 'config', icon: 'Setting' },
+          },
+        ],
       },
       // 框架示例页
       {
@@ -244,6 +379,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '无权限' },
       },
     ],
+  },
+  // 3D 态势地图（独立全屏页，无布局）
+  {
+    path: '/gis-map',
+    name: 'gis-map',
+    component: () => import('@/features/gis-map/GisMapView.vue'),
+    meta: { title: '3D 态势地图' },
   },
   {
     path: '/:pathMatch(.*)*',

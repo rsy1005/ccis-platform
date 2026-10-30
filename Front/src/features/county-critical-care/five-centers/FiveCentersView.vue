@@ -4,6 +4,8 @@ import type {
   CenterKey,
   CenterModuleRow,
   CenterPanel,
+  CenterPatient,
+  CenterPatientFilter,
   OrgMeta,
 } from '@/features/county-critical-care/five-centers/types/five-centers'
 import {
@@ -16,14 +18,16 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
+import { usePagination } from '@/composables/usePagination'
 import { useRequest } from '@/composables/useRequest'
 import CenterPatientPanel from '@/features/county-critical-care/five-centers/components/CenterPatientPanel.vue'
 import ReceiveConsultationPanel from '@/features/county-critical-care/five-centers/components/ReceiveConsultationPanel.vue'
 import {
   FIVE_CENTER_LIST,
+  ORG_LEVEL_LABELS,
   ORG_LIST,
 } from '@/features/county-critical-care/five-centers/types/five-centers'
-import { fetchCenterPanel } from '@/shared/api/five-centers-api'
+import { fetchCenterPanel, fetchCenterPatients } from '@/shared/api/five-centers-api'
 
 /** 机构选择条图标（取 Element Plus 中含义相近的图标） */
 const ORG_ICONS: Record<string, Component> = {
@@ -71,13 +75,68 @@ const {
   execute: loadPanel,
 } = useRequest<CenterPanel, [CenterKey, string?]>(fetchCenterPanel)
 
+const patients = ref<CenterPatient[]>([])
+const patientsLoading = ref(false)
+const patientFilters = ref<CenterPatientFilter>({ keyword: '', stage: '' })
+const {
+  pageNum: patientPageNum,
+  pageSize: patientPageSize,
+  total: patientTotal,
+  setTotal: setPatientTotal,
+  resetPage: resetPatientPage,
+  onPageChange: onPatientPageChange,
+} = usePagination({ pageSize: 5 })
+
+let patientSeq = 0
+
 watch([activeCenter, activeOrg], ([center, org]) => {
   void loadPanel(center, org.key)
 })
 
+watch(activeCenter, () => {
+  patientFilters.value = { keyword: '', stage: '' }
+  resetPatientPage()
+  void loadPatients()
+})
+
 onMounted(() => {
   void loadPanel(activeCenter.value, activeOrg.value.key)
+  void loadPatients()
 })
+
+async function loadPatients() {
+  const current = ++patientSeq
+  patientsLoading.value = true
+  try {
+    const result = await fetchCenterPatients({
+      centerCode: activeCenter.value,
+      keyword: patientFilters.value.keyword,
+      stage: patientFilters.value.stage,
+      pageNum: patientPageNum.value,
+      pageSize: patientPageSize.value,
+    })
+    if (current !== patientSeq) {
+      return
+    }
+    patients.value = result.list
+    setPatientTotal(result.total)
+  } finally {
+    if (current === patientSeq) {
+      patientsLoading.value = false
+    }
+  }
+}
+
+function handlePatientFilter(filter: CenterPatientFilter) {
+  patientFilters.value = filter
+  resetPatientPage()
+  void loadPatients()
+}
+
+function handlePatientPageChange(page: number) {
+  onPatientPageChange(page)
+  void loadPatients()
+}
 
 const activeCenterMeta = computed(
   () => FIVE_CENTER_LIST.find((item) => item.key === activeCenter.value) ?? FIVE_CENTER_LIST[0],
@@ -91,7 +150,7 @@ const moduleRows = computed<CenterModuleRow[]>(() => {
     {
       id: 'patients',
       name: '患者列表',
-      summary: `在管患者 ${panel.value?.patients.length ?? 0} 人，含对应值班医生`,
+      summary: `在管患者 ${patientTotal.value} 人，含对应值班医生`,
       enabled: true,
       action: 'enter-patients',
       actionLabel: '进入',
@@ -185,7 +244,7 @@ function saveDisplayConfig() {
           <component :is="ORG_ICONS[org.key]" />
         </el-icon>
         <span class="fc-org__name">{{ org.name }}</span>
-        <span class="fc-org__level">{{ org.level }}</span>
+        <span class="fc-org__level">{{ ORG_LEVEL_LABELS[org.level] }}</span>
       </button>
     </nav>
 
@@ -237,10 +296,16 @@ function saveDisplayConfig() {
     <!-- 患者列表 + 对应值班医生 -->
     <CenterPatientPanel
       ref="patientSectionRef"
+      :key="activeCenter"
       :duty="panel?.duty ?? null"
-      :patients="panel?.patients ?? []"
-      :loading="panelLoading"
+      :list="patients"
+      :total="patientTotal"
+      :page-num="patientPageNum"
+      :page-size="patientPageSize"
+      :loading="panelLoading || patientsLoading"
       :display-mode="displayMode"
+      @filter-change="handlePatientFilter"
+      @page-change="handlePatientPageChange"
     />
 
     <!-- 接收会诊（120 车 / 下级机构发起） -->

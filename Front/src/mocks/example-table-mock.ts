@@ -30,7 +30,7 @@ const rows: ExampleRow[] = Array.from({ length: 25 }, (_, index) => {
     id,
     name: `示例数据 ${id}`,
     status: id % 2 === 0 ? 1 : 0,
-    amount: 1000 + id * 37.5,
+    amount: 1000 + id * 38,
     category: id % 2 === 0 ? 'key' : 'default',
     createdAt: new Date(2026, 0, id, 9, 30, 0).toISOString(),
   }

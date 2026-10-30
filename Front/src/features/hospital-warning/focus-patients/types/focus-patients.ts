@@ -1,6 +1,6 @@
-export type FocusPatientStatus = '已入院' | '会诊中'
+export type FocusPatientStatus = 'admitted' | 'consulting'
 
-export type FocusPatientGender = '男' | '女'
+export type FocusPatientGender = 'male' | 'female'
 
 export interface FocusPatientRow {
   id: number
@@ -23,4 +23,15 @@ export interface FocusPatientFilters {
   keyword: string
   status: FocusPatientStatus | ''
   onlyFocus: boolean
+}
+
+/** 重点关注患者查询：筛选与分页统一由服务端处理 */
+export interface FocusPatientQuery extends FocusPatientFilters {
+  pageNum: number
+  pageSize: number
+}
+
+export interface FocusPatientPageData {
+  list: FocusPatientRow[]
+  total: number
 }

@@ -1,5 +1,5 @@
 export interface UserProfile {
   id: number
-  username: string
+  loginName: string
   name: string
 }
