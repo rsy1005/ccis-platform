@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -16,9 +17,14 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Bootstrap any application services.
+     *
+     * 模型层全局防护（后端代码开发规则手册 三、性能规范）：
+     * - 非生产环境禁止惰性加载未预加载的关联，让 N+1 在开发与测试阶段直接暴露；
+     * - 非生产环境禁止静默丢弃未在 fillable 中的批量赋值字段，防止字段拼错悄悄丢数据。
      */
     public function boot(): void
     {
-        //
+        Model::preventLazyLoading(! $this->app->isProduction());
+        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
     }
 }

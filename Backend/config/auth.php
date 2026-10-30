@@ -13,8 +13,14 @@ return [
     |
     */
 
+    /*
+    | 本项目是 API 优先的后端：业务接口统一 JWT 鉴权（接口文档总览 §2），
+    | 默认 guard 取 api，业务代码使用 auth()->user() / auth()->id() 即取到 JWT 用户，
+    | 不需要到处写 auth('api')。web guard 保留给框架自带页面。
+    */
+
     'defaults' => [
-        'guard' => 'web',
+        'guard' => env('AUTH_GUARD', 'api'),
         'passwords' => 'users',
     ],
 
@@ -38,6 +44,16 @@ return [
     'guards' => [
         'web' => [
             'driver' => 'session',
+            'provider' => 'users',
+        ],
+
+        /*
+         * 业务接口鉴权：Authorization: Bearer <JWT>。
+         * 令牌有效期由 config/security.php 与 config/jwt.php 共同约束，
+         * 刷新令牌一次性轮换在业务层实现。
+         */
+        'api' => [
+            'driver' => 'jwt',
             'provider' => 'users',
         ],
     ],

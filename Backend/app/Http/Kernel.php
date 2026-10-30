@@ -70,5 +70,11 @@ class Kernel extends HttpKernel
 
         // 外部来源鉴权（R-026）：按 source_registry 校验来源凭据
         'source.auth' => \App\Http\Middleware\SourceAuth::class,
+
+        // 内部服务鉴权：/internal/v1 使用 X-Service-Token
+        'service.token' => \App\Http\Middleware\InternalServiceAuth::class,
+
+        // 账号状态闸门：JWT 有效不代表账号仍可用（停用即踢下线）
+        'account.enabled' => \App\Http\Middleware\EnsureAccountEnabled::class,
     ];
 }

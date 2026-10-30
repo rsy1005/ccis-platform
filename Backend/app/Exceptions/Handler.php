@@ -12,6 +12,9 @@ use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenExpiredException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenInvalidException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
@@ -33,7 +36,13 @@ class Handler extends ExceptionHandler
      * @var array<int, class-string<\Throwable>>
      */
     protected $dontReport = [
-        //
+        // 业务与参数类异常是正常流程分支，不是系统故障，不写异常日志
+        BusinessException::class,
+        ValidationException::class,
+        AuthenticationException::class,
+        AuthorizationException::class,
+        ModelNotFoundException::class,
+        NotFoundHttpException::class,
     ];
 
     /**
@@ -80,6 +89,23 @@ class Handler extends ExceptionHandler
         // 未登录
         if ($e instanceof AuthenticationException) {
             return Result::error(ResponseCode::UNAUTHORIZED);
+        }
+
+        /*
+         * JWT 令牌类异常：必须按业务码区分，不能落到「系统异常」，
+         * 否则前端无法判断该跳登录页还是刷新令牌。
+         * TokenExpiredException / TokenInvalidException 均继承 JWTException，故先判子类。
+         */
+        if ($e instanceof TokenExpiredException) {
+            return Result::error(ResponseCode::LOGIN_EXPIRED, '登录已过期，请重新登录');
+        }
+
+        if ($e instanceof TokenInvalidException) {
+            return Result::error(ResponseCode::TOKEN_INVALID, '登录凭证无效');
+        }
+
+        if ($e instanceof JWTException) {
+            return Result::error(ResponseCode::TOKEN_ERROR);
         }
 
         // 无权限

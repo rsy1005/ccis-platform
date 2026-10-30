@@ -56,6 +56,23 @@ return [
             'throw' => false,
         ],
 
+        /*
+         * 对象存储（阿里云 OSS / MinIO，走 S3 兼容协议）。
+         * sys_file.storage_key 按 业务类型/yyyyMM/uuid.ext 生成，不用原始文件名。
+         * throw 打开：上传失败必须抛出来，不允许静默当成功。
+         */
+        'oss' => [
+            'driver' => 's3',
+            'key' => env('OSS_ACCESS_KEY_ID'),
+            'secret' => env('OSS_ACCESS_KEY_SECRET'),
+            'region' => env('OSS_REGION', 'cn-hangzhou'),
+            'bucket' => env('OSS_BUCKET'),
+            'url' => env('OSS_URL'),
+            'endpoint' => env('OSS_ENDPOINT'),
+            'use_path_style_endpoint' => env('OSS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => true,
+        ],
+
     ],
 
     /*
