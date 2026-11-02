@@ -39,8 +39,8 @@ abstract class TestCase extends BaseTestCase
             throw new RuntimeException('测试数据库名未配置，请检查 .env.testing');
         }
 
-        if (! str_contains($database, 'testing')) {
-            throw new RuntimeException('测试数据库名必须包含 testing，当前为：'.$database);
+        if (! str_contains($database, 'test')) {
+            throw new RuntimeException('测试数据库名必须包含 test，当前为：'.$database);
         }
 
         $businessDatabase = $this->businessDatabaseFromEnvFile();
