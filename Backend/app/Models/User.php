@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Models\Concerns\ApiSerializes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -18,7 +19,9 @@ use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
  */
 class User extends Authenticatable implements JWTSubject
 {
-    use ApiSerializes, HasApiTokens, HasFactory, Notifiable;
+    use ApiSerializes, HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+    protected $table = 'sys_user';
 
     /**
      * JWT 标识：subject 取用户主键。
@@ -44,9 +47,14 @@ class User extends Authenticatable implements JWTSubject
      * @var array<int, string>
      */
     protected $fillable = [
+        'login_name',
+        'password_hash',
         'name',
+        'phone',
         'email',
-        'password',
+        'org_id',
+        'dept_id',
+        'status',
     ];
 
     /**
@@ -55,8 +63,7 @@ class User extends Authenticatable implements JWTSubject
      * @var array<int, string>
      */
     protected $hidden = [
-        'password',
-        'remember_token',
+        'password_hash',
     ];
 
     /**
@@ -65,6 +72,15 @@ class User extends Authenticatable implements JWTSubject
      * @var array<string, string>
      */
     protected $casts = [
-        'email_verified_at' => 'datetime',
+        'last_login_at' => 'datetime',
+        'hip_synced_at' => 'datetime',
     ];
+
+    /**
+     * sys_user 的口令列是 password_hash，认证时取此列。
+     */
+    public function getAuthPassword(): string
+    {
+        return $this->password_hash;
+    }
 }

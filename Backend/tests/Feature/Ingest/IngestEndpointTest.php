@@ -29,6 +29,11 @@ use Tests\TestCase;
  */
 class IngestEndpointTest extends TestCase
 {
+    /*
+     * 测试隔离用 RefreshDatabase：在 .env.testing 的 sqlite :memory: 上随迁移建表。
+     * 禁止把 .env.testing 指向共享 PG 测试库跑本类——RefreshDatabase 的 migrate:fresh
+     * 会整库 DROP 后按仓库迁移重建（迁移仅覆盖部分表，会摧毁外部建好的 77 张表）。
+     */
     use RefreshDatabase;
 
     private const ENDPOINT = '/api/ingest';

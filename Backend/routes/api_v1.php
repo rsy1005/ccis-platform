@@ -16,9 +16,8 @@
 |   quality / support / handover
 |
 | 已注册模块（随开发进度补充）：
-|   （暂无）
+|   device —— 床旁设备（接口文档 02 §4.4）
 |
 */
 
-// 新模块示例：
-// require __DIR__.'/modules/dispatch.php';
+require __DIR__.'/modules/device.php';

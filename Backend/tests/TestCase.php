@@ -2,7 +2,9 @@
 
 namespace Tests;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -14,6 +16,20 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->guardAgainstBusinessDatabase();
+    }
+
+    /**
+     * 测试登录辅助：登录接口未落地，测试中按用户直接铸 JWT。
+     *
+     * @return array<string, string> 请求头（Authorization: Bearer ...）
+     */
+    protected function authHeaders(array $userAttributes = []): array
+    {
+        $user = User::factory()->create($userAttributes);
+
+        return [
+            'Authorization' => 'Bearer '.JWTAuth::fromUser($user),
+        ];
     }
 
     /**
