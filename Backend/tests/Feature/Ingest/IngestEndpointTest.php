@@ -10,7 +10,7 @@ use App\Models\SourceRegistry;
 use App\Services\Ingest\AckCode;
 use App\Services\Ingest\IngestApplier;
 use Database\Seeders\SourceRegistrySeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -29,7 +29,11 @@ use Tests\TestCase;
  */
 class IngestEndpointTest extends TestCase
 {
-    use RefreshDatabase;
+    /**
+     * 迁移已被项目硬封锁，测试不再自动建表：使用测试库中已由用户建好的结构，
+     * 每个用例结束后回滚事务，避免污染数据。
+     */
+    use DatabaseTransactions;
 
     private const ENDPOINT = '/api/ingest';
 
@@ -38,7 +42,7 @@ class IngestEndpointTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(SourceRegistrySeeder::class);
+        (new SourceRegistrySeeder)->run();
     }
 
     /** 一个合法的检验事件信封 */

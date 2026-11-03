@@ -277,9 +277,11 @@ cd code/Backend
 composer install
 copy .env.example .env          # Windows；macOS/Linux 使用 cp
 php artisan key:generate
-php artisan migrate --seed
 php artisan serve               # 默认 http://127.0.0.1:8000
 ```
+
+> 数据库变更（建表、加字段、种子等）统一由用户执行变更脚本；迁移命令已在框架层硬封锁，
+> `migrate`、`migrate:*`、`make:migration`、`db:seed`、`db:wipe` 等一律无法运行。
 
 异步接入应用需启动队列 Worker：
 
