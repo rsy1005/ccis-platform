@@ -3,6 +3,9 @@
 namespace Tests\Support;
 
 use App\Models\CstConsultation;
+use App\Models\CstOpinion;
+use App\Models\CstParticipant;
+use App\Models\EmsAmbulance;
 use App\Models\OrgDepartment;
 use App\Models\OrgOrganization;
 use App\Models\PatPatient;
@@ -153,6 +156,57 @@ trait ConsultationFixtures
             'media_mode' => 'PLACEHOLDER',
             'rtc_sync_status' => 0,
             'version' => 0,
+        ], $attributes));
+    }
+
+    /**
+     * 会诊参与人：会诊室写入行用 source=EXTERNAL，主系统补录用 LOCAL。
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function makeParticipant(CstConsultation $consultation, array $attributes = []): CstParticipant
+    {
+        $seq = ++$this->fixtureSeq;
+
+        return CstParticipant::query()->create(array_merge([
+            'consultation_id' => $consultation->id,
+            'role' => 3,
+            'role_name' => '参与方',
+            'name' => '参与人'.$seq,
+            'source' => 'LOCAL',
+            'online' => false,
+        ], $attributes));
+    }
+
+    /**
+     * 过程意见：表内只有 created_at，recorded_at 由调用方指定或取当前时间。
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function makeOpinion(CstConsultation $consultation, array $attributes = []): CstOpinion
+    {
+        $seq = ++$this->fixtureSeq;
+
+        return CstOpinion::query()->create(array_merge([
+            'consultation_id' => $consultation->id,
+            'content' => '意见'.$seq,
+            'recorder_name' => '记录人'.$seq,
+            'recorded_at' => Carbon::now(),
+        ], $attributes));
+    }
+
+    /**
+     * 救护车台账：车辆会诊状态接口需要真实车辆行。
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function makeAmbulance(array $attributes = []): EmsAmbulance
+    {
+        $seq = ++$this->fixtureSeq;
+
+        return EmsAmbulance::query()->create(array_merge([
+            'vehicle_code' => 'AMB'.str_pad((string) $seq, 3, '0', STR_PAD_LEFT),
+            'plate_no' => '川A'.str_pad((string) $seq, 4, '0', STR_PAD_LEFT),
         ], $attributes));
     }
 

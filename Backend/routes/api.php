@@ -1,10 +1,19 @@
 <?php
 
 use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Consultation\ConsultationCancelController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationDoctorQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
+use App\Http\Controllers\Api\Consultation\ConsultationJoinLinkController;
+use App\Http\Controllers\Api\Consultation\ConsultationOpinionCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationParticipantCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationParticipantQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
+use App\Http\Controllers\Api\Consultation\VehicleConsultationStatusController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
 use App\Http\Controllers\Bed\BedDetailQueryController;
@@ -13,6 +22,7 @@ use App\Http\Controllers\Bed\BedListQueryController;
 use App\Http\Controllers\Bed\BedQueryController;
 use App\Http\Controllers\Bed\BedReservedQueryController;
 use App\Http\Controllers\Bed\BedSummaryQueryController;
+use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskQueryController;
@@ -21,9 +31,13 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\Message\MessageQueryController;
+use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Warning\WarningActionController;
+use App\Http\Controllers\Warning\WarningQueryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -98,7 +112,10 @@ Route::prefix('v1')->group(function () {
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
     | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
-    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束。
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束 /
+    |         4.3.8 取消 / 4.3.9 入会链接 / 4.3.10 参与人列表 / 4.3.11 追加参与人 /
+    |         4.3.12 过程意见列表 / 4.3.13 提交过程意见 /
+    |         4.3.18 会诊队列统计 / 4.3.19 可呼医生名录 / 4.3.20 车辆会诊状态。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
@@ -107,6 +124,12 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.2 发起远程会诊
         Route::post('/consultations', [ConsultationCommandController::class, 'store']);
+
+        // 4.3.18 会诊队列统计（静态路径必须先于 /consultations/{id} 注册）
+        Route::get('/consultations/stats', [ConsultationStatsController::class, 'show']);
+
+        // 4.3.19 可呼医生名录（静态路径必须先于 /consultations/{id} 注册）
+        Route::get('/consultations/doctors', [ConsultationDoctorQueryController::class, 'index']);
 
         // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
         Route::get('/consultations/{id}', [ConsultationQueryController::class, 'show'])->whereNumber('id');
@@ -122,6 +145,27 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.7 结束会诊
         Route::post('/consultations/{id}/finish', [ConsultationFinishController::class, 'finish'])->whereNumber('id');
+
+        // 4.3.8 取消会诊
+        Route::post('/consultations/{id}/cancel', [ConsultationCancelController::class, 'cancel'])->whereNumber('id');
+
+        // 4.3.9 获取入会链接
+        Route::get('/consultations/{id}/join-link', [ConsultationJoinLinkController::class, 'show'])->whereNumber('id');
+
+        // 4.3.10 会诊参与人列表
+        Route::get('/consultations/{id}/participants', [ConsultationParticipantQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.11 追加会诊参与人
+        Route::post('/consultations/{id}/participants', [ConsultationParticipantCommandController::class, 'store'])->whereNumber('id');
+
+        // 4.3.12 过程意见列表
+        Route::get('/consultations/{id}/opinions', [ConsultationOpinionQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.13 提交过程意见
+        Route::post('/consultations/{id}/opinions', [ConsultationOpinionCommandController::class, 'store'])->whereNumber('id');
+
+        // 4.3.20 车辆会诊状态查询
+        Route::get('/vehicles/{vehicleId}/consultation-status', [VehicleConsultationStatusController::class, 'show'])->whereNumber('vehicleId');
     });
 
     /*
@@ -187,15 +231,70 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    | 院内早期预警（接口文档 02 §4.1.1 — §4.1.5）
     |----------------------------------------------------------------------
     |
-    | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
+    | 固定路径必须先于 {id} 注册，否则会被 {id} 吞掉。
     |
     */
-    require __DIR__.'/modules/device.php';
-    require __DIR__.'/modules/warning.php';
-    require __DIR__.'/modules/message.php';
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('warnings')->group(function () {
+        // 4.1.2 获取预警处置台账
+        Route::get('/', [WarningQueryController::class, 'index']);
+
+        // 4.1.1 获取预警总览
+        Route::get('/overview', [WarningQueryController::class, 'overview']);
+
+        // 4.1.5 获取重点关注患者列表
+        Route::get('/focus-patients', [WarningQueryController::class, 'focusPatients']);
+
+        // 4.1.3 获取预警详情；{id} 限制数字，非数字走路由 404
+        Route::get('/{id}', [WarningQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.1.4 预警处置动作
+        Route::post('/{id}/actions', [WarningActionController::class, 'store'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 统一消息（接口文档 02 §4.1.6 — §4.1.9）
+    |----------------------------------------------------------------------
+    |
+    | 固定路径必须先于 /{id}/read 注册。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('messages')->group(function () {
+        // 4.1.6 获取消息列表
+        Route::get('/', [MessageQueryController::class, 'index']);
+
+        // 4.1.9 获取未读消息数
+        Route::get('/unread-count', [MessageQueryController::class, 'unreadCount']);
+
+        // 4.1.8 消息全部已读
+        Route::put('/read-all', [MessageReadController::class, 'readAll']);
+
+        // 4.1.7 消息单条已读
+        Route::put('/{id}/read', [MessageReadController::class, 'read'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床旁设备（接口文档 02 §4.4）
+    |----------------------------------------------------------------------
+    |
+    | 只读镜像：不提供新增 / 编辑 / 删除 / 绑定 / 解绑。
+    | 静态路径 type-options 必须先于 {id} 注册，否则会被 {id} 吞掉。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('devices')->group(function () {
+        // 4.4.1 获取设备列表
+        Route::get('/', [DeviceQueryController::class, 'index']);
+
+        // 4.4.3 获取设备类型选项
+        Route::get('/type-options', [DeviceQueryController::class, 'typeOptions']);
+
+        // 4.4.2 获取设备详情
+        Route::get('/{id}', [DeviceQueryController::class, 'show'])->whereNumber('id');
+    });
 
     /*
     |----------------------------------------------------------------------
