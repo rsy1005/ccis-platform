@@ -4,6 +4,7 @@ namespace App\Console;
 
 use App\Support\Database\BlockedMigrator;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -43,6 +44,11 @@ class Kernel extends ConsoleKernel
     {
         $artisan = parent::getArtisan();
 
+        // 测试内存库例外：sqlite :memory: 上允许 RefreshDatabase 建表。
+        if (ForbiddenCommand::allowsInMemoryTesting()) {
+            return $artisan;
+        }
+
         foreach (ForbiddenCommand::registeredNames($artisan) as $name) {
             $artisan->add(new BlockedCommand($name));
         }
@@ -60,13 +66,20 @@ class Kernel extends ConsoleKernel
         require base_path('routes/console.php');
 
         // 服务层封锁：绕过命令层直接解析 migrator 也无法修改数据库。
+        // 测试内存库例外：放行真实 Migrator，其余环境一律用封锁替身。
         $this->app->singleton('migrator', function ($app) {
-            return new BlockedMigrator(
+            $dependencies = [
                 $app['migration.repository'],
                 $app['db'],
                 $app['files'],
-                $app['events']
-            );
+                $app['events'],
+            ];
+
+            if (ForbiddenCommand::allowsInMemoryTesting()) {
+                return new Migrator(...$dependencies);
+            }
+
+            return new BlockedMigrator(...$dependencies);
         });
     }
 
