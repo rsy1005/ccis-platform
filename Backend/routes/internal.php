@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Vehicle\VehicleIngestController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::prefix('v1')->group(function () {
-    //
+Route::prefix('internal/v1')->group(function () {
+    // 车辆监控：轨迹上报、设备状态上报（接口文档 01 §4.5.5 / 4.5.7）
+    Route::post('/vehicles/{id}/track', [VehicleIngestController::class, 'reportTrack']);
+    Route::post('/vehicles/{id}/devices/status', [VehicleIngestController::class, 'reportDeviceStatus']);
 });
