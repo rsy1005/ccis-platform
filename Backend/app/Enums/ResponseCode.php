@@ -135,6 +135,13 @@ enum ResponseCode: int
     /** 超出业务规则限制 */
     case BUSINESS_RULE_EXCEEDED = 40010;
 
+    // 远程会诊模块（接口文档 01 §2.5）：
+    // 40010 兼用作「会诊申请已被他人承接」——PHP backed enum 不允许同值双 case，
+    // 该场景复用本 case 并覆写 msg / data.currentAssignee（取舍见代码修改记录 2026-11-03）；
+    // 40011 转交待确认期间不允许接单或再次转交，留待承接类接口开发时新增。
+    /** 目标科室未配置值班队列（DUTY_QUEUE_NOT_CONFIGURED，接口文档 01 §2.5） */
+    case DUTY_QUEUE_NOT_CONFIGURED = 40020;
+
     // ===== 第三方服务（50000 段，手册 2.6）=====
 
     /** 微信接口异常 */
@@ -251,6 +258,7 @@ enum ResponseCode: int
             self::ALREADY_FINISHED => '已完成不可修改',
             self::DUPLICATE_SUBMISSION => '请勿重复提交',
             self::BUSINESS_RULE_EXCEEDED => '超出业务规则限制',
+            self::DUTY_QUEUE_NOT_CONFIGURED => '该科室未配置值班队列',
             self::WECHAT_API_ERROR => '微信接口异常',
             self::ALIPAY_API_ERROR => '支付宝接口异常',
             self::SMS_SEND_FAILED => '短信发送失败',
@@ -324,6 +332,9 @@ enum ResponseCode: int
             self::QUOTA_EXCEEDED,
             self::ALREADY_SUBMITTED,
             self::BUSINESS_RULE_EXCEEDED => 400,
+
+            // 会诊值班队列未配置按接口约定返回 422（接口文档 01 §2.5）
+            self::DUTY_QUEUE_NOT_CONFIGURED => 422,
 
             // 第三方段：上游不可用或超时，统一 503
             self::WECHAT_API_ERROR,

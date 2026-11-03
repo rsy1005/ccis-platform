@@ -32,14 +32,6 @@ class RouteServiceProvider extends ServiceProvider
                 ->group(base_path('routes/api.php'));
 
             /*
-             * 业务接口 v1：/api/v1，接口文档 01~05、09 的 Base URL。
-             * 与 /api/ingest（外部来源接入）分开：后者是来源侧协议，不跟随业务版本。
-             */
-            Route::middleware('api')
-                ->prefix(config('project.api.prefix', 'api').'/'.config('project.api.version', 'v1'))
-                ->group(base_path('routes/api_v1.php'));
-
-            /*
              * 内部服务接口：/internal/v1，仅服务间调用。
              * 鉴权统一在路由组上挂 service.token，避免某个内部路由漏挂；
              * 前缀由 routes/internal.php 内的 version 分组给出。

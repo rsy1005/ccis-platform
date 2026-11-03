@@ -1,0 +1,256 @@
+/* 协作机构页面样式（scoped 引入，仅作用于 OrganizationsView） */
+
+.org-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-xl);
+}
+
+/* --- 顶部 --- */
+.org-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
+
+  &__title {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+}
+
+/* --- 筛选 --- */
+.org-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+
+  &__search {
+    width: 240px;
+  }
+
+  &__select {
+    width: 150px;
+  }
+}
+
+/* --- 机构列表 --- */
+.org-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+
+  &__empty {
+    padding: var(--spacing-md) 0;
+  }
+
+  &__pager {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+.org-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.org-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 140px;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+
+  &:hover {
+    border-color: var(--el-color-primary-light-5);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+    transform: translateY(-1px);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    box-shadow: 0 0 0 1px var(--el-color-primary-light-7);
+
+    .org-card__icon {
+      color: var(--el-color-primary);
+    }
+  }
+
+  &__inner {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--el-fill-color-light);
+    color: var(--el-text-color-secondary);
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  &__name {
+    font-size: var(--font-size-sm);
+    color: var(--el-text-color-primary);
+  }
+
+  &__level {
+    font-size: 11px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__dot {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 10px;
+    color: var(--el-color-success);
+
+    &--off {
+      color: var(--el-text-color-placeholder);
+    }
+  }
+}
+
+/* --- 详情面板 --- */
+.org-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacing-md);
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+
+    h2 {
+      margin: 0;
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+    }
+  }
+
+  &__loc {
+    font-size: var(--font-size-xs);
+    color: var(--el-text-color-secondary);
+  }
+
+  &__actions {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    justify-content: flex-end;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  &__tabs {
+    display: flex;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-bg-container);
+    align-self: flex-start;
+  }
+}
+
+.org-tab {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary);
+    color: #fff;
+  }
+}
+
+/* --- 统计 --- */
+.org-stats {
+  display: flex;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-md);
+  border-radius: var(--border-radius-sm);
+  background: var(--el-color-primary-light-9);
+
+  .org-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    &__num {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--el-color-primary);
+    }
+
+    &__label {
+      font-size: 12px;
+      color: var(--el-text-color-secondary);
+    }
+  }
+}

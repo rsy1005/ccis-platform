@@ -2,8 +2,11 @@
 
 namespace App\Console;
 
+use App\Support\Database\BlockedMigrator;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class Kernel extends ConsoleKernel
 {
@@ -16,6 +19,38 @@ class Kernel extends ConsoleKernel
     }
 
     /**
+     * 入口层封锁：命令解析后、框架启动前就拒绝迁移/改库命令。
+     *
+     * 先于 bootstrap 生效，避免命令注册或数据库连接阶段出现任何副作用。
+     */
+    public function handle($input, $output = null)
+    {
+        $command = $input instanceof InputInterface ? $input->getFirstArgument() : null;
+
+        if (ForbiddenCommand::matches($command)) {
+            return $this->refuse($output, $command);
+        }
+
+        return parent::handle($input, $output);
+    }
+
+    /**
+     * 命令层封锁：把已注册的迁移/改库命令全部替换成拒绝执行的替身。
+     *
+     * 覆盖 Artisan::call、tinker、测试代码等所有非 CLI 入口。
+     */
+    protected function getArtisan()
+    {
+        $artisan = parent::getArtisan();
+
+        foreach (ForbiddenCommand::registeredNames($artisan) as $name) {
+            $artisan->add(new BlockedCommand($name));
+        }
+
+        return $artisan;
+    }
+
+    /**
      * Register the commands for the application.
      */
     protected function commands(): void
@@ -23,5 +58,34 @@ class Kernel extends ConsoleKernel
         $this->load(__DIR__.'/Commands');
 
         require base_path('routes/console.php');
+
+        // 服务层封锁：绕过命令层直接解析 migrator 也无法修改数据库。
+        $this->app->singleton('migrator', function ($app) {
+            return new BlockedMigrator(
+                $app['migration.repository'],
+                $app['db'],
+                $app['files'],
+                $app['events']
+            );
+        });
+    }
+
+    /**
+     * 输出封锁提示并返回失败码。
+     */
+    private function refuse($output, ?string $command): int
+    {
+        $message = sprintf(
+            '命令 [%s] 已被项目硬封锁：后端不得执行任何数据库迁移或改库操作，请将变更脚本交付用户执行。',
+            $command ?? '(unknown)'
+        );
+
+        if ($output instanceof OutputInterface) {
+            $output->writeln('<error>'.$message.'</error>');
+        } else {
+            fwrite(STDERR, $message.PHP_EOL);
+        }
+
+        return 1;
     }
 }

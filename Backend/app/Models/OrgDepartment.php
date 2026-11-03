@@ -2,17 +2,17 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Models\Concerns\ApiSerializes;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * 科室（org_department）。
- *
- * 当前仅作为设备的关联展示数据（deptName）使用，字段按需补充。
+ * 科室（org_department）。会诊接口只读名称，不提供维护入口。
  */
 class OrgDepartment extends Model
 {
-    use HasFactory, SoftDeletes;
+    use ApiSerializes;
+    use SoftDeletes;
 
     protected $table = 'org_department';
 

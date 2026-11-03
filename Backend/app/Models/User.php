@@ -24,6 +24,11 @@ class User extends Authenticatable implements JWTSubject
     protected $table = 'sys_user';
 
     /**
+     * 系统用户表（02_sys.sql sys_user）；登录模块落地时按需扩展。
+     */
+    protected $table = 'sys_user';
+
+    /**
      * JWT 标识：subject 取用户主键。
      */
     public function getJWTIdentifier(): mixed
@@ -52,6 +57,7 @@ class User extends Authenticatable implements JWTSubject
         'name',
         'phone',
         'email',
+        'gender',
         'org_id',
         'dept_id',
         'status',
@@ -64,6 +70,7 @@ class User extends Authenticatable implements JWTSubject
      */
     protected $hidden = [
         'password_hash',
+        'remember_token',
     ];
 
     /**
