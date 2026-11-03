@@ -114,7 +114,7 @@ request.interceptors.response.use(
     }
 
     if (payload.code !== 0) {
-      const message = publicMessage(payload.message, '当前状态下无法执行此操作。')
+      const message = publicMessage(payload.msg, '当前状态下无法执行此操作。')
       if (!response.config.silent) {
         ElMessage.error(message)
       }
@@ -180,9 +180,9 @@ request.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    const data = error.response.data as { message?: string } | undefined
+    const data = error.response.data as { msg?: string } | undefined
     if (!silent) {
-      ElMessage.error(publicMessage(data?.message, '当前状态下无法执行此操作。'))
+      ElMessage.error(publicMessage(data?.msg, '当前状态下无法执行此操作。'))
     }
     return Promise.reject(error)
   },

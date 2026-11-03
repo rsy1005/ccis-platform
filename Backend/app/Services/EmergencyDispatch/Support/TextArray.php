@@ -23,7 +23,7 @@ final class TextArray
             return [];
         }
 
-        $value = trim($value, "{} ");
+        $value = trim($value, '{} ');
 
         if ($value === '') {
             return [];
