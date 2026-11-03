@@ -21,6 +21,11 @@ class User extends Authenticatable implements JWTSubject
     use ApiSerializes, HasApiTokens, HasFactory, Notifiable;
 
     /**
+     * 系统用户表（02_sys.sql sys_user）；登录模块落地时按需扩展。
+     */
+    protected $table = 'sys_user';
+
+    /**
      * JWT 标识：subject 取用户主键。
      */
     public function getJWTIdentifier(): mixed
@@ -44,9 +49,15 @@ class User extends Authenticatable implements JWTSubject
      * @var array<int, string>
      */
     protected $fillable = [
+        'login_name',
+        'password_hash',
         'name',
+        'phone',
         'email',
-        'password',
+        'gender',
+        'org_id',
+        'dept_id',
+        'status',
     ];
 
     /**
@@ -55,7 +66,7 @@ class User extends Authenticatable implements JWTSubject
      * @var array<int, string>
      */
     protected $hidden = [
-        'password',
+        'password_hash',
         'remember_token',
     ];
 

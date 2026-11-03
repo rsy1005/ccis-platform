@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Services\Consultation;
+
+use App\Enums\Consultation\AssignmentStatus;
+use App\Enums\Consultation\ConsultationSource;
+use App\Enums\Consultation\ConsultationStatus;
+use App\Enums\Consultation\MediaMode;
+use App\Enums\Consultation\SlaStatus;
+use App\Models\CstConsultation;
+use App\Models\PatPatient;
+use App\Models\User;
+use App\Services\Consultation\Room\RoomClientInterface;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * 发起远程会诊（接口文档 4.3.2）。
+ *
+ * 编排顺序（顺序不能换）：
+ *   1. 幂等判定：vehicle_id + event_id 命中未结束会诊 → 直接返回既有单，reused=true；
+ *   2. 本地建单：先落库再调外部，会诊室按 consult_no 查不到会返回 404；
+ *   3. 调会诊室建房：事务之外执行（HTTP 不进事务，避免长时间持锁）；
+ *   4. 建房失败不回滚本地单：置 media_mode=PLACEHOLDER、rtc_sync_status=2 待重试，
+ *      返回本地单并提示音视频未就绪。
+ *
+ * 房间字段唯一写入方是会诊室，本类只读回显，不回写。
+ */
+class ConsultationCreateService
+{
+    /** 会诊编号唯一索引冲突时的重试次数（跨日回绕极小概率重号） */
+    private const CONSULT_NO_MAX_ATTEMPTS = 3;
+
+    public function __construct(
+        private readonly ConsultationTargetResolver $targetResolver,
+        private readonly ConsultNoGenerator $consultNoGenerator,
+        private readonly RoomClientInterface $roomClient,
+        private readonly ConsultationCreatePresenter $presenter,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $input  已过校验的入参（snake_case）
+     * @return array{data: array<string, mixed>, reused: bool, msg: string}
+     */
+    public function create(array $input, User $applicant): array
+    {
+        $source = ConsultationSource::from((string) $input['source']);
+
+        $reused = $this->findReusable($input);
+
+        if ($reused !== null) {
+            Log::channel('business')->info('会诊发起命中幂等，复用未结束会诊', [
+                'consultation_id' => $reused->id,
+                'consult_no' => $reused->consult_no,
+                'vehicle_id' => $reused->vehicle_id,
+                'event_id' => $reused->event_id,
+            ]);
+
+            return [
+                'data' => $this->presenter->present($reused, null, true),
+                'reused' => true,
+                'msg' => '同车同事件已有未结束的会诊，已返回该会诊单',
+            ];
+        }
+
+        $target = $this->targetResolver->resolve($input, $applicant, $source);
+        $consultation = $this->persistOrReuse($input, $applicant, $source, $target);
+
+        if ($consultation['reused'] !== null) {
+            return [
+                'data' => $this->presenter->present($consultation['reused'], null, true),
+                'reused' => true,
+                'msg' => '同车同事件已有未结束的会诊，已返回该会诊单',
+            ];
+        }
+
+        return $this->openRoom($consultation['created'], $applicant);
+    }
+
+    /**
+     * 建房并回读会诊室写入的房间字段。
+     *
+     * @return array{data: array<string, mixed>, reused: bool, msg: string}
+     */
+    private function openRoom(CstConsultation $consultation, User $applicant): array
+    {
+        $room = $this->roomClient->createRoom(
+            (string) $consultation->consult_no,
+            (string) $applicant->id,
+            (string) $applicant->name,
+            (string) $consultation->title
+        );
+
+        if (($room['ok'] ?? false) !== true) {
+            $consultation->forceFill([
+                'media_mode' => MediaMode::PLACEHOLDER->value,
+                'rtc_sync_status' => 2,
+            ])->save();
+
+            Log::channel('business')->warning('会诊已建单但音视频未就绪', [
+                'consultation_id' => $consultation->id,
+                'consult_no' => $consultation->consult_no,
+                'reason' => $room['error'] ?? null,
+            ]);
+
+            return [
+                'data' => $this->presenter->present($this->reload($consultation), null, false),
+                'reused' => false,
+                'msg' => '会诊单已创建，音视频未就绪，稍后可重新发起',
+            ];
+        }
+
+        Log::channel('business')->info('会诊发起成功', [
+            'consultation_id' => $consultation->id,
+            'consult_no' => $consultation->consult_no,
+            'source' => $consultation->source,
+        ]);
+
+        return [
+            'data' => $this->presenter->present($this->reload($consultation), $room['data'] ?? [], false),
+            'reused' => false,
+            'msg' => '发起成功',
+        ];
+    }
+
+    /**
+     * 建单（含编号冲突重试）与并发幂等兜底。
+     *
+     * @param  array<string, mixed>  $target
+     * @return array{created: ?CstConsultation, reused: ?CstConsultation}
+     */
+    private function persistOrReuse(array $input, User $applicant, ConsultationSource $source, array $target): array
+    {
+        for ($attempt = 1; $attempt <= self::CONSULT_NO_MAX_ATTEMPTS; $attempt++) {
+            try {
+                return [
+                    'created' => DB::transaction(fn () => $this->insert($input, $applicant, $source, $target)),
+                    'reused' => null,
+                ];
+            } catch (QueryException $e) {
+                $existing = $this->isVehicleEventConflict($e->getMessage())
+                    ? $this->findReusable($input)
+                    : null;
+
+                if ($existing !== null) {
+                    return ['created' => null, 'reused' => $existing];
+                }
+
+                if (! ConsultNoGenerator::isConsultNoConflict($e->getMessage())
+                    || $attempt >= self::CONSULT_NO_MAX_ATTEMPTS) {
+                    throw $e;
+                }
+
+                Log::channel('business')->warning('会诊编号冲突，重新取号', [
+                    'attempt' => $attempt,
+                    'vehicle_id' => $input['vehicle_id'] ?? null,
+                    'event_id' => $input['event_id'] ?? null,
+                ]);
+            }
+        }
+
+        throw new \RuntimeException('会诊建单失败：会诊编号重复次数超过上限');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $target
+     */
+    private function insert(array $input, User $applicant, ConsultationSource $source, array $target): CstConsultation
+    {
+        return CstConsultation::query()->create([
+            'consult_no' => $this->consultNoGenerator->generate(),
+            'title' => $this->buildTitle($input['title'] ?? null, $source, $target['patient']),
+            'status' => ConsultationStatus::WAITING->value,
+            'source' => $source->value,
+            'biz_category' => 'CONSULT',
+            'patient_id' => $target['patient']?->id,
+            'event_id' => $this->id($input['event_id'] ?? null),
+            'vehicle_id' => $this->id($input['vehicle_id'] ?? null),
+            'applicant_id' => (int) $applicant->id,
+            'applicant_org_id' => $this->id($applicant->org_id),
+            'applicant_dept_id' => $this->id($applicant->dept_id),
+            'target_org_id' => $target['orgId'],
+            'target_dept_id' => $target['deptId'],
+            'target_doctor_id' => $target['doctorId'],
+            'queue_id' => $target['queue']?->id,
+            'assignment_status' => AssignmentStatus::PENDING->value,
+            'sla_deadline' => $target['slaDeadline'],
+            'sla_status' => SlaStatus::NORMAL->value,
+            // 建房前先占位：会诊室成功后会把 media_mode 改回 RTC、rtc_sync_status 置 1
+            'media_mode' => MediaMode::PLACEHOLDER->value,
+            'rtc_sync_status' => 0,
+            'remark' => $input['remark'] ?? null,
+            'version' => 0,
+            'created_by' => (int) $applicant->id,
+            'updated_by' => (int) $applicant->id,
+        ]);
+    }
+
+    /**
+     * 幂等键：同一车辆 + 同一事件，且会诊未结束。
+     *
+     * 只传 eventId 不做幂等（同一事件允许多次会诊），因此 vehicleId 必须存在。
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function findReusable(array $input): ?CstConsultation
+    {
+        $vehicleId = $this->id($input['vehicle_id'] ?? null);
+        $eventId = $this->id($input['event_id'] ?? null);
+
+        if ($vehicleId === null || $eventId === null) {
+            return null;
+        }
+
+        return CstConsultation::query()
+            ->open()
+            ->with(['dutyQueue', 'assignee:id,name'])
+            ->where('vehicle_id', $vehicleId)
+            ->where('event_id', $eventId)
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    private function reload(CstConsultation $consultation): CstConsultation
+    {
+        return $consultation->fresh(['dutyQueue', 'assignee:id,name']) ?? $consultation;
+    }
+
+    /**
+     * 标题自动生成：{来源中文名}-{患者姓名或患者编号}。
+     */
+    private function buildTitle(mixed $title, ConsultationSource $source, ?PatPatient $patient): string
+    {
+        $title = trim((string) $title);
+
+        if ($title !== '') {
+            return $title;
+        }
+
+        $who = $patient?->name ?? $patient?->patient_no;
+
+        return $who === null ? $source->label().'远程会诊' : $source->label().'-'.$who;
+    }
+
+    private function isVehicleEventConflict(string $message): bool
+    {
+        return str_contains($message, 'uk_cst_consultation_vehicle_event');
+    }
+
+    private function id(mixed $value): ?int
+    {
+        return $value === null || $value === '' ? null : (int) $value;
+    }
+}

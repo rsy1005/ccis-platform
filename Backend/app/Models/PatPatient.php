@@ -2,16 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ApiSerializes;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * 患者主档（pat_patient）。
  *
- * 本模块只允许「调度患者登记」写主档基础信息，
- * 不写症状、病史、体征与 NEWS。
+ * 主系统可写字段仅限调度患者登记（接口文档 4.2.6）；
+ * 临床摘要（病历/体征/NEWS）只读，不提供编辑入口。
  */
 class PatPatient extends Model
 {
+    use ApiSerializes;
     use SoftDeletes;
 
     protected $table = 'pat_patient';
@@ -21,8 +24,11 @@ class PatPatient extends Model
         'hip_profile_id',
         'hip_patient_id',
         'medical_record_no',
+        'temp_no',
         'name',
         'patient_type',
+        'identity_status',
+        'linked_patient_id',
         'gender',
         'gender_code',
         'birth_date',
@@ -31,6 +37,7 @@ class PatPatient extends Model
         'id_card_no',
         'id_card_last4',
         'phone',
+        'id_card_no',
         'address',
         'contact_name',
         'contact_phone',
