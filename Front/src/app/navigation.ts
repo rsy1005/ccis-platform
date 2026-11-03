@@ -28,6 +28,12 @@ export interface NavGroup {
 
 export const navGroups: NavGroup[] = [
   {
+    key: 'gis',
+    label: '监控大屏',
+    icon: DataAnalysis,
+    items: [{ id: 'gis-map', label: '监控大屏', path: '/gis-map' }],
+  },
+  {
     key: 'emergency',
     label: '智慧急救调度',
     icon: MapLocation,
@@ -72,7 +78,12 @@ export const navGroups: NavGroup[] = [
       { id: 'devices', label: '床旁设备', path: '/devices' },
       { id: 'centers', label: '五大中心', path: '/centers' },
       { id: 'organizations', label: '协作机构', path: '/organizations' },
-      { id: 'consultations-grassroots', label: '基层会诊', path: '/consultations/grassroots' },
+      {
+        id: 'consultations-grassroots',
+        label: '基层会诊',
+        path: '/consultations/grassroots',
+        matchPrefixes: ['/consultations/grassroots/'],
+      },
     ],
   },
   {
@@ -125,12 +136,6 @@ export const navGroups: NavGroup[] = [
       { id: 'config-audit', label: '操作审计日志', path: '/config/audit' },
       { id: 'config-videos', label: '视频管理', path: '/config/videos' },
     ],
-  },
-  {
-    key: 'gis',
-    label: '3D 态势',
-    icon: DataAnalysis,
-    items: [{ id: 'gis-map', label: '3D 态势地图', path: '/gis-map' }],
   },
 ]
 

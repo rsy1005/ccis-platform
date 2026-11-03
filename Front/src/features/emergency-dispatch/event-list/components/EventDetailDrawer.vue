@@ -24,7 +24,6 @@ const STAGE_LABEL: Record<string, string> = {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
   ongoing: '进行中',
   closed: '已关闭',
   voided: '已作废',

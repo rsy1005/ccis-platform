@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Consultation\ConsultationController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
@@ -20,6 +22,11 @@ use Illuminate\Support\Facades\Route;
 | Here is where you can register API routes for your application. These
 | routes are loaded by the RouteServiceProvider and all of them will
 | be assigned to the "api" middleware group. Make something great!
+|
+| 约定：
+|   - 业务接口统一走 /api/v1 分组（外层 prefix('v1')），不另建路由文件；
+|   - 文件内按业务模块用注释分区，模块内部再按鉴权要求分组；
+|   - 每条路由上方必须有一行中文注释，写清接口文档编号与用途。
 |
 */
 
@@ -42,46 +49,97 @@ Route::middleware('source.auth')->post('/ingest', IngestController::class);
 
 /*
 |--------------------------------------------------------------------------
-| 智慧急救调度（/api/v1）
+| 业务接口 v1（/api/v1）
 |--------------------------------------------------------------------------
 |
-| 急救事件 9 个接口 + 实时出警 6 个接口，路径以接口文档 V1.4 为基线。
+| 业务接口 Base URL 为 /api/v1（接口文档总览 §2），按业务模块分区；
+| 各模块的鉴权要求不同，因此鉴权中间件下沉到模块分组内部声明：
+| 需要登录的挂 auth:api + account.enabled，免鉴权的入口不挂。
 |
 */
-Route::prefix('v1')->middleware(['auth:api', 'account.enabled'])->group(function () {
-    // ========== 急救事件 ==========
-    // 列表查询
-    Route::get('/events', [EventQueryController::class, 'index']);
-    // 接警建档
-    Route::post('/events', [EventCommandController::class, 'store']);
-    // 事件详情
-    Route::get('/events/{id}', [EventQueryController::class, 'show']);
-    // 状态推进
-    Route::post('/events/{id}/status', [EventWorkflowController::class, 'status']);
-    // 救治方案查询
-    Route::get('/events/{id}/treatment-plan', [EventQueryController::class, 'treatmentPlan']);
-    // 修改事件信息
-    Route::put('/events/{id}', [EventCommandController::class, 'update']);
-    // 事件作废（软删除）
-    Route::delete('/events/{id}', [EventCommandController::class, 'destroy']);
-    // 关闭事件
+Route::prefix('v1')->group(function () {
+    /*
+    |----------------------------------------------------------------------
+    | 登录认证（接口文档 05 §4.1）
+    |----------------------------------------------------------------------
+    |
+    | 登录与刷新令牌是免鉴权入口（凭密码 / 凭刷新令牌换发）；
+    | 退出登录需要当前访问令牌，因此单独挂 auth:api。
+    |
+    */
+    // 4.1.1 登录：凭登录名与密码签发访问令牌与刷新令牌
+    Route::post('/auth/login', [AuthController::class, 'store']);
 
-    Route::post('/events/{id}/close', [EventWorkflowController::class, 'close']);
-    // 一键出警
-    Route::post('/events/{id}/dispatch', [EventWorkflowController::class, 'dispatch']);
+    // 4.1.3 刷新访问令牌：凭刷新令牌一次性轮换换发新令牌
+    Route::post('/auth/refresh-token', [AuthController::class, 'refresh']);
 
-    // ========== 实时报警 ==========
-    // 120 待派车列表
-    Route::get('/dispatch/tasks', [DispatchTaskQueryController::class, 'index']);
-    // 手工创建
-    Route::post('/dispatch/tasks', [DispatchTaskCommandController::class, 'store']);
-    // 任务详情
-    Route::get('/dispatch/tasks/{id}', [DispatchTaskQueryController::class, 'show']);
-    //实时调度大屏
-    Route::get('/dispatch/screen', [DispatchScreenController::class, 'show']);
-    //120 推送病例
-    Route::get('/dispatch/external-cases', [ExternalCaseController::class, 'show']);
+    // 4.1.2 退出登录：当前访问令牌失效并撤销刷新令牌
+    Route::post('/auth/logout', [AuthController::class, 'destroy'])->middleware('auth:api');
 
-    // 调度患者登记
-    Route::post('/patients', [PatientCommandController::class, 'store']);
+    /*
+    |----------------------------------------------------------------------
+    | 远程会诊（接口文档 01 §4.3）
+    |----------------------------------------------------------------------
+    |
+    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
+    | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
+    |
+    | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.3.1 会诊单列表查询
+        Route::get('/consultations', [ConsultationController::class, 'index']);
+
+        // 4.3.2 发起远程会诊
+        Route::post('/consultations', [ConsultationController::class, 'store']);
+
+        // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
+        Route::get('/consultations/{id}', [ConsultationController::class, 'show'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 智慧急救调度
+    |----------------------------------------------------------------------
+    |
+    | 急救事件 9 个接口 + 实时出警 6 个接口，路径以接口文档 V1.4 为基线。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // ========== 急救事件 ==========
+        // 列表查询
+        Route::get('/events', [EventQueryController::class, 'index']);
+        // 接警建档
+        Route::post('/events', [EventCommandController::class, 'store']);
+        // 事件详情
+        Route::get('/events/{id}', [EventQueryController::class, 'show']);
+        // 状态推进
+        Route::post('/events/{id}/status', [EventWorkflowController::class, 'status']);
+        // 救治方案查询
+        Route::get('/events/{id}/treatment-plan', [EventQueryController::class, 'treatmentPlan']);
+        // 修改事件信息
+        Route::put('/events/{id}', [EventCommandController::class, 'update']);
+        // 事件作废（软删除）
+        Route::delete('/events/{id}', [EventCommandController::class, 'destroy']);
+        // 关闭事件
+        Route::post('/events/{id}/close', [EventWorkflowController::class, 'close']);
+        // 一键出警
+        Route::post('/events/{id}/dispatch', [EventWorkflowController::class, 'dispatch']);
+
+        // ========== 实时报警 ==========
+        // 120 待派车列表
+        Route::get('/dispatch/tasks', [DispatchTaskQueryController::class, 'index']);
+        // 手工创建
+        Route::post('/dispatch/tasks', [DispatchTaskCommandController::class, 'store']);
+        // 任务详情
+        Route::get('/dispatch/tasks/{id}', [DispatchTaskQueryController::class, 'show']);
+        // 实时调度大屏
+        Route::get('/dispatch/screen', [DispatchScreenController::class, 'show']);
+        // 120 推送病例
+        Route::get('/dispatch/external-cases', [ExternalCaseController::class, 'show']);
+
+        // 调度患者登记
+        Route::post('/patients', [PatientCommandController::class, 'store']);
+    });
 });

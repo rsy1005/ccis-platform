@@ -1,4 +1,5 @@
 import type { UserProfile } from '@/shared/types/user-profile'
+import { PATIENT_IDENTITY_CORRECT_PERMISSION } from '@/constants/permissions'
 import { mockDelay } from '@/mocks/mock-delay'
 
 /**
@@ -14,6 +15,7 @@ const DEMO_PERMISSIONS = [
   'handover:review',
   'handover:export',
   'handover:settings',
+  PATIENT_IDENTITY_CORRECT_PERMISSION,
 ]
 
 export interface MockSession {
@@ -29,6 +31,9 @@ export async function mockLogin(loginName: string) {
       id: 1,
       loginName,
       name: '演示用户',
+      roleCode: 'ADMIN',
+      hospitalName: '威远县人民医院',
+      departmentName: '急诊科',
     },
     permissions: DEMO_PERMISSIONS,
   }
@@ -41,6 +46,9 @@ export async function mockSession(): Promise<MockSession> {
       id: 1,
       loginName: 'demo',
       name: '演示用户',
+      roleCode: 'ADMIN',
+      hospitalName: '威远县人民医院',
+      departmentName: '急诊科',
     },
     permissions: DEMO_PERMISSIONS,
   }

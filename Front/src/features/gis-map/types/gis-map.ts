@@ -1,6 +1,12 @@
 export interface GeoJson {
   type: string
   features: Array<{
+    properties?: {
+      name?: string
+      adcode?: string | number
+      center?: [number, number]
+      [key: string]: unknown
+    }
     geometry: {
       type: string
       coordinates: number[][][][] | number[][][]

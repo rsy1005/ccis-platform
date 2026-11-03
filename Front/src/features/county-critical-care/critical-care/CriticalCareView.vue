@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { IcuBedRow } from '@/shared/api/icu-api'
-import { ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
 import BedCard from '@/features/county-critical-care/critical-care/components/BedCard.vue'
 import { fetchIcuBeds, tickIcuSnapshot } from '@/shared/api/icu-api'
-import { formatDate } from '@/utils/format-date'
 import { formatGender } from '@/utils/gender'
+
+const router = useRouter()
 
 const { label: statusLabel, color: statusColor } = useDict('icu_bed_status')
 
@@ -92,14 +93,10 @@ function handleCardClick(row: IcuBedRow) {
   if (row.status === 'EMPTY') {
     return
   }
-  const lastTime = formatDate(row.lastUpdate, 'HH:mm:ss')
-  ElMessageBox.alert(
-    `诊断：${row.diagnosis}
-生命体征：HR ${row.vitals.hr}bpm · SpO₂ ${row.vitals.spo2}% · RR ${row.vitals.rr}/分 · NIBP ${row.vitals.nibp} · NEWS ${row.vitals.news}
-最近采集：${lastTime}`,
-    `${row.bedNo} · ${row.patientName}（${row.age}岁 ${row.gender}）`,
-    { confirmButtonText: '知道了', showCancelButton: false },
-  )
+  void router.push({
+    name: 'critical-grassroots-bed-monitor',
+    params: { feedId: row.id },
+  })
 }
 </script>
 

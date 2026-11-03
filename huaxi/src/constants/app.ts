@@ -1,5 +1,0 @@
-export const APP_TITLE = '华西·一体化指挥中心'
-export const APP_DOCUMENT_TITLE = '急救指挥中心'
-export const TOKEN_STORAGE_KEY = 'token'
-export const SIDER_COLLAPSED_KEY = 'sider-collapsed'
-export const REMEMBERED_ACCOUNT_KEY = 'remembered-account'

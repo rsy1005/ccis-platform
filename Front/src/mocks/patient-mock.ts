@@ -1,9 +1,12 @@
+import type { PatientVitalSigns } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import type {
   DutyShift,
+  Gender,
   PatientRow,
   PatientUpdatePayload,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
+import { formatDate } from '@/utils/format-date'
 
 /**
  * 患者列表演示数据。
@@ -190,6 +193,21 @@ const patientRows: PatientRow[] = [
     stage: 'pending',
     createdAt: '2026-10-17T08:45:00',
   },
+  {
+    id: 13,
+    patientNo: 'TMP-20261026-001',
+    name: '临时患者',
+    gender: 'male',
+    age: 52,
+    phone: '13880010013',
+    organizationName: '威远县人民医院',
+    departmentName: '急诊科',
+    bedNo: null,
+    chiefComplaint: '身份信息待补充',
+    relatedEventNo: null,
+    stage: 'pending',
+    createdAt: '2026-10-26T09:10:00',
+  },
 ]
 
 const dutyShift: DutyShift = {
@@ -200,6 +218,76 @@ const dutyShift: DutyShift = {
     { id: 2, departmentName: '心内科', name: '李明华', phone: '13912340067' },
     { id: 3, departmentName: '导管室', name: '王志强', phone: '13712341234' },
   ],
+}
+
+/**
+ * 院前登记写入患者主数据的演示入参。
+ * 只服务于 mock 链路，不是正式接口字段。
+ */
+export interface RegisteredPatientInput {
+  patientNo: string
+  name: string
+  gender: Gender
+  age: number
+  phone: string
+  organizationName: string
+  departmentName: string
+  chiefComplaint: string
+  symptoms: string[]
+  note: string
+  vitalSigns: PatientVitalSigns
+}
+
+/** 院前登记资料：登记表单中主数据之外的字段，供患者详情回显。 */
+export interface RegisteredPatientProfile {
+  patientId: number
+  patientNo: string
+  registeredAt: string
+  symptoms: string[]
+  note: string
+  vitalSigns: PatientVitalSigns
+}
+
+/** 已登记患者的补充资料，按患者 id 存放；仅当前浏览器会话有效。 */
+const registeredProfiles = new Map<number, RegisteredPatientProfile>()
+
+/** 读取院前登记资料；患者不是通过登记页创建时返回 undefined。 */
+export function findRegisteredProfile(patientId: number) {
+  return registeredProfiles.get(patientId)
+}
+
+/**
+ * 登记成功后创建患者主数据，并保存登记资料。
+ * 正式环境应由后端建档接口完成，这里用于跑通登记 → 列表 → 详情 → 关联的演示链路。
+ */
+export function createRegisteredPatient(input: RegisteredPatientInput): PatientRow {
+  const id = patientRows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  const createdAt = formatDate(new Date(), 'YYYY-MM-DDTHH:mm:ss')
+  const row: PatientRow = {
+    id,
+    patientNo: input.patientNo,
+    name: input.name,
+    gender: input.gender,
+    age: input.age,
+    phone: input.phone,
+    organizationName: input.organizationName,
+    departmentName: input.departmentName,
+    bedNo: null,
+    chiefComplaint: input.chiefComplaint,
+    relatedEventNo: null,
+    stage: 'pending',
+    createdAt,
+  }
+  patientRows.unshift(row)
+  registeredProfiles.set(id, {
+    patientId: id,
+    patientNo: input.patientNo,
+    registeredAt: createdAt,
+    symptoms: [...input.symptoms],
+    note: input.note,
+    vitalSigns: { ...input.vitalSigns },
+  })
+  return { ...row }
 }
 
 export async function mockPatientList() {

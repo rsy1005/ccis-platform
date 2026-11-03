@@ -1,86 +1,59 @@
 <script setup lang="ts">
-import type { FormItemRule, FormRules } from 'element-plus'
 import type {
-  ChannelOption,
   RegisterChannel,
-  RegisterForm,
   RegisterResult,
 } from '@/features/emergency-dispatch/patient-register/types/registration'
-import { Location, Microphone, PhoneFilled } from '@element-plus/icons-vue'
+import { Microphone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { reactive, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useFormValidate } from '@/composables/useFormValidate'
-import { requiredText } from '@/constants/validation'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
 import ConsultationInviteDialog from '@/features/emergency-dispatch/patient-register/components/ConsultationInviteDialog.vue'
+import IdScanDialog from '@/features/emergency-dispatch/patient-register/components/IdScanDialog.vue'
+import MockOfflineSwitch from '@/features/emergency-dispatch/patient-register/components/MockOfflineSwitch.vue'
 import PatientVitalSignsForm from '@/features/emergency-dispatch/patient-register/components/PatientVitalSignsForm.vue'
+import RegisterDraftBanner from '@/features/emergency-dispatch/patient-register/components/RegisterDraftBanner.vue'
 import RegisterProcessAside from '@/features/emergency-dispatch/patient-register/components/RegisterProcessAside.vue'
 import RegisterSuccessDialog from '@/features/emergency-dispatch/patient-register/components/RegisterSuccessDialog.vue'
-import { mockRegisterPatient, mockVoiceRecognize } from '@/mocks/patient-register-mock'
-import { formatDate } from '@/utils/format-date'
-
-const CHANNEL_OPTIONS: ChannelOption[] = [
-  { value: 'scene', label: '现场登记', icon: Location },
-  { value: 'sync', label: '120 同步接入', icon: PhoneFilled },
-]
-
-const CHANNEL_HASH: Record<RegisterChannel, string> = {
-  scene: '#scene',
-  sync: '#sync',
-}
-
-const SYMPTOM_OPTIONS = [
-  '胸痛',
-  '呼吸困难',
-  '腹痛',
-  '外伤',
-  '发热',
-  '呕吐',
-  '意识障碍',
-  '肢体无力',
-  '抽搐',
-  '无明显不适',
-]
-
-const optionalMobileRule: FormItemRule = {
-  trigger: 'blur',
-  validator: (_rule, value: string, callback) => {
-    if (!value || /^1\d{10}$/.test(value)) {
-      callback()
-      return
-    }
-    callback(new Error('手机号码格式不正确'))
-  },
-}
-
-const rules: FormRules<RegisterForm> = {
-  organizationName: [requiredText('请输入登记机构')],
-  name: [requiredText('请输入患者姓名或临时标识')],
-  phone: [optionalMobileRule],
-}
+import { useRegisterDraft } from '@/features/emergency-dispatch/patient-register/composables/useRegisterDraft'
+import { useRegisterForm } from '@/features/emergency-dispatch/patient-register/composables/useRegisterForm'
+import {
+  CHANNEL_HASH,
+  CHANNEL_OPTIONS,
+  REGISTER_RULES,
+  SYMPTOM_OPTIONS,
+} from '@/features/emergency-dispatch/patient-register/constants/register-options'
 
 const route = useRoute()
 const router = useRouter()
-const { formRef, validate } = useFormValidate<RegisterForm>(rules)
 
+// ---- 视图状态：登记渠道与弹窗 ----
 const activeChannel = ref<RegisterChannel>(route.hash === CHANNEL_HASH.sync ? 'sync' : 'scene')
-const voiceLoading = ref(false)
-const submitting = ref(false)
 const createVisible = ref(false)
 const successVisible = ref(false)
 const inviteVisible = ref(false)
+const idScanVisible = ref(false)
 const registerResult = ref<RegisterResult | null>(null)
-const form = reactive<RegisterForm>({
-  organizationName: '威远县人民医院',
-  departmentName: '',
-  name: '',
-  gender: 'male',
-  age: undefined,
-  phone: '',
-  symptoms: [],
-  note: '',
-  vitalSigns: {},
+
+// ---- 函数层：表单状态与字段处理（useRegisterForm）----
+const registerForm = useRegisterForm()
+const {
+  form,
+  voiceLoading,
+  handlePatientTypeChange,
+  handleGenderChange,
+  handleSymptomsChange,
+  handleVoiceStart,
+  handleVoiceDemo,
+} = registerForm
+
+// ---- 数据层：草稿暂存与提交（useRegisterDraft）----
+const draft = useRegisterDraft(form, {
+  onRestored: () => registerForm.clearValidate(),
+  onSubmitted: (result) => {
+    registerResult.value = result
+    successVisible.value = true
+  },
 })
 
 watch(
@@ -98,33 +71,14 @@ function selectChannel(value: RegisterChannel) {
   }
 }
 
-function handleVoiceStart() {
-  ElMessage.info('语音听写为演示功能，可点击「演示短语」查看识别效果。')
-}
-
-async function handleVoiceDemo() {
-  if (voiceLoading.value) {
-    return
-  }
-  voiceLoading.value = true
-  try {
-    Object.assign(form, await mockVoiceRecognize())
-    formRef.value?.clearValidate()
-  } finally {
-    voiceLoading.value = false
-  }
-}
-
-function handleGenderChange(value: string | number | boolean | undefined) {
-  form.gender = value === 'female' ? 'female' : 'male'
-}
-
-function handleSymptomsChange(values: (string | number | boolean)[]) {
-  form.symptoms = values.map((value) => String(value))
-}
-
 function handleIdRecognize() {
-  ElMessage.info('证件识别为演示功能。')
+  idScanVisible.value = true
+}
+
+async function handleIdScanned() {
+  await registerForm.applyIdScan()
+  idScanVisible.value = false
+  ElMessage.success('证件识别成功')
 }
 
 function handleCreateEvent() {
@@ -149,33 +103,11 @@ function handleInviteClosed() {
 }
 
 async function handleSubmit() {
-  if (submitting.value) {
+  if (draft.syncing) {
     return
   }
-  const valid = await validate()
-  if (!valid) {
-    return
-  }
-  const vitalSigns = form.vitalSigns
-  const hasVitalSigns = [
-    vitalSigns.temperature,
-    vitalSigns.heartRate,
-    vitalSigns.respiratoryRate,
-    vitalSigns.systolicPressure,
-    vitalSigns.diastolicPressure,
-    vitalSigns.oxygenSaturation,
-  ].some((value) => value !== undefined)
-  if (hasVitalSigns) {
-    vitalSigns.measuredAt = formatDate(new Date(), 'YYYY-MM-DDTHH:mm:ss')
-    vitalSigns.source = '手工录入'
-  }
-  submitting.value = true
-  try {
-    const result = await mockRegisterPatient(form)
-    registerResult.value = result
-    successVisible.value = true
-  } finally {
-    submitting.value = false
+  if (await registerForm.validate()) {
+    await draft.submit()
   }
 }
 
@@ -219,16 +151,29 @@ function handleCancel() {
             </p>
           </div>
           <div class="voice-banner__actions">
+            <MockOfflineSwitch />
             <el-button @click="handleVoiceStart">开始听写</el-button>
             <el-button :loading="voiceLoading" @click="handleVoiceDemo">演示短语</el-button>
           </div>
         </div>
 
+        <RegisterDraftBanner
+          v-if="draft.status"
+          :status="draft.status"
+          :saved-at="draft.savedAt"
+          :error-message="draft.errorMessage"
+          :restorable="draft.restorable"
+          :syncing="draft.syncing"
+          @restore="draft.restore"
+          @discard="draft.discard"
+          @retry="handleSubmit"
+        />
+
         <el-form
-          ref="formRef"
+          :ref="registerForm.formRef"
           class="register-form"
           :model="form"
-          :rules="rules"
+          :rules="REGISTER_RULES"
           label-position="top"
           size="large"
         >
@@ -247,10 +192,26 @@ function handleCancel() {
                 </template>
               </el-input>
             </el-form-item>
-            <el-form-item label="患者姓名 / 临时标识" prop="name">
-              <el-input v-model="form.name" placeholder="姓名或临时编号" clearable>
+            <el-form-item label="患者类型" prop="patientType">
+              <el-radio-group
+                :model-value="form.patientType"
+                @update:model-value="handlePatientTypeChange"
+              >
+                <el-radio value="named">普通患者</el-radio>
+                <el-radio value="temporary">临时患者</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item v-if="form.patientType === 'named'" label="患者姓名" prop="name">
+              <el-input v-model="form.name" placeholder="请输入患者姓名" clearable>
                 <template #suffix>
                   <el-icon class="field-mic"><Microphone /></el-icon>
+                </template>
+              </el-input>
+            </el-form-item>
+            <el-form-item v-else label="临时编号">
+              <el-input :model-value="form.temporaryNo" readonly>
+                <template #suffix>
+                  <span class="field-hint">系统生成</span>
                 </template>
               </el-input>
             </el-form-item>
@@ -308,7 +269,8 @@ function handleCancel() {
 
         <footer class="register-footer">
           <el-button size="large" @click="handleCancel">取消</el-button>
-          <el-button type="primary" size="large" :loading="submitting" @click="handleSubmit">
+          <el-button size="large" :loading="draft.saving" @click="draft.save">暂存</el-button>
+          <el-button type="primary" size="large" :loading="draft.syncing" @click="handleSubmit">
             保存患者信息
           </el-button>
         </footer>
@@ -318,6 +280,7 @@ function handleCancel() {
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleEventCreated" />
+    <IdScanDialog v-model="idScanVisible" @finished="handleIdScanned" />
     <RegisterSuccessDialog
       v-model="successVisible"
       :patient-name="registerResult?.name ?? ''"
@@ -511,6 +474,11 @@ function handleCancel() {
 
 .field-mic {
   font-size: 16px;
+  color: var(--color-text-placeholder);
+}
+
+.field-hint {
+  font-size: var(--font-size-sm);
   color: var(--color-text-placeholder);
 }
 

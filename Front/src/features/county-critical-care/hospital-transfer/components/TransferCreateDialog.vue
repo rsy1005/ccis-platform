@@ -44,6 +44,8 @@ const DEPT_OPTIONS = [
 interface DraftForm {
   transferNo: string
   patientName: string
+  /** 发起机构 · 科室，只读展示 */
+  fromOrg: string
   direction: TransferDraftPayload['direction']
   emergency: TransferEmergency
   receiverHospital: string
@@ -56,6 +58,7 @@ interface DraftForm {
 const EMPTY_FORM: DraftForm = {
   transferNo: '',
   patientName: '',
+  fromOrg: '',
   direction: 'UP',
   emergency: 'CRITICAL',
   receiverHospital: '',
@@ -98,6 +101,7 @@ watch(
       ...EMPTY_FORM,
       transferNo: row?.transferNo ?? '',
       patientName: row?.patientName ?? '',
+      fromOrg: row ? `${row.fromHospital} · ${row.fromDept}` : '',
       direction: row?.direction ?? 'UP',
       emergency: row?.emergency ?? 'CRITICAL',
       receiverHospital: row?.toHospital ?? '',
@@ -215,6 +219,10 @@ async function handleSubmit() {
       <el-form-item label="患者">
         <el-input :model-value="form.patientName" disabled />
         <div class="transfer-dialog__hint">草稿仅可修改转诊信息，患者信息请从患者档案发起变更</div>
+      </el-form-item>
+
+      <el-form-item label="发起机构">
+        <el-input :model-value="form.fromOrg" disabled placeholder="由会诊申请自动带入" />
       </el-form-item>
 
       <el-form-item label="转诊方向" prop="direction">

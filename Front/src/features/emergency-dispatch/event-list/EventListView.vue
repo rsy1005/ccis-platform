@@ -43,7 +43,6 @@ const RISK_META: Record<RiskLevel, Meta> = {
 }
 
 const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
-  draft: '草稿',
   ongoing: '进行中',
   closed: '已关闭',
   voided: '已作废',
@@ -370,7 +369,7 @@ async function handleVoid(row: EventRow) {
                 推进
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing' || row.status === 'draft'"
+                v-if="row.status === 'ongoing'"
                 link
                 type="primary"
                 @click="handleEdit(row)"
@@ -386,7 +385,7 @@ async function handleVoid(row: EventRow) {
                 关闭
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing' || row.status === 'draft'"
+                v-if="row.status === 'ongoing'"
                 link
                 type="danger"
                 @click="handleVoid(row)"

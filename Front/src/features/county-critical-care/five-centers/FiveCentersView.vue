@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import type { Component, ComponentPublicInstance } from 'vue'
+import type { Component } from 'vue'
 import type {
   CenterKey,
-  CenterModuleRow,
   CenterPanel,
   CenterPatient,
   CenterPatientFilter,
@@ -47,27 +46,11 @@ const CENTER_ICONS: Record<CenterKey, Component> = {
   neonatal: Sunny,
 }
 
-interface AuxRow {
-  id: string
-  name: string
-  desc: string
-}
-
-/** 底部「辅助功能管理」固定行，对应线上的基础功能管理表。 */
-const AUX_ROWS: AuxRow[] = [
-  { id: 'view', name: '视图显示控制', desc: '患者列表支持卡片、列表两种显示模式。' },
-  { id: 'mobile', name: '患者与手机端', desc: '患者数据与手机端小程序实时同步。' },
-  { id: 'assist', name: '辅助中心', desc: '按功能模块独立开关辅助能力。' },
-]
-
 const activeOrg = ref<OrgMeta>(ORG_LIST[2]) // 默认选中「威远县医院」（县级医院）
 const activeCenter = ref<CenterKey>('chestPain')
 const displayMode = ref<'card' | 'table'>('table')
 const configVisible = ref(false)
 const displayDraft = ref<'card' | 'table'>('table')
-
-const patientSectionRef = ref<ComponentPublicInstance | null>(null)
-const consultSectionRef = ref<ComponentPublicInstance | null>(null)
 
 const {
   data: panel,
@@ -144,79 +127,12 @@ const activeCenterMeta = computed(
 
 const stats = computed(() => panel.value?.stats)
 
-const moduleRows = computed<CenterModuleRow[]>(() => {
-  const reportConfigured = stats.value?.reportConfigured ?? false
-  return [
-    {
-      id: 'patients',
-      name: '患者列表',
-      summary: `在管患者 ${patientTotal.value} 人，含对应值班医生`,
-      enabled: true,
-      action: 'enter-patients',
-      actionLabel: '进入',
-    },
-    {
-      id: 'consultations',
-      name: '接收会诊',
-      summary: `待处理 ${stats.value?.pendingCount ?? 0} 件（120 车 / 下级机构发起）`,
-      enabled: true,
-      action: 'enter-consultations',
-      actionLabel: '进入',
-    },
-    {
-      id: 'timeline',
-      name: '时间轴管理',
-      summary: '关键时间节点自动采集',
-      enabled: true,
-      action: 'demo',
-      actionLabel: '记录',
-    },
-    {
-      id: 'report',
-      name: '数据上报衔接',
-      summary: reportConfigured ? '已对接县级质控平台' : '尚未配置上报通道',
-      enabled: reportConfigured,
-      action: 'config-report',
-      actionLabel: '本地配置',
-    },
-  ]
-})
-
 function switchCenter(key: CenterKey) {
   activeCenter.value = key
 }
 
 function refreshPanel() {
   void loadPanel(activeCenter.value, activeOrg.value.key)
-}
-
-function scrollToSection(target: ComponentPublicInstance | null) {
-  target?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function handleModuleAction(row: CenterModuleRow) {
-  if (row.action === 'enter-patients') {
-    scrollToSection(patientSectionRef.value)
-    return
-  }
-  if (row.action === 'enter-consultations') {
-    scrollToSection(consultSectionRef.value)
-    return
-  }
-  if (row.action === 'config-report') {
-    ElMessage.info('数据上报衔接尚未开放配置。')
-    return
-  }
-  ElMessage.info('时间轴管理为演示功能。')
-}
-
-function handleAuxConfig(row: AuxRow) {
-  if (row.id !== 'view') {
-    ElMessage.info('该配置为演示功能，当前保持默认设置。')
-    return
-  }
-  displayDraft.value = displayMode.value
-  configVisible.value = true
 }
 
 function saveDisplayConfig() {
@@ -295,7 +211,6 @@ function saveDisplayConfig() {
 
     <!-- 患者列表 + 对应值班医生 -->
     <CenterPatientPanel
-      ref="patientSectionRef"
       :key="activeCenter"
       :duty="panel?.duty ?? null"
       :list="patients"
@@ -309,57 +224,7 @@ function saveDisplayConfig() {
     />
 
     <!-- 接收会诊（120 车 / 下级机构发起） -->
-    <ReceiveConsultationPanel
-      ref="consultSectionRef"
-      :center-key="activeCenter"
-      @changed="refreshPanel"
-    />
-
-    <!-- 中心功能模块 -->
-    <section class="fc-modules">
-      <header class="fc-modules__head">
-        <h2 class="fc-modules__title">中心功能模块</h2>
-        <span class="fc-modules__meta">当前中心未接入的能力会显示为待配置</span>
-      </header>
-      <el-table :data="moduleRows" row-key="id" border>
-        <el-table-column prop="name" label="模块名称" min-width="140" />
-        <el-table-column prop="summary" label="待办 / 配置" min-width="240" />
-        <el-table-column label="状态" width="110" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
-              {{ row.enabled ? '已启用' : '待配置' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="120" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleModuleAction(row)">
-              {{ row.actionLabel }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </section>
-
-    <!-- 辅助功能管理 -->
-    <section class="fc-aux">
-      <header class="fc-aux__head">
-        <h2 class="fc-aux__title">辅助功能管理</h2>
-        <span class="fc-aux__meta">基础功能管理 · 辅助接入</span>
-      </header>
-      <el-table :data="AUX_ROWS" row-key="id" border>
-        <el-table-column prop="name" label="功能" min-width="160" />
-        <el-table-column prop="desc" label="说明" min-width="300" />
-        <el-table-column label="操作" width="120" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleAuxConfig(row)"> 本地配置 </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <p class="fc-aux__note">
-        页面统计与模块状态为演示数据；「本地配置」仅调整本机显示偏好，不会同步到其他端。
-      </p>
-    </section>
+    <ReceiveConsultationPanel :center-key="activeCenter" @changed="refreshPanel" />
 
     <!-- 本地配置弹窗 -->
     <el-dialog v-model="configVisible" title="本地配置" width="420px">
@@ -540,35 +405,6 @@ function saveDisplayConfig() {
     font-size: var(--font-size-sm);
     color: var(--el-text-color-secondary);
   }
-}
-
-.fc-modules__head,
-.fc-aux__head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm) var(--spacing-lg);
-  margin-bottom: var(--spacing-md);
-}
-
-.fc-modules__title,
-.fc-aux__title {
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.fc-modules__meta,
-.fc-aux__meta {
-  font-size: var(--font-size-sm);
-  color: var(--el-text-color-secondary);
-}
-
-.fc-aux__note {
-  margin: var(--spacing-sm) 0 0;
-  font-size: var(--font-size-xs);
-  color: var(--el-text-color-placeholder);
 }
 
 @media (width <= 1100px) {

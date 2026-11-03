@@ -3,9 +3,12 @@ import type {
   PermissionItem,
   RolePermissionRow,
 } from '@/features/system-config/role-permission/types/role-permission'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { PERMISSION_MODULE_LABELS } from '@/mocks/role-permission-mock'
-import { fetchRolePermissionDetail } from '@/shared/api/role-permission-api'
+import { fetchRolePermissionDetail, saveRolePermissions } from '@/shared/api/role-permission-api'
+import { useUserStore } from '@/stores/user-store'
+import { showActionError } from '@/utils/request'
 
 interface Props {
   modelValue: boolean
@@ -16,11 +19,18 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
+  updated: []
 }>()
 
+const userStore = useUserStore()
+/** 仅系统管理员可调整权限 */
+const canEdit = computed(() => userStore.profile?.roleCode === 'ADMIN')
+
 const loading = ref(false)
+const saving = ref(false)
 const allPermissions = ref<PermissionItem[]>([])
-const ownedPermissions = ref<string[]>([])
+const selectedCodes = ref<string[]>([])
+const version = ref(0)
 
 const visible = computed({
   get: () => props.modelValue,
@@ -46,7 +56,14 @@ const groupedPermissions = computed(() => {
 })
 
 function isOwned(code: string) {
-  return ownedPermissions.value.includes(code)
+  return selectedCodes.value.includes(code)
+}
+
+/** 保存接口返回 409 表示版本冲突 */
+function isVersionConflict(error: unknown) {
+  return (
+    typeof error === 'object' && error !== null && (error as { status?: number }).status === 409
+  )
 }
 
 async function load() {
@@ -57,9 +74,46 @@ async function load() {
   try {
     const detail = await fetchRolePermissionDetail(props.role.id)
     allPermissions.value = detail.allPermissions
-    ownedPermissions.value = detail.role.permissions
+    selectedCodes.value = [...detail.role.permissions]
+    version.value = detail.role.version
+  } catch (error) {
+    showActionError(error)
   } finally {
     loading.value = false
+  }
+}
+
+async function handleSave() {
+  if (!props.role) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `保存后将全量覆盖「${props.role.name}」的权限，是否继续？`,
+      '保存角色权限',
+      { confirmButtonText: '保存', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  saving.value = true
+  try {
+    await saveRolePermissions(props.role.id, {
+      permissionCodes: selectedCodes.value,
+      version: version.value,
+    })
+    ElMessage.success('角色权限已保存')
+    emit('updated')
+    await load()
+  } catch (error) {
+    if (isVersionConflict(error)) {
+      ElMessage.warning('权限已被他人修改，请刷新后重试')
+      await load()
+    } else {
+      showActionError(error)
+    }
+  } finally {
+    saving.value = false
   }
 }
 
@@ -74,7 +128,7 @@ watch(
 </script>
 
 <template>
-  <el-drawer v-model="visible" title="角色权限详情" size="560px">
+  <el-drawer v-model="visible" title="角色权限配置" size="560px">
     <div v-loading="loading" class="role-detail">
       <template v-if="role">
         <el-descriptions :column="2" border size="small">
@@ -87,40 +141,57 @@ watch(
           </el-descriptions-item>
         </el-descriptions>
 
-        <section v-for="group in groupedPermissions" :key="group.module" class="perm-group">
-          <h3 class="perm-group__title">{{ group.label }}</h3>
-          <ul class="perm-list">
-            <li v-for="item in group.items" :key="item.code" class="perm-item">
-              <span class="perm-item__name">
-                {{ item.name }}
-                <span class="perm-item__code">{{ item.code }}</span>
-              </span>
-              <span class="perm-item__actions">
-                <el-tag
-                  v-for="action in item.actions"
-                  :key="action"
-                  size="small"
-                  :type="isOwned(item.code) ? 'success' : 'info'"
-                  effect="plain"
-                >
-                  {{ action }}
-                </el-tag>
-              </span>
-            </li>
-          </ul>
-        </section>
+        <el-checkbox-group v-model="selectedCodes" class="perm-groups" :disabled="!canEdit">
+          <section v-for="group in groupedPermissions" :key="group.module" class="perm-group">
+            <h3 class="perm-group__title">{{ group.label }}</h3>
+            <ul class="perm-list">
+              <li v-for="item in group.items" :key="item.code" class="perm-item">
+                <el-checkbox :value="item.code" class="perm-item__check">
+                  <span class="perm-item__name">{{ item.name }}</span>
+                  <span class="perm-item__code">{{ item.code }}</span>
+                </el-checkbox>
+                <span class="perm-item__actions">
+                  <el-tag
+                    v-for="action in item.actions"
+                    :key="action"
+                    size="small"
+                    :type="isOwned(item.code) ? 'success' : 'info'"
+                    effect="plain"
+                  >
+                    {{ action }}
+                  </el-tag>
+                </span>
+              </li>
+            </ul>
+          </section>
+        </el-checkbox-group>
 
         <p class="role-detail__hint">
-          绿色标签表示该角色已获得的操作权限；后端当前仅提供权限查看接口，调整权限需在服务端配置。
+          {{
+            canEdit
+              ? '保存后全量覆盖该角色权限；若权限已被他人修改，将提示刷新后重试。'
+              : '仅系统管理员可调整角色权限。'
+          }}
         </p>
       </template>
     </div>
+
+    <template v-if="canEdit" #footer>
+      <div class="role-detail__footer">
+        <el-button @click="visible = false"> 取消 </el-button>
+        <el-button type="primary" :loading="saving" @click="handleSave"> 保存 </el-button>
+      </div>
+    </template>
   </el-drawer>
 </template>
 
 <style scoped lang="scss">
 .role-detail {
   min-height: 200px;
+}
+
+.perm-groups {
+  display: block;
 }
 
 .perm-group {
@@ -151,6 +222,11 @@ watch(
   border-bottom: 1px dashed var(--color-border);
 }
 
+.perm-item__check {
+  min-width: 0;
+  height: auto;
+}
+
 .perm-item__name {
   color: var(--color-text);
   font-size: var(--font-size-sm);
@@ -175,5 +251,11 @@ watch(
   color: var(--color-text-placeholder);
   font-size: var(--font-size-xs);
   line-height: 1.6;
+}
+
+.role-detail__footer {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
 }
 </style>

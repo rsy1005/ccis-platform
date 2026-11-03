@@ -4,8 +4,10 @@ import type {
   RoleCode,
   RolePermissionDetail,
   RolePermissionRow,
+  RolePermissionSavePayload,
 } from '@/features/system-config/role-permission/types/role-permission'
 import { mockDelay } from '@/mocks/mock-delay'
+import { formatDate } from '@/utils/format-date'
 
 /** 全部可分配权限点 · GET /api/v1/roles/permissions */
 export const PERMISSION_ITEMS: PermissionItem[] = [
@@ -153,6 +155,7 @@ const ROLES: RolePermissionRow[] = [
     description: '拥有全部系统功能与配置权限',
     permissions: PERMISSION_ITEMS.map((item) => item.code),
     userCount: 2,
+    version: 1,
     updatedAt: '2026/10/28 09:12',
   },
   {
@@ -179,6 +182,7 @@ const ROLES: RolePermissionRow[] = [
       'bed:device',
     ],
     userCount: 4,
+    version: 3,
     updatedAt: '2026/10/26 15:40',
   },
   {
@@ -196,6 +200,7 @@ const ROLES: RolePermissionRow[] = [
       'patient:detail',
     ],
     userCount: 6,
+    version: 2,
     updatedAt: '2026/10/27 10:05',
   },
   {
@@ -216,6 +221,7 @@ const ROLES: RolePermissionRow[] = [
       'bed:overview',
     ],
     userCount: 8,
+    version: 5,
     updatedAt: '2026/10/25 17:22',
   },
   {
@@ -235,6 +241,7 @@ const ROLES: RolePermissionRow[] = [
       'bed:device',
     ],
     userCount: 46,
+    version: 4,
     updatedAt: '2026/10/28 08:30',
   },
   {
@@ -254,6 +261,7 @@ const ROLES: RolePermissionRow[] = [
       'bed:device',
     ],
     userCount: 38,
+    version: 4,
     updatedAt: '2026/10/28 08:32',
   },
   {
@@ -263,6 +271,7 @@ const ROLES: RolePermissionRow[] = [
     description: '仅可查看预警、质控与床位等基础数据',
     permissions: READONLY,
     userCount: 12,
+    version: 1,
     updatedAt: '2026/10/20 14:08',
   },
 ]
@@ -294,6 +303,25 @@ export async function mockRolePermissionDetail(id: number): Promise<RolePermissi
     role: { ...role, permissions: [...role.permissions] },
     allPermissions: PERMISSION_ITEMS.map((item) => ({ ...item, actions: [...item.actions] })),
   }
+}
+
+/** 保存角色权限 · PUT /api/v1/roles/{id}/permissions（全量覆盖，version 不符返回 409）。 */
+export async function mockSaveRolePermissions(
+  id: number,
+  payload: RolePermissionSavePayload,
+): Promise<RolePermissionRow> {
+  await mockDelay(220)
+  const role = ROLES.find((item) => item.id === id)
+  if (!role) {
+    throw new Error('角色不存在')
+  }
+  if (role.version !== payload.version) {
+    throw Object.assign(new Error('权限已被他人修改，请刷新后重试'), { status: 409 })
+  }
+  role.permissions = [...new Set(payload.permissionCodes)]
+  role.version += 1
+  role.updatedAt = formatDate(new Date(), 'YYYY/MM/DD HH:mm')
+  return { ...role, permissions: [...role.permissions] }
 }
 
 /** 按角色编码查找角色 id，供其他模块引用 */

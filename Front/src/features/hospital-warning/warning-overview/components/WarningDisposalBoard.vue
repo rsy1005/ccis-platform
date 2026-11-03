@@ -89,19 +89,24 @@ function formatVital(value: number | null, digits = 0) {
       </header>
 
       <ul class="disposal__list">
-        <li v-for="patient in visiblePatients" :key="patient.id" class="disposal__card">
+        <li
+          v-for="patient in visiblePatients"
+          :key="patient.id"
+          class="disposal__card"
+          @click="emit('patientClick', patient.patientId)"
+        >
           <header class="disposal__card-head">
             <button
               type="button"
               class="disposal__dept"
-              @click="emit('departmentClick', patient.departmentKey)"
+              @click.stop="emit('departmentClick', patient.departmentKey)"
             >
               {{ patient.departmentName }}
             </button>
             <button
               type="button"
               class="disposal__name"
-              @click="emit('patientClick', patient.patientId)"
+              @click.stop="emit('patientClick', patient.patientId)"
             >
               {{ patient.name }}
             </button>
@@ -316,9 +321,18 @@ function formatVital(value: number | null, digits = 0) {
 
 .disposal__card {
   padding: 8px 10px;
+  cursor: pointer;
   background: var(--color-bg-container);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-base);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.disposal__card:hover {
+  background: var(--color-bg-active);
+  border-color: var(--color-primary-light);
 }
 
 .disposal__card-head {

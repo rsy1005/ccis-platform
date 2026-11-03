@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TreatmentPlan } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   RealtimeVehicle,
   VehicleDevice,
@@ -6,7 +7,9 @@ import type {
 import { VideoCamera } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
-import { mockFetchVehicleDevices } from '@/mocks/realtime-dispatch-mock'
+import { fetchVehicleDevices } from '@/shared/api/ambulance-api'
+import { fetchEventTreatmentPlan } from '@/shared/api/event-api'
+import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
@@ -17,6 +20,14 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   consult: []
 }>()
+
+/** 车载设备类型文案 */
+const DEVICE_TYPE_LABELS: Record<string, string> = {
+  CAMERA_PTZ: '云台摄像头',
+  CAMERA_IP: '网络摄像头',
+  CAMERA_TERMINAL: '终端摄像头',
+  COMM_MODULE: '通信模组',
+}
 
 const visible = computed({
   get: () => props.modelValue,
@@ -35,26 +46,82 @@ const expanded = reactive({
 })
 
 const devices = ref<VehicleDevice[]>([])
+const treatmentPlans = ref<TreatmentPlan[]>([])
+const planLoading = ref(false)
+const planFailed = ref(false)
+/** 同一弹窗内按事件 ID 缓存救治方案，避免重复请求 */
+const planCache = new Map<number, TreatmentPlan[]>()
+const planEventId = ref<number | null>(null)
 
 watch(
   () => props.modelValue,
   (opened) => {
-    if (opened && props.vehicle) {
-      devices.value = []
-      void loadDevices()
+    if (!opened || !props.vehicle) {
+      return
+    }
+    devices.value = []
+    treatmentPlans.value = []
+    planFailed.value = false
+    planEventId.value = props.vehicle.eventId
+    void loadDevices()
+    if (expanded.plan) {
+      void loadPlan()
     }
   },
 )
 
 function toggleExpanded(key: 'score' | 'plan') {
   expanded[key] = !expanded[key]
+  if (key === 'plan' && expanded.plan) {
+    void loadPlan()
+  }
 }
 
 async function loadDevices() {
   if (!props.vehicle) {
     return
   }
-  devices.value = await mockFetchVehicleDevices(props.vehicle.id)
+  try {
+    devices.value = await fetchVehicleDevices(props.vehicle.id)
+  } catch (error) {
+    devices.value = []
+    showActionError(error)
+  }
+}
+
+async function loadPlan(force = false) {
+  const eventId = planEventId.value
+  if (eventId === null) {
+    treatmentPlans.value = []
+    return
+  }
+  const cached = planCache.get(eventId)
+  if (cached && !force) {
+    treatmentPlans.value = cached
+    planFailed.value = false
+    return
+  }
+  planLoading.value = true
+  planFailed.value = false
+  try {
+    const plans = await fetchEventTreatmentPlan(eventId)
+    planCache.set(eventId, plans)
+    if (planEventId.value === eventId) {
+      treatmentPlans.value = plans
+    }
+  } catch (error) {
+    if (planEventId.value !== eventId) {
+      return
+    }
+    planFailed.value = true
+    showActionError(error)
+  } finally {
+    planLoading.value = false
+  }
+}
+
+function retryPlan() {
+  void loadPlan(true)
 }
 
 function handlePreview() {
@@ -109,16 +176,20 @@ function handleConsult() {
 
         <section class="side-block">
           <h3 class="side-block__title">车载设备</h3>
-          <dl class="info-list">
-            <div v-for="device in devices" :key="device.type" class="info-row">
+          <dl v-if="devices.length" class="info-list">
+            <div v-for="device in devices" :key="device.name" class="info-row">
               <dt>{{ device.name }}</dt>
               <dd>
+                <span class="device-type">{{
+                  DEVICE_TYPE_LABELS[device.type] ?? device.type
+                }}</span>
                 <span class="device-status" :class="device.online ? 'is-online' : 'is-offline'">
                   {{ device.online ? '在线' : '离线' }}
                 </span>
               </dd>
             </div>
           </dl>
+          <p v-else class="side-block__empty">暂无设备数据</p>
         </section>
 
         <section class="side-block">
@@ -157,7 +228,31 @@ function handleConsult() {
             <span class="side-block__caret" :class="{ 'is-expanded': expanded.plan }">▶</span>
             <span>救治方案</span>
           </button>
-          <p v-show="expanded.plan" class="side-block__empty">暂无方案数据</p>
+          <div v-show="expanded.plan" class="plan-panel">
+            <p v-if="planLoading" class="side-block__empty">方案加载中…</p>
+            <template v-else-if="planFailed">
+              <p class="side-block__empty">方案加载失败</p>
+              <button type="button" class="soft-button plan-panel__retry" @click="retryPlan">
+                重试
+              </button>
+            </template>
+            <p v-else-if="!treatmentPlans.length" class="side-block__empty">暂无方案数据</p>
+            <template v-else>
+              <article v-for="plan in treatmentPlans" :key="plan.id" class="plan-card">
+                <h4 class="plan-card__title">{{ plan.name }}</h4>
+                <p class="plan-card__meta">
+                  适用主诉：{{ plan.chiefComplaints.join('、') || '—' }}
+                </p>
+                <p class="plan-card__meta">接入类型：{{ plan.accessTypes.join('、') || '—' }}</p>
+                <ol class="plan-card__steps">
+                  <li v-for="step in plan.steps" :key="step.id" class="plan-step">
+                    <span class="plan-step__content">{{ step.content }}</span>
+                    <span v-if="step.note" class="plan-step__note">{{ step.note }}</span>
+                  </li>
+                </ol>
+              </article>
+            </template>
+          </div>
         </section>
       </aside>
 
@@ -352,6 +447,12 @@ function handleConsult() {
   word-break: break-all;
 }
 
+.device-type {
+  margin-right: 8px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-placeholder);
+}
+
 .device-status {
   font-size: var(--font-size-xs);
   font-weight: 500;
@@ -363,6 +464,62 @@ function handleConsult() {
 
 .device-status.is-offline {
   color: var(--color-text-placeholder);
+}
+
+.plan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plan-panel__retry {
+  align-self: flex-start;
+}
+
+.plan-card {
+  padding: 10px 12px;
+  background: var(--color-bg-page);
+  border-radius: var(--border-radius-base);
+}
+
+.plan-card__title {
+  margin: 0 0 6px;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.plan-card__meta {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.plan-card__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+  margin: 8px 0 0;
+}
+
+.plan-step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.plan-step__content {
+  color: var(--color-text);
+}
+
+.plan-step__note {
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-xs);
 }
 
 .cabin-main {

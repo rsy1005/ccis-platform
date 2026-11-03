@@ -207,8 +207,27 @@ async function handleManualCreate(form: ManualDispatchTaskForm) {
   }
 }
 
-function handleConsult() {
-  void router.push({ name: 'consultations' })
+/** 发起会诊：带入当前车辆与救治事件，会诊页据此核对患者并复用已有会诊。 */
+function openConsult(vehicleId: number, eventId: number | null) {
+  void router.push({
+    name: 'consultations-create',
+    query: {
+      vehicleId: String(vehicleId),
+      ...(eventId === null ? {} : { eventId: String(eventId) }),
+    },
+  })
+}
+
+function handleConsult(task: DispatchTask) {
+  const vehicle = vehicles.value.find((item) => item.id === task.vehicleId)
+  openConsult(task.vehicleId, vehicle?.eventId ?? null)
+}
+
+function handleCabinConsult() {
+  const vehicle = cabinVehicle.value
+  if (vehicle) {
+    openConsult(vehicle.id, vehicle.eventId)
+  }
 }
 
 function handleOpenIntake() {
@@ -258,7 +277,7 @@ function handleSceneRegister() {
             :status-tone="statusMeta(task.status).tone"
             :active="task.vehicleId === selectedId"
             @select="selectTask(task)"
-            @consult="handleConsult"
+            @consult="handleConsult(task)"
             @view-cabin="handleViewCabin(task.vehicleId)"
             @detail="handleTaskDetail(task)"
           />
@@ -335,7 +354,11 @@ function handleSceneRegister() {
       />
     </div>
 
-    <VehicleCabinDialog v-model="cabinVisible" :vehicle="cabinVehicle" @consult="handleConsult" />
+    <VehicleCabinDialog
+      v-model="cabinVisible"
+      :vehicle="cabinVehicle"
+      @consult="handleCabinConsult"
+    />
 
     <DispatchTaskDetailDialog v-model="taskDetailVisible" :task="detailTask" />
     <VehicleTrackDialog v-model="trackVisible" :vehicle="trackVehicle" />
