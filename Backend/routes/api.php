@@ -11,6 +11,9 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\User\UserCommandController;
+use App\Http\Controllers\User\UserQueryController;
+use App\Http\Controllers\User\UserWorkflowController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -141,6 +144,22 @@ Route::prefix('v1')->group(function () {
 
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
+
+        // ========== 人员管理 ==========
+        // 4.3.1 医务人员列表
+        Route::get('/users', [UserQueryController::class, 'index']);
+        // 4.3.2 创建医务人员账号
+        Route::post('/users', [UserCommandController::class, 'store']);
+        // 4.3.3 获取人员详情
+        Route::get('/users/{userId}', [UserQueryController::class, 'show']);
+        // 4.3.4 更新人员信息
+        Route::put('/users/{userId}', [UserWorkflowController::class, 'update']);
+        // 4.3.5 启用/停用账号
+        Route::put('/users/{userId}/status', [UserWorkflowController::class, 'status']);
+        // 4.3.6 删除人员（软删除）
+        Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
+        // 4.3.7 重置密码
+        Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
     });
 
     /*
