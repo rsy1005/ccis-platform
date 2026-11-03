@@ -17,7 +17,11 @@
 |
 | 已注册模块（随开发进度补充）：
 |   device —— 床旁设备（接口文档 02 §4.4）
+|   warning —— 院内早期预警（接口文档 02 §4.1.1 — §4.1.5）
+|   message —— 统一消息（接口文档 02 §4.1.6 — §4.1.9）
 |
 */
 
 require __DIR__.'/modules/device.php';
+require __DIR__.'/modules/warning.php';
+require __DIR__.'/modules/message.php';

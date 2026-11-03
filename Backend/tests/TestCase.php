@@ -25,8 +25,16 @@ abstract class TestCase extends BaseTestCase
      */
     protected function authHeaders(array $userAttributes = []): array
     {
-        $user = User::factory()->create($userAttributes);
+        return $this->authHeadersFor(User::factory()->create($userAttributes));
+    }
 
+    /**
+     * 指定已建用户铸 JWT：需要预建接收人、断言操作人等场景使用。
+     *
+     * @return array<string, string>
+     */
+    protected function authHeadersFor(User $user): array
+    {
         return [
             'Authorization' => 'Bearer '.JWTAuth::fromUser($user),
         ];

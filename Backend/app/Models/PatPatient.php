@@ -18,11 +18,16 @@ class PatPatient extends Model
 
     protected $fillable = [
         'patient_no',
+        'medical_record_no',
         'name',
         'gender',
+        'age',
+        'birth_date',
         'phone',
         'org_id',
         'dept_id',
+        'source',
+        'focus',
     ];
 
     protected $casts = [
