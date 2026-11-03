@@ -10,7 +10,7 @@ use App\Models\SourceRegistry;
 use App\Services\Ingest\AckCode;
 use App\Services\Ingest\IngestApplier;
 use Database\Seeders\SourceRegistrySeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -35,11 +35,6 @@ class IngestEndpointTest extends TestCase
      * 会整库 DROP 后按仓库迁移重建（迁移仅覆盖部分表，会摧毁外部建好的 77 张表）。
      */
     use RefreshDatabase;
-    /**
-     * 迁移已被项目硬封锁，测试不再自动建表：使用测试库中已由用户建好的结构，
-     * 每个用例结束后回滚事务，避免污染数据。
-     */
-    use DatabaseTransactions;
 
     private const ENDPOINT = '/api/ingest';
 

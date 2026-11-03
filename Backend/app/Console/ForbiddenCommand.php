@@ -71,6 +71,25 @@ final class ForbiddenCommand
     }
 
     /**
+     * 测试专用例外：APP_ENV=testing 且连接为 sqlite 内存库时放行迁移。
+     *
+     * 依据单元测试规范与数据库操作红线：测试必须使用独立库。
+     * sqlite :memory: 只存在于当前进程、进程结束即销毁，与业务库物理隔离，
+     * 因此允许 RefreshDatabase 在内存库建表，不会对任何真实库产生写操作。
+     */
+    public static function allowsInMemoryTesting(): bool
+    {
+        if (app()->environment() !== 'testing') {
+            return false;
+        }
+
+        $connection = (string) config('database.default');
+
+        return (string) config("database.connections.{$connection}.driver") === 'sqlite'
+            && (string) config("database.connections.{$connection}.database") === ':memory:';
+    }
+
+    /**
      * 判断命令名是否命中封禁规则。
      */
     public static function matches(?string $command): bool

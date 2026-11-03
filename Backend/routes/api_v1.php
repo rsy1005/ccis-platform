@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Route;
 |
 | 前缀与限流由 RouteServiceProvider 统一挂载，本文件只写端点，不再加 prefix。
 |
-| 所有端点统一写在本文件内，不做模块拆分，便于集中检查与阅读。
+| 登录、会诊等少量端点写在本文件内；设备、预警、消息按开发手册 6.1
+| 的体量要求拆分到 routes/modules/ 下，在此统一 require。
 |
 */
 
@@ -55,3 +56,16 @@ Route::middleware(['auth:api', 'account.enabled'])->group(function () {
     // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
     Route::get('/consultations/{id}', [ConsultationController::class, 'show'])->whereNumber('id');
 });
+
+/*
+|--------------------------------------------------------------------------
+| 业务模块（接口文档 02）
+|--------------------------------------------------------------------------
+|
+| 各模块自带 auth:api + account.enabled 与模块前缀，统一挂在 /api/v1 下。
+|
+*/
+
+require __DIR__.'/modules/device.php';
+require __DIR__.'/modules/warning.php';
+require __DIR__.'/modules/message.php';

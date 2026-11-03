@@ -20,16 +20,8 @@ class User extends Authenticatable implements JWTSubject
 {
     use ApiSerializes, HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
-    protected $table = 'sys_user';
-
     /**
-     * sys_user 有 deleted_at（软删除，登录名保留不允许复用）：
-     * 软删除账号不能登录，查询默认排除。
-     */
-    use SoftDeletes;
-
-    /**
-     * 系统用户表（02_sys.sql sys_user）；登录模块落地时按需扩展。
+     * 系统用户表（02_sys.sql sys_user）；deleted_at 为软删除，软删账号不能登录。
      */
     protected $table = 'sys_user';
 
