@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Services\Consultation\Room\GuzzleRoomClient;
 use App\Services\Consultation\Room\RoomClientInterface;
+use App\Services\EmergencyDispatch\Patient\Ocr\MockIdCardOcrProvider;
+use App\Services\EmergencyDispatch\Patient\Ocr\OcrProvider;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 
@@ -16,6 +18,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // 会诊室客户端：接口与实现分离，测试替换成假实现即可断开真实网络
         $this->app->singleton(RoomClientInterface::class, GuzzleRoomClient::class);
+
+        // 证件 OCR：当前用模拟实现，接入真实引擎时替换绑定即可
+        $this->app->singleton(OcrProvider::class, MockIdCardOcrProvider::class);
     }
 
     /**

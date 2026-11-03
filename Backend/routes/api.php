@@ -20,7 +20,12 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventCommandController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
+use App\Http\Controllers\EmergencyDispatch\Patient\IdentityLinkController;
+use App\Http\Controllers\EmergencyDispatch\Patient\OcrController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
@@ -171,6 +176,75 @@ Route::prefix('v1')->group(function () {
 
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
+
+        /*
+        |----------------------------------------------------------------------
+        | 患者登记（接口文档 01 §4.4）
+        |----------------------------------------------------------------------
+        |
+        | 44 列表 / 45 现场建档 / 46 修改 / 47 证件 OCR / 48 120 推送登记 /
+        | 49、50 院前病历 / 51 体征时序 / 54、55 NEWS / 56 病历子记录 /
+        | 57 用药 / 58 护理 / 59 临时编号预取 / 60 统一摘要 /
+        | 61~64 身份关联；52、53 为内部接口，注册在 routes/internal.php。
+        | 静态路由（/patients/temp-no 等）先于参数路由注册。
+        |
+        */
+        // 4.4.1 患者列表查询
+        Route::get('/patients', [PatientQueryController::class, 'index']);
+
+        // 4.4.16 临时编号预取（静态路由，先于 /patients/{id} 注册）
+        Route::post('/patients/temp-no', [PatientCommandController::class, 'tempNo']);
+
+        // 4.4.3 患者信息修改
+        Route::put('/patients/{id}', [PatientCommandController::class, 'update'])->whereNumber('id');
+
+        // 4.4.2 现场登记建档
+        Route::post('/registrations', [RegistrationCommandController::class, 'store']);
+
+        // 4.4.5 120 患者推送登记
+        Route::post('/registrations/120-push', [RegistrationCommandController::class, 'push120']);
+
+        // 4.4.4 证件 OCR 识别
+        Route::post('/ocr/id-card', [OcrController::class, 'idCard']);
+
+        // 4.4.6 院前病历列表查询
+        Route::get('/prehospital-records', [PrehospitalRecordQueryController::class, 'index']);
+
+        // 4.4.7 院前病历详情查询
+        Route::get('/prehospital-records/{id}', [PrehospitalRecordQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.4.8 体征时序查询
+        Route::get('/patients/{patientId}/vitals', [PatientQueryController::class, 'vitals'])->whereNumber('patientId');
+
+        // 4.4.11 获取最新 NEWS 评分
+        Route::get('/patients/{patientId}/news/latest', [PatientQueryController::class, 'newsLatest'])->whereNumber('patientId');
+
+        // 4.4.12 NEWS 评分历史查询
+        Route::get('/patients/{patientId}/news/history', [PatientQueryController::class, 'newsHistory'])->whereNumber('patientId');
+
+        // 4.4.13 病历子记录查询
+        Route::get('/patients/{patientId}/clinical-records', [PatientQueryController::class, 'clinicalRecords'])->whereNumber('patientId');
+
+        // 4.4.14 用药记录列表
+        Route::get('/patients/{patientId}/medication-records', [PatientQueryController::class, 'medicationRecords'])->whereNumber('patientId');
+
+        // 4.4.15 护理记录列表
+        Route::get('/patients/{patientId}/nursing-records', [PatientQueryController::class, 'nursingRecords'])->whereNumber('patientId');
+
+        // 4.4.17 患者统一情况摘要
+        Route::get('/patients/{patientId}/summary', [PatientQueryController::class, 'summary'])->whereNumber('patientId');
+
+        // 4.4.18 正式档案候选查询
+        Route::get('/patients/{patientId}/identity-candidates', [PatientQueryController::class, 'identityCandidates'])->whereNumber('patientId');
+
+        // 4.4.19 确认身份关联
+        Route::post('/patients/{patientId}/identity-link', [IdentityLinkController::class, 'store'])->whereNumber('patientId');
+
+        // 4.4.20 关联记录查询
+        Route::get('/patients/{patientId}/identity-links', [PatientQueryController::class, 'identityLinks'])->whereNumber('patientId');
+
+        // 4.4.21 更正关联
+        Route::post('/patients/{patientId}/identity-links/{linkId}/correct', [IdentityLinkController::class, 'correct'])->whereNumber('patientId', 'linkId');
 
         // ========== 人员管理 ==========
         // 4.3.1 医务人员列表
