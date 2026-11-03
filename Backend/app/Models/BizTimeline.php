@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+
 /**
  * 通用业务时间线（biz_timeline）。
  *
@@ -9,6 +11,8 @@ namespace App\Models;
  */
 class BizTimeline extends Model
 {
+    use HasFactory;
+
     protected $table = 'biz_timeline';
 
     /** 表内只有 created_at */

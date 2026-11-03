@@ -14,8 +14,18 @@ interface RoomClientInterface
      * 按 consultNo 创建/复用房间（POST /api/rooms）。
      *
      * @return array{ok: bool, data: array<string, mixed>, error: ?string}
-     *         ok=true 时 data 为会诊室原始响应（裸 JSON），
-     *         ownerJoinUrl 等一次性字段只随本次响应使用，不落库。
+     *                                                                     ok=true 时 data 为会诊室原始响应（裸 JSON），
+     *                                                                     ownerJoinUrl 等一次性字段只随本次响应使用，不落库。
      */
     public function createRoom(string $consultNo, string $ownerUserId, string $ownerName, ?string $roomName): array;
+
+    /**
+     * 结束房间（DELETE /api/rooms/{sessionId}）。
+     *
+     * 房间不存在（404）视为已结束，按幂等成功处理；
+     * 失败不抛异常，由调用方决定是否降级。
+     *
+     * @return array{ok: bool, data: array<string, mixed>, error: ?string}
+     */
+    public function deleteRoom(string $sessionId): array;
 }

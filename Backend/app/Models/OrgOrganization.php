@@ -3,18 +3,19 @@
 namespace App\Models;
 
 use App\Models\Concerns\ApiSerializes;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * 机构（org_organization）。
  *
- * 本模块只读：事件列表/详情需要 targetOrgName 展示。
- * 机构（org_organization）。会诊接口只读名称，不提供维护入口。
+ * 事件列表/详情需要 targetOrgName 展示；会诊接口只读名称，不提供维护入口。
+ * 床位模块的 hospitalName / orgName 取自本表 name。
  */
 class OrgOrganization extends Model
 {
-    use ApiSerializes;
+    use ApiSerializes, HasFactory;
     use SoftDeletes;
 
     protected $table = 'org_organization';

@@ -5,20 +5,164 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="f39bf8d8-9a77-473d-9b06-28ffcfd5c22c" name="更改" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Http/Requests/User/CreateUserRequest.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/User/CreateUserRequest.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Http/Requests/User/UpdateUserRequest.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/User/UpdateUserRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/DeviceCollectionStatus.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/DeviceStatus.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/DeviceType.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/MessageCategory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/MessageLevel.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/SyncStatus.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/WarningAction.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/WarningCategory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/WarningSeverity.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Enums/WarningStatus.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Api/Consultation/ConsultationCommandController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Api/Consultation/ConsultationFinishController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Api/Consultation/ConsultationWorkflowController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedAlertQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedDetailQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedDeviceQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedListQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedReservedQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Bed/BedSummaryQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Device/DeviceQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Message/MessageQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Message/MessageReadController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Warning/WarningActionController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Warning/WarningQueryController.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedAlertListRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedDepartmentQueryRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedDeviceListRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedHospitalQueryRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedListRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedReservedRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Bed/BedStatsRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Consultation/ConsultationAcceptRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Consultation/ConsultationFinishRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Consultation/ConsultationStartRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Consultation/ConsultationUpdateRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Device/DeviceDetailRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Device/DeviceListRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Message/MessageListRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Message/MessageReadAllRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Message/MessageReadRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Warning/FocusPatientRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Warning/WarningActionRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Warning/WarningDetailRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Warning/WarningLedgerRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/Warning/WarningOverviewRequest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/Bed.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/BedAdmission.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/BedAlert.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/CstOpinion.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/DevDevice.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/MsgMessage.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/SysAttachment.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Models/WrnWarning.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedAlertQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedDetailQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedDeviceQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedListQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedReservedQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedStatsQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Bed/BedSummaryQueryService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/ConsultationAcceptService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/ConsultationFinishService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/ConsultationStartService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/ConsultationTimelineWriter.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/ConsultationUpdateService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Device/Concerns/MapsDeviceRow.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Device/DeviceDetailService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Device/DeviceListService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Device/DeviceTypeOptionService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Message/MessageListService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Message/MessageReadAllService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Message/MessageReadService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Message/MessageUnreadService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/Concerns/MapsWarningRow.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/FocusPatientService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningActionService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningDetailService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningLedgerService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningOverviewService.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningPeriod.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningPeriodResolver.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/app/Services/Warning/WarningStateMachine.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/BedAdmissionFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/BedFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/BizTimelineFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/DevDeviceFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/EmsEventFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/MsgMessageFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/OrgDepartmentFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/OrgOrganizationFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/PatPatientFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/factories/WrnWarningFactory.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100001_create_org_organization_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100002_create_org_department_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100003_create_sys_user_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100004_create_bed_bed_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100005_create_pat_patient_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_100006_create_dev_device_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110001_create_wrn_warning_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110002_create_wrn_screening_item_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110003_create_msg_message_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110004_create_biz_timeline_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110005_create_bed_admission_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110006_create_ems_event_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110007_create_sys_attachment_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/database/migrations/2026_11_02_110008_create_sys_operation_log_table.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/routes/modules/device.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/routes/modules/message.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/routes/modules/warning.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedAlertTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedDetailTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedDeviceTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedListTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedReservedTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedStatsTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Bed/BedSummaryTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationAcceptTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationFinishTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationStartTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationUpdateTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Device/DeviceDetailTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Device/DeviceListTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Device/DeviceTypeOptionsTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Message/MessageListTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Message/MessageReadAllTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Message/MessageReadTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Message/MessageUnreadCountTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Warning/FocusPatientTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Warning/WarningActionTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Warning/WarningDetailTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Warning/WarningLedgerTest.php" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/Warning/WarningOverviewTest.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Console/ForbiddenCommand.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Console/ForbiddenCommand.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Console/Kernel.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Console/Kernel.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Enums/ResponseCode.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Enums/ResponseCode.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Exceptions/BusinessException.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Exceptions/BusinessException.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Http/Controllers/Api/Consultation/ConsultationController.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/Api/Consultation/ConsultationQueryController.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/BizTimeline.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/BizTimeline.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/CstConsultation.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/CstConsultation.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/EmsEvent.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/EmsEvent.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/OrgDepartment.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/OrgDepartment.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/OrgOrganization.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/OrgOrganization.php" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/app/Models/PatPatient.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/PatPatient.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Models/SysUser.php" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/app/Models/User.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/User.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/DispatchTask/DispatchTaskDetailService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/DispatchTask/DispatchTaskDetailService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/CreateUserService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/CreateUserService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/DeleteUserService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/DeleteUserService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/ResetPasswordService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/ResetPasswordService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/UpdateUserService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/UpdateUserService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/UserDetailService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/UserDetailService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/UserListService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/UserListService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/User/UserStatusService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/User/UserStatusService.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Services/Consultation/Room/GuzzleRoomClient.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/Room/GuzzleRoomClient.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Services/Consultation/Room/RoomClientInterface.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/Consultation/Room/RoomClientInterface.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/Support/TextArray.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/Support/TextArray.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/database/factories/UserFactory.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/database/factories/UserFactory.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/phpunit.xml" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/phpunit.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/routes/api.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/routes/api.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationListTest.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/tests/Feature/Consultation/ConsultationListTest.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/tests/Feature/Ingest/IngestEndpointTest.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/tests/Feature/Ingest/IngestEndpointTest.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/tests/Support/FakeRoomClient.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/tests/Support/FakeRoomClient.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/tests/TestCase.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/tests/TestCase.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Front/src/composables/useExport.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/composables/useExport.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Front/src/shared/types/api-envelope.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/shared/types/api-envelope.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Front/src/utils/request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/utils/request.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -130,19 +274,19 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "git-widget-placeholder": "正在合并 main",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "vue.rearranger.settings.migration": "true"
   }
-}</component>
+}]]></component>
   <component name="RunManager">
     <configuration name="主" type="PHPUnitRunConfigurationType" factoryName="PHPUnit">
       <TestRunner configuration_file="$PROJECT_DIR$/Backend/phpunit.xml" scope="XML" use_alternative_configuration_file="true" />
@@ -167,7 +311,7 @@
       <updated>1793605425627</updated>
       <workItem from="1793605427050" duration="3294000" />
       <workItem from="1793669732321" duration="6809000" />
-      <workItem from="1793699308232" duration="4221000" />
+      <workItem from="1793699308232" duration="4965000" />
     </task>
     <servers />
   </component>

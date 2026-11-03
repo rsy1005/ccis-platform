@@ -1,8 +1,18 @@
 <?php
 
 use App\Http\Controllers\Api\Auth\AuthController;
-use App\Http\Controllers\Api\Consultation\ConsultationController;
+use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
+use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\IngestController;
+use App\Http\Controllers\Bed\BedAlertQueryController;
+use App\Http\Controllers\Bed\BedDetailQueryController;
+use App\Http\Controllers\Bed\BedDeviceQueryController;
+use App\Http\Controllers\Bed\BedListQueryController;
+use App\Http\Controllers\Bed\BedQueryController;
+use App\Http\Controllers\Bed\BedReservedQueryController;
+use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskQueryController;
@@ -90,18 +100,31 @@ Route::prefix('v1')->group(function () {
     | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
-    | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情。
+    | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
         // 4.3.1 会诊单列表查询
-        Route::get('/consultations', [ConsultationController::class, 'index']);
+        Route::get('/consultations', [ConsultationQueryController::class, 'index']);
 
         // 4.3.2 发起远程会诊
-        Route::post('/consultations', [ConsultationController::class, 'store']);
+        Route::post('/consultations', [ConsultationCommandController::class, 'store']);
 
         // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
-        Route::get('/consultations/{id}', [ConsultationController::class, 'show'])->whereNumber('id');
+        Route::get('/consultations/{id}', [ConsultationQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.3.4 修改会诊单
+        Route::put('/consultations/{id}', [ConsultationCommandController::class, 'update'])->whereNumber('id');
+
+        // 4.3.5 会诊接单/分派
+        Route::post('/consultations/{id}/accept', [ConsultationWorkflowController::class, 'accept'])->whereNumber('id');
+
+        // 4.3.6 开始会诊
+        Route::post('/consultations/{id}/start', [ConsultationWorkflowController::class, 'start'])->whereNumber('id');
+
+        // 4.3.7 结束会诊
+        Route::post('/consultations/{id}/finish', [ConsultationFinishController::class, 'finish'])->whereNumber('id');
     });
 
     /*
@@ -177,5 +200,56 @@ Route::prefix('v1')->group(function () {
         Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
         // 4.13.2 启用/停用科室
         Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    |----------------------------------------------------------------------
+    |
+    | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
+    |
+    */
+    require __DIR__.'/modules/device.php';
+    require __DIR__.'/modules/warning.php';
+    require __DIR__.'/modules/message.php';
+
+    /*
+    |----------------------------------------------------------------------
+    | 床位监控模块（接口文档 3.4）
+    |----------------------------------------------------------------------
+    |
+    | 床位总览/汇总/列表/详情/告警/预留/绑定设备 8 个查询接口。
+    | /beds/{id} 等参数路由必须注册在 /beds/stats 等静态路由之后，
+    | 否则静态路径会被 {id} 通配吞掉。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 获取床位总览统计（4.3.1）
+        Route::get('/beds/stats', [BedQueryController::class, 'stats']);
+
+        // 获取危重事件告警（4.3.6）
+        Route::get('/beds/alerts', [BedAlertQueryController::class, 'list']);
+
+        // 获取医院床位汇总（4.3.2）
+        Route::get('/beds/hospitals', [BedSummaryQueryController::class, 'hospitals']);
+
+        // 获取科室床位汇总（4.3.3）
+        Route::get('/beds/departments', [BedSummaryQueryController::class, 'departments']);
+
+        // 获取床位列表（4.3.4）
+        Route::get('/beds', [BedListQueryController::class, 'list']);
+
+        // 获取预留床位列表（4.3.7）
+        Route::get('/beds/reserved', [BedReservedQueryController::class, 'reserved']);
+
+        // 获取床位监护详情（4.3.5）；详情路由限制数字：非数字 ID 走路由 404，
+        // 避免 pgsql bigint 类型转换 500
+        Route::get('/beds/{id}', [BedDetailQueryController::class, 'detail'])->whereNumber('id');
+
+        // 获取床位绑定设备列表（4.3.8）；{id} 的数字校验在 BedDeviceListRequest，
+        // 非数字 ID 走参数错误（422/10001）而非路由级 404
+        // —— 参数路由统一放最后，避免通配吞掉上面的静态路径
+        Route::get('/beds/{id}/devices', [BedDeviceQueryController::class, 'devices']);
     });
 });

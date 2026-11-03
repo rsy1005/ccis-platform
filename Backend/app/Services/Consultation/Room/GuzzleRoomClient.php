@@ -66,6 +66,57 @@ class GuzzleRoomClient implements RoomClientInterface
     }
 
     /**
+     * 结束房间（DELETE /api/rooms/{sessionId}）。
+     *
+     * 404 视为房间已不存在（幂等成功），其余非 200 视为失败。
+     */
+    public function deleteRoom(string $sessionId): array
+    {
+        $baseUrl = rtrim((string) config('services.teleconsultation.base_url', ''), '/');
+
+        if ($baseUrl === '' || (string) config('services.teleconsultation.service_token', '') === '') {
+            return $this->failure('会诊室服务未配置', null);
+        }
+
+        Log::channel('api')->info('调用会诊室结束房间', ['session_id' => $sessionId]);
+
+        try {
+            $response = Http::connectTimeout($this->connectTimeout())
+                ->timeout($this->timeout())
+                ->withHeaders($this->headers())
+                ->delete($baseUrl.'/api/rooms/'.urlencode($sessionId));
+        } catch (Throwable $e) {
+            Log::channel('exception')->error('会诊室结束房间调用异常', [
+                'session_id' => $sessionId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return $this->failure('会诊室连接失败：'.$e->getMessage(), null);
+        }
+
+        if ($response->status() === 404) {
+            // 房间已不存在：按幂等成功处理
+            return ['ok' => true, 'data' => [], 'error' => null];
+        }
+
+        if ($response->status() !== 200) {
+            Log::channel('api')->warning('会诊室结束房间返回非 200', [
+                'session_id' => $sessionId,
+                'http_status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
+            return $this->failure('会诊室返回 HTTP '.$response->status(), null);
+        }
+
+        return [
+            'ok' => true,
+            'data' => $response->json() ?? [],
+            'error' => null,
+        ];
+    }
+
+    /**
      * @return array{ok: bool, data: array<string, mixed>, error: ?string}
      */
     private function failure(string $error, ?array $data): array

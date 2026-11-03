@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ApiSerializes;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -11,13 +12,21 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  *
  * 主系统可写字段仅限调度患者登记（接口文档 4.2.6）；
  * 临床摘要（病历/体征/NEWS）只读，不提供编辑入口。
+ * 床位列表/详情的患者摘要（name/gender/age）来自本表；
+ * 诊断与严重程度在 bed_admission 上（入院时固化）。
  */
 class PatPatient extends Model
 {
-    use ApiSerializes;
+    use ApiSerializes, HasFactory;
     use SoftDeletes;
 
     protected $table = 'pat_patient';
+
+    /** 男 */
+    public const GENDER_MALE = 'MALE';
+
+    /** 女 */
+    public const GENDER_FEMALE = 'FEMALE';
 
     protected $fillable = [
         'patient_no',
@@ -26,6 +35,7 @@ class PatPatient extends Model
         'medical_record_no',
         'name',
         'patient_type',
+        'identity_status',
         'gender',
         'gender_code',
         'marital_status_code',
@@ -37,6 +47,7 @@ class PatPatient extends Model
         'id_card_no',
         'id_card_last4',
         'phone',
+        'id_card_no',
         'address',
         'contact_name',
         'contact_phone',
@@ -64,5 +75,6 @@ class PatPatient extends Model
         'org_id' => 'integer',
         'dept_id' => 'integer',
         'version' => 'integer',
+        'focus' => 'boolean',
     ];
 }
