@@ -47,7 +47,7 @@ class ConsultationListTest extends TestCase
         $this->assertNotContains((string) $accepted->id, $ids);
     }
 
-    public function test_scope为MINE时只返回当前用户已接单的会诊(): void
+    public function test_scope为_min_e时只返回当前用户已接单的会诊(): void
     {
         [$viewer, , $accepted] = $this->seedThreeRows();
         $otherDoctor = $this->makeUser();
@@ -64,7 +64,7 @@ class ConsultationListTest extends TestCase
         $this->assertSame((string) $accepted->id, $response->json('data.list.0.id'));
     }
 
-    public function test_scope为ALL时不过滤承接状态(): void
+    public function test_scope为_al_l时不过滤承接状态(): void
     {
         [$viewer] = $this->seedThreeRows();
 
@@ -73,7 +73,7 @@ class ConsultationListTest extends TestCase
         $response->assertStatus(200)->assertJsonPath('data.total', 3);
     }
 
-    public function test_assignmentStatus筛选优先于scope(): void
+    public function test_assignment_status筛选优先于scope(): void
     {
         [$viewer] = $this->seedThreeRows();
 
@@ -94,7 +94,7 @@ class ConsultationListTest extends TestCase
         $byTitle->assertStatus(200)->assertJsonPath('data.total', 2);
     }
 
-    public function test_waitingOver只返回已超时未接单(): void
+    public function test_waiting_over只返回已超时未接单(): void
     {
         [$viewer, $pending] = $this->seedThreeRows();
 
@@ -111,7 +111,7 @@ class ConsultationListTest extends TestCase
         $this->assertNotContains((string) $pending->id, $ids);
     }
 
-    public function test_slaStatus按队列时限实时计算(): void
+    public function test_sla_status按队列时限实时计算(): void
     {
         $org = $this->makeOrg();
         $dept = $this->makeDept($org);
@@ -181,7 +181,7 @@ class ConsultationListTest extends TestCase
         $this->assertCount(1, $response->json('data.list'));
     }
 
-    public function test_pageSize超过上限返回422(): void
+    public function test_page_size超过上限返回422(): void
     {
         $viewer = $this->makeUser();
 

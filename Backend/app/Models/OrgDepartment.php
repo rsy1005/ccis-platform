@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * 科室（org_department）。会诊接口只读名称，不提供维护入口。
+ * 床位模块的 deptId / deptName 取自本表 id / name；sort_no 为床位/科室列表排序字段。
  */
 class OrgDepartment extends Model
 {
@@ -22,5 +23,6 @@ class OrgDepartment extends Model
         'code',
         'type',
         'status',
+        'sort_no',
     ];
 }
