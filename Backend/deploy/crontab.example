@@ -1,0 +1,3 @@
+# 调度器：Laravel schedule 每分钟触发一次
+# 放置：crontab -e -u www-data
+* * * * * cd /data/www/eccis && php artisan schedule:run >> /dev/null 2>&1

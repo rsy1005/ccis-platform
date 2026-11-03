@@ -66,8 +66,11 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => 90,
-            'block_for' => null,
+            // 任务执行超过该秒数仍未完工，会被别的 worker 重新取出：
+            // 必须大于最长的任务 timeout（export 类最长 1800s），否则会重复执行
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 1900),
+            // 队列空闲时阻塞等待，避免 worker 空转轮询
+            'block_for' => 5,
             'after_commit' => false,
         ],
 

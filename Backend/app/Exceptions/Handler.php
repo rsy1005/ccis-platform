@@ -138,6 +138,13 @@ class Handler extends ExceptionHandler
             return Result::error(ResponseCode::DATABASE_ERROR);
         }
 
+        // Redis 连接异常：基础设施故障，单独给 50006，便于前端与告警区分
+        if ($this->isRedisUnavailable($e)) {
+            $this->logException($request, $e, 'Redis连接失败');
+
+            return Result::error(ResponseCode::REDIS_CONNECTION_FAILED);
+        }
+
         // 路由不存在
         if ($e instanceof NotFoundHttpException) {
             return Result::error(
@@ -164,6 +171,21 @@ class Handler extends ExceptionHandler
         $this->logException($request, $e, '系统异常');
 
         return Result::error(ResponseCode::SYSTEM_ERROR);
+    }
+
+    /**
+     * 是否为 Redis 连接类故障。
+     *
+     * predis 抛 Predis\Connection\ConnectionException；装了 phpredis 扩展的环境
+     * 抛 RedisException。两者都归到 50006（Redis连接失败）。
+     */
+    private function isRedisUnavailable(Throwable $e): bool
+    {
+        if ($e instanceof \Predis\Connection\ConnectionException) {
+            return true;
+        }
+
+        return class_exists(\RedisException::class) && $e instanceof \RedisException;
     }
 
     /**
