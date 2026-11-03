@@ -11,6 +11,9 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\Org\DepartmentCommandController;
+use App\Http\Controllers\Org\DepartmentQueryController;
+use App\Http\Controllers\Org\DepartmentWorkflowController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
@@ -160,5 +163,19 @@ Route::prefix('v1')->group(function () {
         Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
         // 4.3.7 重置密码
         Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
+
+        // ========== 科室管理（接口文档 06 §4.13） ==========
+        // 4.13.1 科室列表
+        Route::get('/departments', [DepartmentQueryController::class, 'index']);
+        // 4.13.1 科室详情
+        Route::get('/departments/{id}', [DepartmentQueryController::class, 'show'])->whereNumber('id');
+        // 4.13.1 新增科室
+        Route::post('/orgs/{orgId}/departments', [DepartmentCommandController::class, 'store'])->whereNumber('orgId');
+        // 4.13.1 修改科室
+        Route::put('/departments/{id}', [DepartmentCommandController::class, 'update'])->whereNumber('id');
+        // 4.13.1 停用科室
+        Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
+        // 4.13.2 启用/停用科室
+        Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
     });
 });

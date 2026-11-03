@@ -22,12 +22,20 @@ class UpdateUserRequest extends BaseRequest
             'gender' => ['sometimes', 'nullable', 'string', 'in:' . implode(',', Gender::values())],
             'jobTitle' => ['sometimes', 'nullable', 'string', 'max:64'],
             'occupation' => ['sometimes', 'nullable', 'string', 'in:' . implode(',', Occupation::values())],
-            'deptId' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'deptId' => ['sometimes', 'nullable', 'integer', 'min:1', 'exists:org_department,id'],
             'workArea' => ['sometimes', 'nullable', 'string', 'max:64'],
             'defaultRoute' => ['sometimes', 'nullable', 'string', 'max:128'],
             // roleIds：不传不改，传空数组清空，传非空重建
             'roleIds' => ['sometimes', 'array'],
-            'roleIds.*' => ['integer', 'min:1'],
+            'roleIds.*' => ['integer', 'min:1', 'exists:sys_role,id'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'deptId.exists' => '所属科室不存在',
+            'roleIds.*.exists' => '角色不存在',
         ];
     }
 }

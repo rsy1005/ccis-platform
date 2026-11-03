@@ -5,7 +5,7 @@ namespace App\Services\User;
 use App\Enums\ResponseCode;
 use App\Enums\Sys\UserStatus;
 use App\Exceptions\BusinessException;
-use App\Models\SysUser;
+use App\Models\User;
 use App\Support\Context\RequestContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +22,7 @@ class UserStatusService
      */
     public function toggle(string $userId, string $targetStatus): array
     {
-        $user = SysUser::query()->lockForUpdate()->find((int) $userId);
+        $user = User::query()->lockForUpdate()->find((int) $userId);
 
         if ($user === null) {
             throw new BusinessException('人员不存在', ResponseCode::DATA_NOT_FOUND);
