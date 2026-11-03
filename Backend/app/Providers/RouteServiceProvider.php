@@ -32,14 +32,6 @@ class RouteServiceProvider extends ServiceProvider
                 ->group(base_path('routes/api.php'));
 
             /*
-             * 业务接口 v1：/api/v1（登录、会诊、床旁设备、预警、消息等）。
-             * api.php 只保留接入与急救调度，业务端点按模块拆分到 api_v1.php。
-             */
-            Route::middleware('api')
-                ->prefix(config('project.api.prefix', 'api').'/v1')
-                ->group(base_path('routes/api_v1.php'));
-
-            /*
              * 内部服务接口：/internal/v1，仅服务间调用。
              * 鉴权统一在路由组上挂 service.token，避免某个内部路由漏挂；
              * 前缀由 routes/internal.php 内的 version 分组给出。

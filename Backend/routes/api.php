@@ -142,4 +142,16 @@ Route::prefix('v1')->group(function () {
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
     });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    |----------------------------------------------------------------------
+    |
+    | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
+    |
+    */
+    require __DIR__.'/modules/device.php';
+    require __DIR__.'/modules/warning.php';
+    require __DIR__.'/modules/message.php';
 });
