@@ -27,6 +27,7 @@ use App\Http\Controllers\Org\DepartmentWorkflowController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Vehicle\VehicleQueryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -251,5 +252,32 @@ Route::prefix('v1')->group(function () {
         // 非数字 ID 走参数错误（422/10001）而非路由级 404
         // —— 参数路由统一放最后，避免通配吞掉上面的静态路径
         Route::get('/beds/{id}/devices', [BedDeviceQueryController::class, 'devices']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 车辆监控（接口文档 01 §4.5）
+    |----------------------------------------------------------------------
+    |
+    | 台账、排班、轨迹、车载设备均为只读；写入走 /internal/v1（routes/internal.php）。
+    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
+    | 页面级权限暂缓（agent.md 第二节「RBAC 暂缓」口径一致）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.5.1 车辆台账列表查询
+        Route::get('/vehicles', [VehicleQueryController::class, 'list']);
+
+        // 4.5.2 车辆详情查询；非数字 ID 走路由 404，避免 pgsql bigint 类型转换 500
+        Route::get('/vehicles/{id}', [VehicleQueryController::class, 'detail'])->whereNumber('id');
+
+        // 4.5.3 班组排班查询
+        Route::get('/vehicles/{id}/shifts', [VehicleQueryController::class, 'shifts'])->whereNumber('id');
+
+        // 4.5.4 车辆轨迹查询回放
+        Route::get('/vehicles/{id}/track', [VehicleQueryController::class, 'track'])->whereNumber('id');
+
+        // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
+        Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
     });
 });

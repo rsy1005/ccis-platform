@@ -19,6 +19,3 @@
 |   （暂无）
 |
 */
-
-// 车辆监控（接口文档 01 §4.5）
-require __DIR__.'/modules/vehicle.php';
