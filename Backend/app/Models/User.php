@@ -72,7 +72,40 @@ class User extends Authenticatable implements JWTSubject
         'status',
         'employment_status',
         'last_login_at',
+        'created_by',
+        'updated_by',
     ];
+
+    /**
+     * 角色（spatie 多态 pivot：sys_user_role，model_type 恒为 user）。
+     */
+    public function roles()
+    {
+        return $this->belongsToMany(
+            SysRole::class,
+            'sys_user_role',
+            'user_id',
+            'role_id'
+        )->wherePivot('model_type', 'user');
+    }
+
+    /** 所属机构（org_organization） */
+    public function org()
+    {
+        return $this->belongsTo(OrgOrganization::class, 'org_id');
+    }
+
+    /** 所属科室（org_department） */
+    public function dept()
+    {
+        return $this->belongsTo(OrgDepartment::class, 'dept_id');
+    }
+
+    /** 刷新令牌（sys_refresh_token） */
+    public function refreshTokens()
+    {
+        return $this->hasMany(SysRefreshToken::class, 'user_id');
+    }
 
     /**
      * The attributes that should be hidden for serialization.

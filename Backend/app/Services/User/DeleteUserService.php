@@ -4,7 +4,7 @@ namespace App\Services\User;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\SysUser;
+use App\Models\User;
 use App\Support\Context\RequestContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +22,7 @@ class DeleteUserService
      */
     public function delete(string $id): array
     {
-        $user = SysUser::withTrashed()->lockForUpdate()->find((int) $id);
+        $user = User::withTrashed()->lockForUpdate()->find((int) $id);
 
         if ($user === null) {
             throw new BusinessException('人员不存在', ResponseCode::DATA_NOT_FOUND);
