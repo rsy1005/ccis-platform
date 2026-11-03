@@ -204,7 +204,7 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    | 床旁设备 / 院内早期预警 / 统一消息 / 科室监控（接口文档 02）
     |----------------------------------------------------------------------
     |
     | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
@@ -213,6 +213,7 @@ Route::prefix('v1')->group(function () {
     require __DIR__.'/modules/device.php';
     require __DIR__.'/modules/warning.php';
     require __DIR__.'/modules/message.php';
+    require __DIR__.'/modules/department-monitor.php';
 
     /*
     |----------------------------------------------------------------------
