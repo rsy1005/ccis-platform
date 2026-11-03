@@ -79,4 +79,43 @@ final class CacheKey
     {
         return self::make('lock', $key);
     }
+
+    /**
+     * 单个访问令牌的吊销标记（退出登录、单点注销）。
+     *
+     * 键存在即视为已吊销；TTL 取令牌剩余有效期，过期后自然不再需要。
+     */
+    public static function revokedToken(string $jti): string
+    {
+        return self::make('auth', 'token', 'revoked', $jti);
+    }
+
+    /**
+     * 按用户整体吊销（停用账号、重置密码）：该用户此前的令牌一律失效。
+     */
+    public static function revokedUser(int|string $userId): string
+    {
+        return self::make('auth', 'token', 'user', (string) $userId);
+    }
+
+    /**
+     * 登录失败计数（账号锁定用，阈值与锁定时长读系统设置）。
+     *
+     * 键存在且计数达阈值即拒绝登录；登录成功后必须 forget。
+     */
+    public static function loginAttempt(string $username): string
+    {
+        return self::make('auth', 'login', 'attempt', trim($username));
+    }
+
+    /**
+     * 接口幂等键：同一 scope 下同一 key 的重复提交只生效一次。
+     *
+     * scope 用「模块 + 动作」，如 `trf:create`；key 优先取客户端
+     * `Idempotency-Key`，缺省时由服务端按业务键（单号、来源记录号）派生。
+     */
+    public static function idempotency(string $scope, string $key): string
+    {
+        return self::make('idem', $scope, $key);
+    }
 }

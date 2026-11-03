@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Str;
-
 return [
 
     /*
@@ -119,13 +117,38 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Redis（Valkey，Redis 协议兼容）
+    |--------------------------------------------------------------------------
+    |
+    | 只承担五类能力：短 TTL 统计缓存、并发锁、幂等键、Token 吊销/账号锁定、
+    | 队列驱动。业务数据（患者、床位、转诊单等）不进 Redis，PostgreSQL 是唯一
+    | 真值源。
+    |
+    | 库号分工：
+    |   default(database 0)：队列 + 锁 + 幂等键 —— 重启/清理缓存时不能连带清掉；
+    |   cache(database 1)  ：缓存 —— 允许整库清空后回源。
+    |
+    */
+
     'redis' => [
 
-        'client' => env('REDIS_CLIENT', 'phpredis'),
+        // 服务器未装 phpredis 扩展，统一走 predis（composer.json 已固定 ^2.0）
+        'client' => env('REDIS_CLIENT', 'predis'),
 
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),
-            'prefix' => env('REDIS_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_database_'),
+
+            // 部署隔离前缀，形如 eccis-dev:（含分隔符）。单套部署留空：
+            // 键的层级已由 CacheKey 给出，这里只用于同一台 Valkey 上的多环境隔离。
+            'prefix' => env('REDIS_PREFIX', ''),
+
+            // 内网服务连不上时要尽快失败，不能把请求拖住等 TCP 超时
+            'parameters' => [
+                'timeout' => (float) env('REDIS_TIMEOUT', 2),
+                'read_write_timeout' => (float) env('REDIS_READ_TIMEOUT', 3),
+            ],
         ],
 
         'default' => [

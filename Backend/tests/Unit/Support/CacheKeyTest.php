@@ -27,4 +27,16 @@ class CacheKeyTest extends TestCase
     {
         $this->assertSame('eccis:permission:user:9', CacheKey::permission(9));
     }
+
+    public function test_令牌吊销与登录失败键(): void
+    {
+        $this->assertSame('eccis:auth:token:revoked:abc123', CacheKey::revokedToken('abc123'));
+        $this->assertSame('eccis:auth:token:user:9', CacheKey::revokedUser(9));
+        $this->assertSame('eccis:auth:login:attempt:admin', CacheKey::loginAttempt(' admin '));
+    }
+
+    public function test_幂等键带作用域避免不同动作互相覆盖(): void
+    {
+        $this->assertSame('eccis:idem:trf:create:20261103001', CacheKey::idempotency('trf:create', '20261103001'));
+    }
 }

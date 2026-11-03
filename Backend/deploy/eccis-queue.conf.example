@@ -1,0 +1,23 @@
+; 队列 worker（supervisor 常驻）
+;
+; 放置位置：/etc/supervisor/conf.d/eccis-queue.conf
+; 生效：supervisorctl reread && supervisorctl update
+;
+; 县级并发量小，1~2 个进程即可。export 是长任务（最长 1800s），
+; 如果导出把 ingest/notify 堵住，再单独起第二个 program 只跑 export。
+
+[program:eccis-queue]
+process_name=%(program_name)s_%(process_num)02d
+command=php /data/www/eccis/artisan queue:work redis --queue=ingest,notify,export,audit,default --sleep=1 --tries=3 --max-time=3600
+directory=/data/www/eccis
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+numprocs=2
+redirect_stderr=true
+stdout_logfile=/data/www/eccis/storage/logs/queue-worker.log
+stdout_logfile_maxbytes=50MB
+stdout_logfile_backups=7
+stopwaitsecs=3600
