@@ -13,6 +13,11 @@ use RuntimeException;
  */
 class BusinessException extends RuntimeException
 {
+    /**
+     * @param  int  $httpStatus  HTTP 状态码；缺省 400。
+     *                             枚举里的 httpStatus() 映射是「推荐值」，
+     *                             各模块按接口文档约定显式指定，避免一处改动波及已交付接口的对外契约。
+     */
     public function __construct(
         string $message,
         public readonly ResponseCode $codeEnum = ResponseCode::BUSINESS_ERROR,
