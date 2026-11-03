@@ -24,6 +24,8 @@ use App\Http\Controllers\Bed\BedReservedQueryController;
 use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorIcuAlertsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionsController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
 use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
@@ -373,5 +375,11 @@ Route::prefix('v1')->group(function () {
 
         // 4.2.3 获取科室运行概况
         Route::get('/departments', [DepartmentMonitorDepartmentsController::class, 'index']);
+
+        // 4.2.4 获取 ICU 预警筛查列表
+        Route::get('/icu-alerts', [DepartmentMonitorIcuAlertsController::class, 'index']);
+
+        // 4.2.5 获取待预测与干预记录
+        Route::get('/interventions', [DepartmentMonitorInterventionsController::class, 'index']);
     });
 });
