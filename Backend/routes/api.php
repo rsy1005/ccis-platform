@@ -5,6 +5,13 @@ use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\IngestController;
+use App\Http\Controllers\Bed\BedAlertQueryController;
+use App\Http\Controllers\Bed\BedDetailQueryController;
+use App\Http\Controllers\Bed\BedDeviceQueryController;
+use App\Http\Controllers\Bed\BedListQueryController;
+use App\Http\Controllers\Bed\BedQueryController;
+use App\Http\Controllers\Bed\BedReservedQueryController;
+use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskQueryController;
@@ -13,6 +20,9 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\User\UserCommandController;
+use App\Http\Controllers\User\UserQueryController;
+use App\Http\Controllers\User\UserWorkflowController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -153,5 +163,60 @@ Route::prefix('v1')->group(function () {
 
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
+
+        // ========== 人员管理 ==========
+        // 4.3.1 医务人员列表
+        Route::get('/users', [UserQueryController::class, 'index']);
+        // 4.3.2 创建医务人员账号
+        Route::post('/users', [UserCommandController::class, 'store']);
+        // 4.3.3 获取人员详情
+        Route::get('/users/{userId}', [UserQueryController::class, 'show']);
+        // 4.3.4 更新人员信息
+        Route::put('/users/{userId}', [UserWorkflowController::class, 'update']);
+        // 4.3.5 启用/停用账号
+        Route::put('/users/{userId}/status', [UserWorkflowController::class, 'status']);
+        // 4.3.6 删除人员（软删除）
+        Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
+        // 4.3.7 重置密码
+        Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床位监控模块（接口文档 3.4）
+    |----------------------------------------------------------------------
+    |
+    | 床位总览/汇总/列表/详情/告警/预留/绑定设备 8 个查询接口。
+    | /beds/{id} 等参数路由必须注册在 /beds/stats 等静态路由之后，
+    | 否则静态路径会被 {id} 通配吞掉。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 获取床位总览统计（4.3.1）
+        Route::get('/beds/stats', [BedQueryController::class, 'stats']);
+
+        // 获取危重事件告警（4.3.6）
+        Route::get('/beds/alerts', [BedAlertQueryController::class, 'list']);
+
+        // 获取医院床位汇总（4.3.2）
+        Route::get('/beds/hospitals', [BedSummaryQueryController::class, 'hospitals']);
+
+        // 获取科室床位汇总（4.3.3）
+        Route::get('/beds/departments', [BedSummaryQueryController::class, 'departments']);
+
+        // 获取床位列表（4.3.4）
+        Route::get('/beds', [BedListQueryController::class, 'list']);
+
+        // 获取预留床位列表（4.3.7）
+        Route::get('/beds/reserved', [BedReservedQueryController::class, 'reserved']);
+
+        // 获取床位监护详情（4.3.5）；详情路由限制数字：非数字 ID 走路由 404，
+        // 避免 pgsql bigint 类型转换 500
+        Route::get('/beds/{id}', [BedDetailQueryController::class, 'detail'])->whereNumber('id');
+
+        // 获取床位绑定设备列表（4.3.8）；{id} 的数字校验在 BedDeviceListRequest，
+        // 非数字 ID 走参数错误（422/10001）而非路由级 404
+        // —— 参数路由统一放最后，避免通配吞掉上面的静态路径
+        Route::get('/beds/{id}/devices', [BedDeviceQueryController::class, 'devices']);
     });
 });
