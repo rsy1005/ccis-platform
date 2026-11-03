@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\IngestController;
@@ -97,7 +98,7 @@ Route::prefix('v1')->group(function () {
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
     | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
-    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始。
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
@@ -118,6 +119,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.6 开始会诊
         Route::post('/consultations/{id}/start', [ConsultationWorkflowController::class, 'start'])->whereNumber('id');
+
+        // 4.3.7 结束会诊
+        Route::post('/consultations/{id}/finish', [ConsultationFinishController::class, 'finish'])->whereNumber('id');
     });
 
     /*
