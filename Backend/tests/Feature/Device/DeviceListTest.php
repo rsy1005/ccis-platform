@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Device;
 
-use App\Models\BedBed;
+use App\Models\Bed;
 use App\Models\DevDevice;
 use App\Models\OrgDepartment;
 use App\Models\OrgOrganization;
@@ -59,7 +59,7 @@ class DeviceListTest extends TestCase
     {
         $org = OrgOrganization::factory()->create();
         $dept = OrgDepartment::factory()->create(['org_id' => $org->id]);
-        $bed = BedBed::factory()->create(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $bed = Bed::factory()->create(['org_id' => $org->id, 'dept_id' => $dept->id]);
         $patient = PatPatient::factory()->create();
         $device = DevDevice::factory()->create([
             'device_type' => 'MONITOR',
@@ -99,7 +99,7 @@ class DeviceListTest extends TestCase
         $orgA = OrgOrganization::factory()->create();
         $orgB = OrgOrganization::factory()->create();
         $dept = OrgDepartment::factory()->create(['org_id' => $orgA->id]);
-        $bed = BedBed::factory()->create(['org_id' => $orgA->id, 'dept_id' => $dept->id]);
+        $bed = Bed::factory()->create(['org_id' => $orgA->id, 'dept_id' => $dept->id]);
         $hit = DevDevice::factory()->create(['org_id' => $orgA->id, 'dept_id' => $dept->id, 'bed_id' => $bed->id]);
         DevDevice::factory()->create(['org_id' => $orgB->id]);
 

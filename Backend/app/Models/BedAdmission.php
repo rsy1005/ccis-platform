@@ -3,17 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\SoftDeletes;
-
-/**
- * 在院占用（bed_admission）。
- */
-class BedAdmission extends Model
-{
-    use HasFactory, SoftDeletes;
-
-    protected $table = 'bed_admission';
-
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -26,7 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class BedAdmission extends Model
 {
-    use SoftDeletes;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'bed_admission';
 
@@ -83,10 +72,9 @@ class BedAdmission extends Model
     protected $casts = [
         'admitted_at' => 'datetime',
         'discharged_at' => 'datetime',
-        'version' => 'integer',
-    ];
         'latest_vital_at' => 'datetime',
         'synced_at' => 'datetime',
+        'version' => 'integer',
     ];
 
     public function bed(): BelongsTo

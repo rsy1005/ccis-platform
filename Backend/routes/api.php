@@ -192,6 +192,9 @@ Route::prefix('v1')->group(function () {
     require __DIR__.'/modules/device.php';
     require __DIR__.'/modules/warning.php';
     require __DIR__.'/modules/message.php';
+
+    /*
+    |----------------------------------------------------------------------
     | 床位监控模块（接口文档 3.4）
     |----------------------------------------------------------------------
     |

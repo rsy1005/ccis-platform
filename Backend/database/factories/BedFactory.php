@@ -5,9 +5,9 @@ namespace Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\BedBed>
+ * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Bed>
  */
-class BedBedFactory extends Factory
+class BedFactory extends Factory
 {
     /**
      * @return array<string, mixed>
