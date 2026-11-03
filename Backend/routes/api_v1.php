@@ -16,9 +16,8 @@
 |   quality / support / handover
 |
 | 已注册模块（随开发进度补充）：
-|   （暂无）
+|   consultation —— 远程会诊 4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情
 |
 */
 
-// 新模块示例：
-// require __DIR__.'/modules/dispatch.php';
+require __DIR__.'/modules/consultation.php';

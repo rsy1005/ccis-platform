@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Consultation\Room\GuzzleRoomClient;
+use App\Services\Consultation\Room\RoomClientInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 
@@ -12,7 +14,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // 会诊室客户端：接口与实现分离，测试替换成假实现即可断开真实网络
+        $this->app->singleton(RoomClientInterface::class, GuzzleRoomClient::class);
     }
 
     /**
