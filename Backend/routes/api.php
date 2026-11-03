@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\Auth\AuthController;
-use App\Http\Controllers\Api\Consultation\ConsultationController;
+use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
 use App\Http\Controllers\Bed\BedDetailQueryController;
@@ -94,18 +96,28 @@ Route::prefix('v1')->group(function () {
     | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
-    | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情。
+    | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
         // 4.3.1 会诊单列表查询
-        Route::get('/consultations', [ConsultationController::class, 'index']);
+        Route::get('/consultations', [ConsultationQueryController::class, 'index']);
 
         // 4.3.2 发起远程会诊
-        Route::post('/consultations', [ConsultationController::class, 'store']);
+        Route::post('/consultations', [ConsultationCommandController::class, 'store']);
 
         // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
-        Route::get('/consultations/{id}', [ConsultationController::class, 'show'])->whereNumber('id');
+        Route::get('/consultations/{id}', [ConsultationQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.3.4 修改会诊单
+        Route::put('/consultations/{id}', [ConsultationCommandController::class, 'update'])->whereNumber('id');
+
+        // 4.3.5 会诊接单/分派
+        Route::post('/consultations/{id}/accept', [ConsultationWorkflowController::class, 'accept'])->whereNumber('id');
+
+        // 4.3.6 开始会诊
+        Route::post('/consultations/{id}/start', [ConsultationWorkflowController::class, 'start'])->whereNumber('id');
     });
 
     /*

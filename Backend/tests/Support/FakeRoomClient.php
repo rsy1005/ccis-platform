@@ -15,6 +15,9 @@ class FakeRoomClient implements RoomClientInterface
     /** @var array<int, array<string, mixed>> 每次建房的入参 */
     public array $calls = [];
 
+    /** @var array<int, string> 每次结束房间的 sessionId */
+    public array $deleted = [];
+
     public bool $ok = true;
 
     public ?string $ownerJoinUrl = 'http://localhost:5173/#/join/sess-test?ownerTicket=ticket';
@@ -46,5 +49,19 @@ class FakeRoomClient implements RoomClientInterface
             ],
             'error' => null,
         ];
+    }
+
+    /**
+     * @return array{ok: bool, data: array<string, mixed>, error: ?string}
+     */
+    public function deleteRoom(string $sessionId): array
+    {
+        $this->deleted[] = $sessionId;
+
+        if (! $this->ok) {
+            return ['ok' => false, 'data' => [], 'error' => $this->error];
+        }
+
+        return ['ok' => true, 'data' => ['sessionId' => $sessionId, 'status' => 'ended'], 'error' => null];
     }
 }

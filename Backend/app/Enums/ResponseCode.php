@@ -138,7 +138,10 @@ enum ResponseCode: int
     // 远程会诊模块（接口文档 01 §2.5）：
     // 40010 兼用作「会诊申请已被他人承接」——PHP backed enum 不允许同值双 case，
     // 该场景复用本 case 并覆写 msg / data.currentAssignee（取舍见代码修改记录 2026-11-03）；
-    // 40011 转交待确认期间不允许接单或再次转交，留待承接类接口开发时新增。
+    // 接口文档 01 §2.5 约定该场景返回 409，故本 case 的 HTTP 状态映射为 409。
+    /** 转交待确认期间不允许接单或再次转交（接口文档 01 §2.5） */
+    case HANDOVER_PENDING = 40011;
+
     /** 目标科室未配置值班队列（DUTY_QUEUE_NOT_CONFIGURED，接口文档 01 §2.5） */
     case DUTY_QUEUE_NOT_CONFIGURED = 40020;
 
@@ -258,6 +261,7 @@ enum ResponseCode: int
             self::ALREADY_FINISHED => '已完成不可修改',
             self::DUPLICATE_SUBMISSION => '请勿重复提交',
             self::BUSINESS_RULE_EXCEEDED => '超出业务规则限制',
+            self::HANDOVER_PENDING => '转交待确认期间不允许接单或再次转交',
             self::DUTY_QUEUE_NOT_CONFIGURED => '该科室未配置值班队列',
             self::WECHAT_API_ERROR => '微信接口异常',
             self::ALIPAY_API_ERROR => '支付宝接口异常',
@@ -324,7 +328,8 @@ enum ResponseCode: int
             // 业务段：默认 400，状态/重复类冲突按接口约定返回 409
             self::BUSINESS_STATE_FORBIDDEN,
             self::ALREADY_FINISHED,
-            self::DUPLICATE_SUBMISSION => 409,
+            self::DUPLICATE_SUBMISSION,
+            self::HANDOVER_PENDING => 409,
             self::BUSINESS_ERROR,
             self::APPROVAL_REJECTED,
             self::INSUFFICIENT_STOCK,
