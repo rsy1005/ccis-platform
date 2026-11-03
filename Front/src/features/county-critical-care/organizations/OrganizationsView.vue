@@ -167,58 +167,52 @@ void loadOrgs()
 
 <template>
   <section v-loading="loading" class="feature-page org-view">
-    <!-- 顶部标题 -->
+    <!-- 顶部标题 + 筛选 -->
     <header class="org-header">
       <div class="org-header__title">
         <h1 class="page-title">协作机构</h1>
-        <p class="org-header__subtitle">
-          共 {{ total }} 家 · 层级 <strong>华西医院 → 市县两级 → 乡镇 → 村</strong> ·
-          全周期协作网络视图
-        </p>
+      </div>
+      <div class="org-filters">
+        <el-input
+          v-model="keyword"
+          class="org-filters__search"
+          clearable
+          placeholder="机构名称 / 简称 / 地区"
+          @input="searchDebounced"
+          @keyup.enter="searchNow"
+        />
+        <el-select
+          v-model="level"
+          class="org-filters__select"
+          placeholder="全部级别"
+          clearable
+          @change="searchNow"
+        >
+          <el-option
+            v-for="item in ORG_LEVEL_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+        <el-select
+          v-model="verifyStatus"
+          class="org-filters__select"
+          placeholder="全部核实状态"
+          clearable
+          @change="searchNow"
+        >
+          <el-option
+            v-for="item in ORG_VERIFY_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+        <el-button @click="searchNow">查询</el-button>
+        <el-button @click="resetFilters">重置</el-button>
       </div>
     </header>
-
-    <!-- 机构筛选 -->
-    <div class="org-filters">
-      <el-input
-        v-model="keyword"
-        class="org-filters__search"
-        clearable
-        placeholder="机构名称 / 简称 / 地区"
-        @input="searchDebounced"
-        @keyup.enter="searchNow"
-      />
-      <el-select
-        v-model="level"
-        class="org-filters__select"
-        placeholder="全部级别"
-        clearable
-        @change="searchNow"
-      >
-        <el-option
-          v-for="item in ORG_LEVEL_OPTIONS"
-          :key="item.value"
-          :label="item.label"
-          :value="item.value"
-        />
-      </el-select>
-      <el-select
-        v-model="verifyStatus"
-        class="org-filters__select"
-        placeholder="全部核实状态"
-        clearable
-        @change="searchNow"
-      >
-        <el-option
-          v-for="item in ORG_VERIFY_OPTIONS"
-          :key="item.value"
-          :label="item.label"
-          :value="item.value"
-        />
-      </el-select>
-      <el-button @click="searchNow">查询</el-button>
-      <el-button @click="resetFilters">重置</el-button>
-    </div>
 
     <!-- 机构列表（服务端分页） -->
     <div class="org-list">

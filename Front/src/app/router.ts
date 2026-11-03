@@ -100,6 +100,27 @@ const routes: RouteRecordRaw[] = [
               import('@/features/county-critical-care/grassroots-consultation/GrassrootsConsultationView.vue'),
             meta: { title: '基层会诊', topNav: 'critical', icon: 'FirstAidKit' },
           },
+          {
+            path: 'grassroots/:id/room',
+            name: 'grassroots-consultation-room',
+            component: () =>
+              import('@/features/emergency-dispatch/remote-consultation/ConsultationRoomView.vue'),
+            meta: { title: '会诊界面', topNav: 'critical', icon: 'FirstAidKit' },
+          },
+          {
+            path: 'create',
+            name: 'consultations-create',
+            component: () =>
+              import('@/features/emergency-dispatch/remote-consultation/ConsultationCreateView.vue'),
+            meta: { title: '发起会诊', topNav: 'emergency', icon: 'MapLocation' },
+          },
+          {
+            path: ':id/room',
+            name: 'consultation-room',
+            component: () =>
+              import('@/features/emergency-dispatch/remote-consultation/ConsultationRoomView.vue'),
+            meta: { title: '会诊界面', topNav: 'emergency', icon: 'MapLocation' },
+          },
         ],
       },
       // 交班中心
@@ -249,6 +270,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '医院转诊', topNav: 'critical', icon: 'FirstAidKit' },
       },
       {
+        path: 'transfers/:id',
+        name: 'transfer-detail',
+        component: () =>
+          import('@/features/county-critical-care/hospital-transfer/TransferDetailView.vue'),
+        meta: { title: '转诊详情', topNav: 'critical', hideInNav: true },
+      },
+      {
         path: 'beds',
         name: 'beds',
         component: () => import('@/features/county-critical-care/bed-overview/BedOverviewView.vue'),
@@ -380,12 +408,12 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
-  // 3D 态势地图（独立全屏页，无布局）
+  // 监控大屏（独立全屏页，无布局）
   {
     path: '/gis-map',
     name: 'gis-map',
     component: () => import('@/features/gis-map/GisMapView.vue'),
-    meta: { title: '3D 态势地图' },
+    meta: { title: '监控大屏' },
   },
   {
     path: '/:pathMatch(.*)*',

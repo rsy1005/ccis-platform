@@ -1,6 +1,8 @@
 import type {
   CaseRecord,
+  ConsultationOpinion,
   DispatchRecord,
+  ExaminationRecord,
   MedicationRecord,
   NewsLevel,
   NewsRecord,
@@ -8,12 +10,14 @@ import type {
   PatientDetail,
   PatientScore,
   PatientVitalSigns,
+  PendingItem,
   PrehospitalRecord,
   ReferralRecord,
+  TreatmentRecord,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { mockDelay } from '@/mocks/mock-delay'
-import { mockPatientList } from '@/mocks/patient-mock'
+import { findRegisteredProfile, mockPatientList } from '@/mocks/patient-mock'
 import { findWarningPatient } from '@/mocks/warning-patient-mock'
 
 /**
@@ -198,8 +202,24 @@ const vitalSignsSamples: Record<number, PatientVitalSigns> = {
   },
 }
 
-export async function mockPatientVitalSigns(id: number): Promise<PatientVitalSigns> {
+function hasMeasuredVitalSigns(vitalSigns: PatientVitalSigns) {
+  return [
+    vitalSigns.temperature,
+    vitalSigns.heartRate,
+    vitalSigns.respiratoryRate,
+    vitalSigns.systolicPressure,
+    vitalSigns.diastolicPressure,
+    vitalSigns.oxygenSaturation,
+  ].some((value) => value !== undefined)
+}
+
+export async function mockPatientVitalSigns(id: number): Promise<PatientVitalSigns | null> {
   await mockDelay(250)
+  // 登记页创建的患者优先返回登记时录入的体征；未录入时返回空，避免展示演示体征。
+  const profile = findRegisteredProfile(id)
+  if (profile) {
+    return hasMeasuredVitalSigns(profile.vitalSigns) ? { ...profile.vitalSigns } : null
+  }
   const sample = vitalSignsSamples[id]
   if (sample) {
     return { ...sample }
@@ -216,6 +236,26 @@ export async function mockPatientVitalSigns(id: number): Promise<PatientVitalSig
   }
 }
 
+/** 登记时填写的症状与情况补充，生成一条院前登记病程，保证详情能回查。 */
+function registeredCaseRecord(id: number): CaseRecord | null {
+  const profile = findRegisteredProfile(id)
+  if (!profile) {
+    return null
+  }
+  const parts = [
+    profile.symptoms.length > 0 ? `现场症状：${profile.symptoms.join('、')}` : '',
+    profile.note ? `情况补充：${profile.note}` : '',
+  ].filter((part) => part.length > 0)
+  return {
+    id: 1,
+    recordedAt: profile.registeredAt,
+    category: '院前登记',
+    title: '院前登记建档',
+    content: parts.join('；') || '院前登记建档，未补充症状与病情描述。',
+    doctorName: '院前登记',
+  }
+}
+
 export async function mockPatientDetail(id: number): Promise<PatientDetail> {
   await mockDelay(300)
   // 先按患者主数据查找；院内预警等页面出现、但不在主数据中的患者回退到预警患者档案
@@ -223,9 +263,12 @@ export async function mockPatientDetail(id: number): Promise<PatientDetail> {
   if (!patient) {
     throw new Error('患者不存在或已被移除。')
   }
+  const registeredRecord = registeredCaseRecord(id)
   return {
     patient,
-    caseRecords: (caseRecords[id] ?? []).map((row) => ({ ...row })),
+    caseRecords: [...(registeredRecord ? [registeredRecord] : []), ...(caseRecords[id] ?? [])].map(
+      (row) => ({ ...row }),
+    ),
     medicationRecords: (medicationRecords[id] ?? []).map((row) => ({ ...row })),
     nursingRecords: (nursingRecords[id] ?? []).map((row) => ({ ...row })),
     patientScores: (patientScores[id] ?? []).map((row) => ({ ...row })),
@@ -291,6 +334,25 @@ export async function mockPrehospitalRecords(id: number): Promise<PrehospitalRec
 
 export async function mockVitalSignsSeries(id: number): Promise<VitalSignsPoint[]> {
   await mockDelay(280)
+  // 登记页创建的患者只展示登记时录入的体征，没有记录时返回空，不生成演示波型。
+  const profile = findRegisteredProfile(id)
+  if (profile) {
+    if (!hasMeasuredVitalSigns(profile.vitalSigns)) {
+      return []
+    }
+    const vitals = profile.vitalSigns
+    return [
+      {
+        measuredAt: vitals.measuredAt ?? profile.registeredAt,
+        temperature: vitals.temperature,
+        heartRate: vitals.heartRate,
+        respiratoryRate: vitals.respiratoryRate,
+        systolicPressure: vitals.systolicPressure,
+        diastolicPressure: vitals.diastolicPressure,
+        oxygenSaturation: vitals.oxygenSaturation,
+      },
+    ]
+  }
   const points: VitalSignsPoint[] = []
   const baseTime = new Date('2026-10-26T10:00:00').getTime()
   const HOUR = 60 * 60 * 1000
@@ -363,6 +425,77 @@ const newsHistories: Record<number, Array<Omit<NewsRecord, 'level'>>> = {
       note: '各项指标大致正常，维持目前治疗。',
     },
   ],
+  1001: [
+    {
+      id: 1,
+      scoredAt: '2026-10-29T09:15:00',
+      score: 6,
+      scorerName: '王芳',
+      note: '胸痛伴大汗，心率 108 次/分，SpO₂ 94%，已通知主管医生并复查心电图。',
+    },
+    {
+      id: 2,
+      scoredAt: '2026-10-29T07:40:00',
+      score: 4,
+      scorerName: '赵敏',
+      note: '主诉胸痛较前缓解，生命体征尚平稳，继续心电监护。',
+    },
+    {
+      id: 3,
+      scoredAt: '2026-10-29T05:20:00',
+      score: 3,
+      scorerName: '赵敏',
+      note: '夜间生命体征平稳，维持现有治疗。',
+    },
+  ],
+  1002: [
+    {
+      id: 1,
+      scoredAt: '2026-10-29T08:30:00',
+      score: 8,
+      scorerName: '王芳',
+      note: '呼吸困难加重，呼吸 28 次/分，SpO₂ 89%，已调整为高流量氧疗并报请医师。',
+    },
+    {
+      id: 2,
+      scoredAt: '2026-10-29T06:10:00',
+      score: 6,
+      scorerName: '赵敏',
+      note: '吸氧下 SpO₂ 92%，呼吸频率增快，加密监测频次。',
+    },
+  ],
+  1009: [
+    {
+      id: 1,
+      scoredAt: '2026-10-29T10:05:00',
+      score: 7,
+      scorerName: '王芳',
+      note: '车载血氧持续偏低，SpO₂ 90%，已加大氧流量并通知接收科室。',
+    },
+    {
+      id: 2,
+      scoredAt: '2026-10-29T09:30:00',
+      score: 5,
+      scorerName: '王芳',
+      note: '转运途中呼吸稍促，SpO₂ 93%，持续心电血氧监护。',
+    },
+  ],
+  1010: [
+    {
+      id: 1,
+      scoredAt: '2026-10-29T11:20:00',
+      score: 5,
+      scorerName: '赵敏',
+      note: '发热伴抽搐后复评，体温 38.6℃，意识恢复，建议儿科会诊。',
+    },
+    {
+      id: 2,
+      scoredAt: '2026-10-29T10:40:00',
+      score: 7,
+      scorerName: '赵敏',
+      note: '抽搐发作后 SpO₂ 短暂下降，体温 39.1℃，已予物理降温及吸氧。',
+    },
+  ],
 }
 
 export async function mockNewsHistory(id: number): Promise<NewsRecord[]> {
@@ -382,4 +515,191 @@ export async function mockNewsHistory(id: number): Promise<NewsRecord[]> {
       note: '生命体征平稳，继续常规监护。',
     },
   ]
+}
+
+/** ---------- 概览扩展：检查 / 处置 / 会诊意见 / 未完成事项 ---------- */
+
+const examinationRecords: Record<number, ExaminationRecord[]> = {
+  1: [
+    {
+      id: 1,
+      examinedAt: '2026-10-26T09:20:00',
+      category: '检查',
+      examName: '床旁心电图复查',
+      departmentName: '急诊心电图室',
+      conclusion: '窦性心律，II、III、aVF 导联 ST 段较前回落，提示病情好转。',
+      status: '已出报告',
+    },
+    {
+      id: 2,
+      examinedAt: '2026-10-26T09:45:00',
+      category: '检验',
+      examName: '心肌损伤标志物复查',
+      departmentName: '检验科',
+      conclusion: 'cTnI 1.6 ng/mL（↑），较前次下降，继续动态复查。',
+      status: '已出报告',
+    },
+    {
+      id: 3,
+      examinedAt: '2026-10-26T10:30:00',
+      category: '检查',
+      examName: '床旁心脏超声',
+      departmentName: '超声科',
+      conclusion: '',
+      status: '待出报告',
+    },
+  ],
+}
+
+export async function mockExaminationRecords(id: number): Promise<ExaminationRecord[]> {
+  await mockDelay(220)
+  const records = examinationRecords[id]
+  if (records) {
+    return records.map((row) => ({ ...row }))
+  }
+  return [
+    {
+      id: 1,
+      examinedAt: '2026-10-26T09:30:00',
+      category: '检验',
+      examName: '血常规',
+      departmentName: '检验科',
+      conclusion: '白细胞计数轻度升高，其余大致正常。',
+      status: '已出报告',
+    },
+  ]
+}
+
+const treatmentRecords: Record<number, TreatmentRecord[]> = {
+  1: [
+    {
+      id: 1,
+      treatedAt: '2026-10-26T09:10:00',
+      category: '氧疗',
+      content: '鼻导管吸氧 3 L/min',
+      operatorName: '王芳',
+      status: '执行中',
+    },
+    {
+      id: 2,
+      treatedAt: '2026-10-26T09:12:00',
+      category: '监护',
+      content: '持续心电、血压、血氧监护',
+      operatorName: '王芳',
+      status: '执行中',
+    },
+    {
+      id: 3,
+      treatedAt: '2026-10-26T08:00:00',
+      category: '用药',
+      content: '阿司匹林肠溶片 300mg 口服',
+      operatorName: '赵敏',
+      status: '已完成',
+    },
+    {
+      id: 4,
+      treatedAt: '2026-10-26T10:20:00',
+      category: '护理',
+      content: '协助半卧位，骶尾部皮肤护理',
+      operatorName: '赵敏',
+      status: '已完成',
+    },
+  ],
+}
+
+export async function mockTreatmentRecords(id: number): Promise<TreatmentRecord[]> {
+  await mockDelay(220)
+  const records = treatmentRecords[id]
+  if (records) {
+    return records.map((row) => ({ ...row }))
+  }
+  return [
+    {
+      id: 1,
+      treatedAt: '2026-10-26T09:00:00',
+      category: '氧疗',
+      content: '鼻导管吸氧 2 L/min',
+      operatorName: '值班护士',
+      status: '执行中',
+    },
+  ]
+}
+
+const consultationOpinions: Record<number, ConsultationOpinion[]> = {
+  1: [
+    {
+      id: 1,
+      consultedAt: '2026-10-26T09:50:00',
+      expertName: '刘洋',
+      expertTitle: '主任医师',
+      organizationName: '四川大学华西医院',
+      departmentName: '心内科',
+      opinion:
+        '心电图动态演变支持急性冠脉综合征诊断，建议维持双抗与抗凝治疗，加密心肌标志物复查频次，择期行冠脉造影评估。',
+    },
+    {
+      id: 2,
+      consultedAt: '2026-10-26T10:40:00',
+      expertName: '王建华',
+      expertTitle: '副主任医师',
+      organizationName: '四川大学华西医院',
+      departmentName: '心脏大血管外科',
+      opinion: '目前暂无主动脉夹层证据，同意当前保守方案，注意血压管控，必要时复查 CTA。',
+    },
+  ],
+}
+
+export async function mockConsultationOpinions(id: number): Promise<ConsultationOpinion[]> {
+  await mockDelay(240)
+  const records = consultationOpinions[id]
+  if (records) {
+    return records.map((row) => ({ ...row }))
+  }
+  return []
+}
+
+const pendingItems: Record<number, PendingItem[]> = {
+  1: [
+    {
+      id: 1,
+      title: '复查心肌损伤标志物（4 小时后）',
+      category: '检验复查',
+      ownerName: '赵敏',
+      dueAt: '2026-10-26T14:00:00',
+      level: 'high',
+    },
+    {
+      id: 2,
+      title: '家属谈话：介入治疗知情同意签字',
+      category: '医患沟通',
+      ownerName: '李明华',
+      dueAt: '2026-10-26T15:00:00',
+      level: 'high',
+    },
+    {
+      id: 3,
+      title: '导管室排台确认（冠脉造影）',
+      category: '手术安排',
+      ownerName: '李明华',
+      dueAt: '2026-10-26T16:00:00',
+      level: 'medium',
+    },
+    {
+      id: 4,
+      title: '压疮风险复评（Braden）',
+      category: '护理评估',
+      ownerName: '赵敏',
+      dueAt: '2026-10-27T06:30:00',
+      level: 'low',
+    },
+  ],
+}
+
+export async function mockPendingItems(id: number): Promise<PendingItem[]> {
+  await mockDelay(200)
+  const records = pendingItems[id]
+  if (records) {
+    return records.map((row) => ({ ...row }))
+  }
+  return []
 }

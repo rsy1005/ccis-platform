@@ -6,11 +6,9 @@ import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRe
 import { getMapTheme, hexToThree } from '@/features/gis-map/constants/map-theme'
 import {
   buildShapeFromPoints,
-  getRings,
   pointInLngLatRing,
   projectLngLat,
   projectRing,
-  ringBounds,
 } from '@/features/gis-map/utils/geo'
 
 const MARKER = {
@@ -31,6 +29,15 @@ const MARKER_TIER_BRIGHT: [number, number, number] = [
 ]
 
 const WHITE = hexToThree('#ffffff')
+
+/** 周边区县底图颜色（目标区县高亮，周边淡色衬底） */
+const CONTEXT_FILL = hexToThree('#dbeafe')
+const CONTEXT_EDGE = hexToThree('#93c5fd')
+
+const REGION_META: Record<'weiyuan' | 'dafang', { file: string; target: string }> = {
+  weiyuan: { file: 'neijiang', target: '威远县' },
+  dafang: { file: 'bijie', target: '大方县' },
+}
 
 const INITIAL_VIEW = {
   geoScale: 13.6,
@@ -95,7 +102,8 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
 
   void (async () => {
     try {
-      const geoRes = await fetch(`/maps/${region}.json`)
+      const meta = REGION_META[region]
+      const geoRes = await fetch(`/maps/${meta.file}.json`)
       if (!geoRes.ok) {
         throw new Error('地图加载失败')
       }
@@ -119,13 +127,36 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
         return
       }
 
-      const ring = getRings(geo)[0]
-      const bounds = ringBounds(ring)
-      const scale = view.geoScale / (bounds.maxLat - bounds.minLat)
-      const cosLat = Math.cos(bounds.centerLat * (Math.PI / 180))
-      const center = { lng: bounds.centerLng, lat: bounds.centerLat }
-      const flat = projectRing(ring, center, scale, cosLat)
-      const widthSpan = (bounds.maxLng - bounds.minLng) * scale * cosLat
+      // 城市下所有区县（目标区县高亮，其余作为周边底图）
+      const counties = geo.features.map((feature) => {
+        const geom = feature.geometry
+        const rings =
+          geom.type === 'MultiPolygon'
+            ? (geom.coordinates as number[][][][]).map((poly) => poly[0])
+            : [geom.coordinates[0] as number[][]]
+        return { name: feature.properties?.name ?? '', rings }
+      })
+      const targetCounty = counties.find((county) => county.name === meta.target) ?? counties[0]
+      const targetRings = targetCounty.rings
+
+      let minLng = Infinity
+      let maxLng = -Infinity
+      let minLat = Infinity
+      let maxLat = -Infinity
+      for (const county of counties) {
+        for (const ring of county.rings) {
+          for (const [lng, lat] of ring) {
+            minLng = Math.min(minLng, lng)
+            maxLng = Math.max(maxLng, lng)
+            minLat = Math.min(minLat, lat)
+            maxLat = Math.max(maxLat, lat)
+          }
+        }
+      }
+      const center = { lng: (minLng + maxLng) / 2, lat: (minLat + maxLat) / 2 }
+      const scale = view.geoScale / (maxLat - minLat)
+      const cosLat = Math.cos(center.lat * (Math.PI / 180))
+      const widthSpan = (maxLng - minLng) * scale * cosLat
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -144,8 +175,8 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
 
       const scene = new THREE.Scene()
       const camera = new THREE.PerspectiveCamera(view.fov, w0 / h0, 0.1, 200)
-      // 俯视视角：相机位于地图正上方，向下看到全貌
-      camera.position.set(0, widthSpan * view.heightRatio, 0)
+      // 俯视视角：相机位于地图正上方，向下看到全貌；初始拉到最远（最小状态）
+      camera.position.set(0, widthSpan * view.maxDistRatio, 0)
       camera.lookAt(0, 0, 0)
 
       const controls = new OrbitControls(camera, renderer.domElement)
@@ -158,6 +189,34 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
       controls.target.set(0, 0, 0)
       controls.update()
 
+      // 右下角缩放按钮
+      const zoomBar = document.createElement('div')
+      zoomBar.className = 'gis-map-zoom'
+      const zoomInBtn = document.createElement('button')
+      zoomInBtn.type = 'button'
+      zoomInBtn.textContent = '+'
+      zoomInBtn.setAttribute('aria-label', '放大')
+      const zoomOutBtn = document.createElement('button')
+      zoomOutBtn.type = 'button'
+      zoomOutBtn.textContent = '−'
+      zoomOutBtn.setAttribute('aria-label', '缩小')
+      zoomBar.append(zoomInBtn, zoomOutBtn)
+      mount.appendChild(zoomBar)
+
+      function zoomBy(factor: number) {
+        const dist = camera.position.distanceTo(controls.target)
+        const next = THREE.MathUtils.clamp(
+          dist * factor,
+          controls.minDistance,
+          controls.maxDistance,
+        )
+        const direction = camera.position.clone().sub(controls.target).normalize()
+        camera.position.copy(controls.target).addScaledVector(direction, next)
+        controls.update()
+      }
+      zoomInBtn.addEventListener('click', () => zoomBy(0.8))
+      zoomOutBtn.addEventListener('click', () => zoomBy(1.25))
+
       scene.add(new THREE.AmbientLight(t.ambient, 0.75))
       const key = new THREE.DirectionalLight(t.keyLight, 1.35)
       key.position.set(-6, -8, 14)
@@ -169,43 +228,84 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
       const mapGroup = new THREE.Group()
       scene.add(mapGroup)
 
-      const shape = buildShapeFromPoints(flat, THREE)
-      const extrude = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.55,
-        bevelEnabled: true,
-        bevelThickness: 0.06,
-        bevelSize: 0.045,
-        bevelSegments: 2,
-        steps: 1,
-      })
-      mapGroup.add(
-        new THREE.Mesh(extrude, [
-          new THREE.MeshPhongMaterial({
-            color: t.terrainTop,
-            emissive: t.terrainEmissiveTop,
-            shininess: 48,
-          }),
-          new THREE.MeshPhongMaterial({
-            color: t.terrainSide,
-            emissive: t.terrainEmissiveSide,
-            shininess: 30,
-          }),
-        ]),
-      )
+      const geoDisposables: THREE.BufferGeometry[] = []
 
-      mapGroup.add(
-        new THREE.LineLoop(
-          new THREE.BufferGeometry().setFromPoints(
-            flat.map((p) => new THREE.Vector3(p.x, p.y, 0.56)),
-          ),
-          new THREE.LineBasicMaterial({ color: t.edgeGlow, transparent: true, opacity: 0.95 }),
-        ),
-      )
+      for (const county of counties) {
+        const isTarget = county.name === meta.target
+        for (const ring of county.rings) {
+          const flat = projectRing(ring, center, scale, cosLat)
+          const shape = buildShapeFromPoints(flat, THREE)
 
-      const grid = new THREE.GridHelper(widthSpan * 1.6, 24, t.gridPrimary, t.gridSecondary)
-      grid.rotation.x = Math.PI / 2
-      grid.position.z = -0.02
-      mapGroup.add(grid)
+          if (isTarget) {
+            const extrude = new THREE.ExtrudeGeometry(shape, {
+              depth: 0.55,
+              bevelEnabled: true,
+              bevelThickness: 0.06,
+              bevelSize: 0.045,
+              bevelSegments: 2,
+              steps: 1,
+            })
+            geoDisposables.push(extrude)
+            mapGroup.add(
+              new THREE.Mesh(extrude, [
+                new THREE.MeshPhongMaterial({
+                  color: t.terrainTop,
+                  emissive: t.terrainEmissiveTop,
+                  shininess: 48,
+                }),
+                new THREE.MeshPhongMaterial({
+                  color: t.terrainSide,
+                  emissive: t.terrainEmissiveSide,
+                  shininess: 30,
+                }),
+              ]),
+            )
+
+            const edgeGeo = new THREE.BufferGeometry().setFromPoints(
+              flat.map((p) => new THREE.Vector3(p.x, p.y, 0.56)),
+            )
+            geoDisposables.push(edgeGeo)
+            mapGroup.add(
+              new THREE.LineLoop(
+                edgeGeo,
+                new THREE.LineBasicMaterial({
+                  color: t.edgeGlow,
+                  transparent: true,
+                  opacity: 0.95,
+                }),
+              ),
+            )
+          } else {
+            const ctxGeo = new THREE.ShapeGeometry(shape)
+            geoDisposables.push(ctxGeo)
+            mapGroup.add(
+              new THREE.Mesh(
+                ctxGeo,
+                new THREE.MeshBasicMaterial({
+                  color: CONTEXT_FILL,
+                  transparent: true,
+                  opacity: 0.9,
+                  depthWrite: false,
+                }),
+              ),
+            )
+            const ctxEdge = new THREE.BufferGeometry().setFromPoints(
+              flat.map((p) => new THREE.Vector3(p.x, p.y, 0.04)),
+            )
+            geoDisposables.push(ctxEdge)
+            mapGroup.add(
+              new THREE.LineLoop(
+                ctxEdge,
+                new THREE.LineBasicMaterial({
+                  color: CONTEXT_EDGE,
+                  transparent: true,
+                  opacity: 0.7,
+                }),
+              ),
+            )
+          }
+        }
+      }
 
       const posById = new Map<string, THREE.Vector3>()
       const nodeById = new Map<string, CollabNode>()
@@ -225,7 +325,7 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
         if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
           continue
         }
-        if (!pointInLngLatRing(lng, lat, ring)) {
+        if (!targetRings.some((r) => pointInLngLatRing(lng, lat, r))) {
           console.warn('[MapScene] 节点不在县界内，已跳过', node.id, node.name)
           continue
         }
@@ -437,12 +537,15 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
         cancelAnimationFrame(frame)
         controls.dispose()
         renderer.dispose()
-        extrude.dispose()
+        geoDisposables.forEach((g) => g.dispose())
         if (renderer.domElement.parentNode === mount) {
           mount.removeChild(renderer.domElement)
         }
         if (labelRenderer.domElement.parentNode === mount) {
           mount.removeChild(labelRenderer.domElement)
+        }
+        if (zoomBar.parentNode === mount) {
+          mount.removeChild(zoomBar)
         }
       })
 

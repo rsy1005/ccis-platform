@@ -70,8 +70,8 @@ const cyber: MapTheme = {
     rimLight: hexToThree('#67e8f9'),
     markerByTier: [hexToThree('#67e8f9'), hexToThree('#38bdf8'), hexToThree('#fbbf24')],
     pulse: hexToThree('#ffffff'),
-    labelCss: '#f8fafc',
-    accentCss: '#7dd3fc',
+    labelCss: '#1e293b',
+    accentCss: '#2563eb',
   },
 }
 

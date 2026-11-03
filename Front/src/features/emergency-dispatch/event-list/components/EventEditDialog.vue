@@ -8,7 +8,7 @@ import type {
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredSelect, requiredText } from '@/constants/validation'
-import { saveEventDraft, updateEvent } from '@/shared/api/event-api'
+import { updateEvent } from '@/shared/api/event-api'
 
 interface EventEditForm {
   chiefComplaint: string
@@ -89,22 +89,6 @@ async function handleSubmit() {
   emit('updated')
   visible.value = false
 }
-
-async function handleSaveDraft() {
-  if (!props.row) {
-    return
-  }
-  const payload: EventUpdatePayload = {
-    chiefComplaint: form.value.chiefComplaint.trim(),
-    provisionalDiagnosis: form.value.provisionalDiagnosis.trim(),
-    address: form.value.address.trim(),
-    riskLevel: form.value.riskLevel,
-  }
-  await saveEventDraft(props.row.id, payload)
-  ElMessage.success('已保存为草稿（演示）')
-  emit('updated')
-  visible.value = false
-}
 </script>
 
 <template>
@@ -132,7 +116,6 @@ async function handleSaveDraft() {
     </el-form>
     <template #footer>
       <el-button @click="visible = false"> 取消 </el-button>
-      <el-button @click="handleSaveDraft"> 存草稿 </el-button>
       <el-button type="primary" @click="handleSubmit"> 保存 </el-button>
     </template>
   </el-dialog>

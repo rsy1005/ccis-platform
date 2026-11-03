@@ -5,7 +5,6 @@ import type {
   PushCase120,
   RealtimeDispatchSnapshot,
   RealtimeVehicle,
-  VehicleDevice,
   VehicleTrackPoint,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { mockDelay } from '@/mocks/mock-delay'
@@ -28,6 +27,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'dispatched',
     statusSince: minutesAgo(35),
     taskNo: 'EVT-20261015-01',
+    eventId: 1,
     hospitalName: '威远县人民医院',
     crewNames: ['王建国', '陈静'],
     location: { lng: 105, lat: 30 },
@@ -39,6 +39,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'on_scene',
     statusSince: minutesAgo(65),
     taskNo: 'EVT-20261015-02',
+    eventId: 2,
     hospitalName: '威远县人民医院',
     crewNames: ['张伟', '李娜'],
     location: { lng: 105, lat: 30 },
@@ -50,6 +51,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'standby',
     statusSince: minutesAgo(5),
     taskNo: null,
+    eventId: null,
     hospitalName: '连界镇中心卫生院',
     crewNames: ['李明', '王芳'],
     location: null,
@@ -61,6 +63,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'returning',
     statusSince: minutesAgo(50),
     taskNo: 'EVT-20261015-04',
+    eventId: 3,
     hospitalName: '新场镇卫生院',
     crewNames: ['何医生', '杨护士'],
     location: { lng: 105, lat: 30 },
@@ -72,6 +75,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'standby',
     statusSince: minutesAgo(25),
     taskNo: null,
+    eventId: null,
     hospitalName: '四川大学华西医院',
     crewNames: ['刘敏', '赵敏'],
     location: null,
@@ -83,6 +87,7 @@ const realtimeVehicles: RealtimeVehicle[] = [
     status: 'dispatched',
     statusSince: minutesAgo(12),
     taskNo: 'EVT-20261015-05',
+    eventId: 4,
     hospitalName: '内江市第一人民医院',
     crewNames: ['孙丽', '罗护士'],
     location: { lng: 105, lat: 30 },
@@ -301,18 +306,6 @@ export async function mockFetchVehicleTrack(vehicleId: number): Promise<VehicleT
     })
   }
   return points
-}
-
-/** 演示用：查询车载设备列表。 */
-export async function mockFetchVehicleDevices(vehicleId: number): Promise<VehicleDevice[]> {
-  await mockDelay(200)
-  void vehicleId
-  return [
-    { name: '云台摄像头', type: 'CAMERA_PTZ', online: true },
-    { name: '网络摄像头', type: 'CAMERA_IP', online: false },
-    { name: '终端摄像头', type: 'CAMERA_TERMINAL', online: true },
-    { name: '通信模组', type: 'COMM_MODULE', online: true },
-  ]
 }
 
 /** 演示用：手动补录一条未接收到的 120 任务。 */

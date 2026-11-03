@@ -16,6 +16,8 @@ export interface RealtimeVehicle {
   /** 进入当前状态的时刻，用于超时监控；待命或未知时可为 null。 */
   statusSince: string | null
   taskNo: string | null
+  /** 当前任务关联的急救事件 ID，待命车辆为 null */
+  eventId: number | null
   hospitalName: string
   crewNames: string[]
   location: VehicleLocation | null

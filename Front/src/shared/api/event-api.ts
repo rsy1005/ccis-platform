@@ -1,18 +1,19 @@
 import type {
   EventRow,
   EventUpdatePayload,
+  TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import {
   mockAdvanceEventStage,
   mockCloseEvent,
   mockEventDetail,
   mockEventList,
-  mockSaveEventDraft,
+  mockEventTreatmentPlan,
   mockUpdateEvent,
   mockVoidEvent,
 } from '@/mocks/event-mock'
 
-export type { EventRow }
+export type { EventRow, TreatmentPlan }
 
 /** 事件列表演示环境统一使用本地 mock，不发起真实网络请求。 */
 
@@ -24,6 +25,11 @@ export function fetchEventList(): Promise<EventRow[]> {
 /** 事件详情 · GET /dispatch/events/{id} */
 export function fetchEventDetail(id: number): Promise<EventRow> {
   return mockEventDetail(id)
+}
+
+/** 救治方案 · GET /dispatch/events/{id}/treatment-plan */
+export function fetchEventTreatmentPlan(eventId: number): Promise<TreatmentPlan[]> {
+  return mockEventTreatmentPlan(eventId)
 }
 
 /** 状态推进 · POST /dispatch/events/{id}/advance */
@@ -44,9 +50,4 @@ export function closeEvent(id: number): Promise<EventRow> {
 /** 作废事件 · POST /dispatch/events/{id}/void */
 export function voidEvent(id: number): Promise<EventRow> {
   return mockVoidEvent(id)
-}
-
-/** 保存草稿 · PUT /dispatch/events/{id}/draft */
-export function saveEventDraft(id: number, payload: EventUpdatePayload): Promise<EventRow> {
-  return mockSaveEventDraft(id, payload)
 }

@@ -105,6 +105,27 @@ export interface TransferActionPayload {
   remark?: string
 }
 
+/** 由基层会诊发起转诊（POST /transfers）请求体 */
+export interface TransferFromConsultationPayload {
+  patientName: string
+  patientGender: Gender
+  patientAge: number
+  /** 转出机构 / 科室，取自会诊申请 */
+  fromHospital: string
+  fromDept: string
+  /** 转入机构，默认取会诊目标医院 */
+  toHospital: string
+  chiefComplaint: string
+  /** 会诊意见，为空时用主诉兜底 */
+  consultationNote?: string
+}
+
+/** 由基层会诊发起转诊的结果：existed 为 true 表示命中已有转诊，未新建 */
+export interface TransferFromConsultationResult {
+  existed: boolean
+  row: TransferDetail
+}
+
 /** 版本冲突：前端需提示刷新后重试 */
 export class TransferVersionConflictError extends Error {
   constructor() {
@@ -513,6 +534,60 @@ const ACTION_RULES: Record<TransferAction, ActionRule> = {
     from: ['DRAFT', 'SUBMITTED', 'ACCEPTED', 'DISPATCHED', 'ARRIVED'],
     to: 'CANCELED',
   },
+}
+
+function transferNoAt(date: Date, id: number) {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `TRF-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${String(id).padStart(3, '0')}`
+}
+
+/**
+ * POST /transfers：由基层会诊发起转诊草稿。
+ * 同一患者同一发起机构已有未取消的转诊时直接返回原单，避免重复创建。
+ */
+export async function mockEnsureTransferFromConsultation(
+  payload: TransferFromConsultationPayload,
+): Promise<TransferFromConsultationResult> {
+  await mockDelay(280)
+  const existed = rows.find(
+    (row) =>
+      row.patientName === payload.patientName &&
+      row.fromHospital === payload.fromHospital &&
+      row.status !== 'CANCELED',
+  )
+  if (existed) {
+    return { existed: true, row: { ...existed } }
+  }
+
+  const now = new Date()
+  const iso = now.toISOString()
+  const id = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  const row: TransferDetail = {
+    id,
+    transferNo: transferNoAt(now, id),
+    patientName: payload.patientName,
+    patientGender: payload.patientGender,
+    patientAge: payload.patientAge,
+    fromHospital: payload.fromHospital,
+    fromDept: payload.fromDept,
+    toHospital: payload.toHospital,
+    toDept: '',
+    reason: payload.consultationNote
+      ? `会诊意见：${payload.consultationNote}`
+      : `会诊后建议上转：${payload.chiefComplaint}`,
+    diagnosis: payload.chiefComplaint,
+    direction: 'UP',
+    status: 'DRAFT',
+    emergency: 'URGENT',
+    createdAt: iso,
+    updatedAt: iso,
+    version: 1,
+    contactPhone: '',
+    bedNo: '',
+    remark: '由基层会诊发起，待完善转诊信息',
+  }
+  rows.unshift(row)
+  return { existed: false, row: { ...row } }
 }
 
 /** POST /transfers/{id}/actions：动作式流转，携带 version 做乐观锁校验 */

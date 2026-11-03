@@ -9,9 +9,16 @@ import type {
   ConsultationParticipant,
   ConsultationParticipantsPayload,
   ConsultationRequest,
+  ConsultationRoomDetail,
   ConsultationSource,
+  UrgencyLevel,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type { PageData } from '@/shared/types/page-result'
+import {
+  CONSULTATION_WAITING_TIMEOUT_SECONDS,
+  DUTY_ROSTERS,
+  findDutyRoster,
+} from '@/mocks/duty-data'
 import { mockDelay } from '@/mocks/mock-delay'
 
 /**
@@ -23,7 +30,169 @@ function isoAt(date: string, time: string) {
   return `${date}T${time}`
 }
 
+function dutyFieldsFor(department: string, urgency: UrgencyLevel): Partial<ConsultationRequest> {
+  const roster = findDutyRoster(department)
+  return {
+    urgencyLevel: urgency,
+    assignedQueue: roster ? `${roster.hospital} · ${roster.department}` : `${department} 值班队列`,
+    queueContact: roster?.fallbackContact,
+    queuePhone: roster?.fallbackPhone,
+    handoffHistory: [],
+  }
+}
+
 const consultationStore: ConsultationRequest[] = [
+  // —— 值班承接队列：待会诊（WAITING_ACCEPT，3 条） ——
+  {
+    id: 201,
+    consultationNo: 'CON-20261102-010',
+    patientNo: 'PAT-20261102-030',
+    patientName: '王大爷',
+    gender: 'male',
+    age: 68,
+    organizationName: '威远县新场镇卫生院',
+    departmentName: '急诊科',
+    chiefComplaint: '田间劳作突发意识丧失，现场心肺复苏2分钟',
+    applicantName: '李医生',
+    targetHospitalName: '四川大学华西医院',
+    targetDepartmentName: '急诊科',
+    doctorName: '',
+    note: '紧急求助，未指定专家，直接进入华西急诊科值班队列',
+    appointmentTime: '',
+    status: 'WAITING_ACCEPT',
+    participants: [],
+    createdAt: isoAt('2026-11-02', '10:45:00'),
+    startedAt: null,
+    finishedAt: null,
+    canceledAt: null,
+    version: 1,
+    ...dutyFieldsFor('急诊科', 'critical'),
+    waitingSeconds: 180,
+  },
+  {
+    id: 202,
+    consultationNo: 'CON-20261102-011',
+    patientNo: 'PAT-20261102-031',
+    patientName: '临时患者（车祸外伤）',
+    gender: 'female',
+    age: 32,
+    organizationName: '威远县连界镇卫生院',
+    departmentName: '急诊科',
+    chiefComplaint: '车祸外伤，右侧肢体活动障碍，呕吐一次',
+    applicantName: '张医生',
+    targetHospitalName: '四川大学华西医院',
+    targetDepartmentName: '急诊科',
+    doctorName: '',
+    note: '',
+    appointmentTime: '',
+    status: 'WAITING_ACCEPT',
+    participants: [],
+    createdAt: isoAt('2026-11-02', '10:30:00'),
+    startedAt: null,
+    finishedAt: null,
+    canceledAt: null,
+    version: 1,
+    ...dutyFieldsFor('急诊科', 'critical'),
+    waitingSeconds: 2_700, // 45 分钟
+  },
+  {
+    id: 203,
+    consultationNo: 'CON-20261102-012',
+    patientNo: 'PAT-20261102-032',
+    patientName: '刘建国',
+    gender: 'male',
+    age: 56,
+    organizationName: '清溪镇中心卫生院',
+    departmentName: '心内科',
+    chiefComplaint: '饮酒后剧烈胸痛，心电图提示广泛 ST 段抬高',
+    applicantName: '王医生',
+    targetHospitalName: '四川大学华西医院',
+    targetDepartmentName: '心脏大血管外科',
+    doctorName: '',
+    note: '疑似急性心梗',
+    appointmentTime: '',
+    status: 'WAITING_ACCEPT',
+    participants: [],
+    createdAt: isoAt('2026-11-02', '08:15:00'),
+    startedAt: null,
+    finishedAt: null,
+    canceledAt: null,
+    version: 1,
+    ...dutyFieldsFor('心脏大血管外科', 'critical'),
+    waitingSeconds: CONSULTATION_WAITING_TIMEOUT_SECONDS + 900, // 超时 15 分钟
+  },
+
+  // —— 值班承接队列：我已接单（WAITING_ACCEPT → ONGOING，2 条） ——
+  {
+    id: 211,
+    consultationNo: 'CON-20261102-020',
+    patientNo: 'PAT-20261102-040',
+    patientName: '张秀兰',
+    gender: 'female',
+    age: 74,
+    organizationName: '威远县界牌镇卫生院',
+    departmentName: '神经内科',
+    chiefComplaint: '突发言语不清伴右侧肢体无力 40 分钟',
+    applicantName: '赵医生',
+    targetHospitalName: '四川大学华西医院',
+    targetDepartmentName: '神经内科',
+    doctorName: '',
+    note: '符合静脉溶栓时间窗，请求指导',
+    appointmentTime: '',
+    status: 'ONGOING',
+    participants: [{ id: 50, name: '李建平', departmentName: '神经内科' }],
+    createdAt: isoAt('2026-11-02', '09:05:00'),
+    startedAt: isoAt('2026-11-02', '09:10:00'),
+    finishedAt: null,
+    canceledAt: null,
+    version: 2,
+    ...dutyFieldsFor('神经内科', 'high'),
+    acceptedBy: '李建平',
+    acceptedAt: isoAt('2026-11-02', '09:08:00'),
+    handoffHistory: [
+      {
+        action: 'accept',
+        operatorName: '李建平',
+        createdAt: isoAt('2026-11-02', '09:08:00'),
+      },
+    ],
+  },
+  {
+    id: 212,
+    consultationNo: 'CON-20261102-021',
+    patientNo: 'PAT-20261102-041',
+    patientName: '陈建国',
+    gender: 'male',
+    age: 62,
+    organizationName: '新场镇卫生院',
+    departmentName: '呼吸科',
+    chiefComplaint: '呼吸衰竭加重 3 天，基层无创通气效果不佳',
+    applicantName: '刘医生',
+    targetHospitalName: '四川大学华西医院',
+    targetDepartmentName: '重症医学科',
+    doctorName: '',
+    note: '',
+    appointmentTime: '',
+    status: 'ONGOING',
+    participants: [],
+    createdAt: isoAt('2026-11-02', '11:20:00'),
+    startedAt: isoAt('2026-11-02', '11:25:00'),
+    finishedAt: null,
+    canceledAt: null,
+    version: 2,
+    ...dutyFieldsFor('重症医学科', 'high'),
+    acceptedBy: '康焰',
+    acceptedAt: isoAt('2026-11-02', '11:23:00'),
+    handoffHistory: [
+      {
+        action: 'accept',
+        operatorName: '康焰',
+        createdAt: isoAt('2026-11-02', '11:23:00'),
+      },
+    ],
+  },
+
+  // —— 原有会诊（已指定医生，补值班字段保持一致） ——
   {
     id: 1,
     consultationNo: 'CON-20261027-001',
@@ -268,6 +437,25 @@ const consultationStore: ConsultationRequest[] = [
   },
 ]
 
+/** 给所有记录统一补值班承接扩展字段（已显式填值的不覆盖） */
+for (const row of consultationStore) {
+  row.urgencyLevel ??= 'normal'
+  if (!row.assignedQueue) {
+    const roster = findDutyRoster(row.targetDepartmentName)
+    row.assignedQueue = roster
+      ? `${roster.hospital} · ${roster.department}`
+      : `${row.targetHospitalName} · ${row.targetDepartmentName} 值班队列`
+  }
+  if (!row.queueContact || !row.queuePhone) {
+    const roster = findDutyRoster(row.targetDepartmentName)
+    row.queueContact = row.queueContact ?? roster?.fallbackContact
+    row.queuePhone = row.queuePhone ?? roster?.fallbackPhone
+  }
+  if (!row.handoffHistory) {
+    row.handoffHistory = []
+  }
+}
+
 const materialStore: ConsultationMaterial[] = [
   {
     id: 1,
@@ -397,8 +585,19 @@ let nextMaterialId = 7
 let nextOpinionId = 9
 let nextParticipantId = 5
 
+/** 车辆 / 急救事件 → 会诊记录 id。演练内存索引，不写回接口字段。 */
+const vehicleConsultationIndex = new Map<string, number>()
+
+function vehicleKey(vehicleId: number | null, eventId: number | null) {
+  return `${vehicleId ?? ''}:${eventId ?? ''}`
+}
+
 function cloneConsultation(row: ConsultationRequest): ConsultationRequest {
-  return { ...row, participants: row.participants.map((item) => ({ ...item })) }
+  return {
+    ...row,
+    participants: row.participants.map((item) => ({ ...item })),
+    handoffHistory: row.handoffHistory?.map((h) => ({ ...h })) ?? [],
+  }
 }
 
 function findConsultation(id: number) {
@@ -458,6 +657,57 @@ export async function mockConsultationJoinUrl(id: number): Promise<string> {
 export async function mockConsultationDetail(id: number): Promise<ConsultationRequest> {
   await mockDelay(220)
   return cloneConsultation(findConsultation(id))
+}
+
+/** 会诊房间详情：会诊单 + 患者临床信息 + 实时监护 + 参会状态（演示数据）。 */
+export async function mockConsultationRoomDetail(id: number): Promise<ConsultationRoomDetail> {
+  await mockDelay(260)
+  const row = findConsultation(id)
+  return {
+    ...cloneConsultation(row),
+    bedNo: '观察床 3',
+    visitNo: `VIS-${String(id).padStart(6, '0')}`,
+    admissionDiagnosis: '急性心肌梗死（下壁）待排',
+    allergyNote: '青霉素过敏 · 无输血反应史',
+    riskLevel: 'high',
+    keyPoints: '评估急诊 PCI 指征与转诊时机',
+    vitals: {
+      heartRate: 96,
+      systolicPressure: 142,
+      diastolicPressure: 88,
+      oxygenSaturation: 94,
+      respiratoryRate: 22,
+      temperature: 36.8,
+      collectedAt: new Date().toISOString(),
+      deviceOnline: true,
+    },
+    roomParticipants: [
+      {
+        id: 1,
+        name: row.doctorName || '发起医生',
+        departmentName: row.departmentName || '急诊科',
+        online: true,
+        speaking: true,
+        role: 'initiator',
+      },
+      {
+        id: 2,
+        name: '刘主任',
+        departmentName: row.targetDepartmentName || '心内科',
+        online: true,
+        speaking: false,
+        role: 'host',
+      },
+      {
+        id: 3,
+        name: '陈静',
+        departmentName: '护理部',
+        online: true,
+        speaking: false,
+        role: 'member',
+      },
+    ],
+  }
 }
 
 /** 会诊可分配医生 · GET /consultations/doctors */
@@ -640,6 +890,9 @@ export interface ConsultationCreateOptions {
   source?: ConsultationSource
   roomName?: string
   rtcStatus?: 'ONLINE' | 'OFFLINE'
+  /** 发起时的当前车辆 / 急救事件，用于同一来源再次进入时复用会诊 */
+  vehicleId?: number | null
+  eventId?: number | null
 }
 
 /** 发起会诊 · POST /consultations */
@@ -682,5 +935,153 @@ export async function mockCreateConsultation(
   }
   nextConsultationId += 1
   consultationStore.unshift(created)
+  if (options.vehicleId != null || options.eventId != null) {
+    vehicleConsultationIndex.set(
+      vehicleKey(options.vehicleId ?? null, options.eventId ?? null),
+      created.id,
+    )
+  }
   return cloneConsultation(created)
+}
+
+/** 同一车辆 / 急救事件已发起的会诊 · 车辆发起会诊时优先复用（GET /consultations?vehicleId=&eventId=） */
+export async function mockConsultationByVehicle(
+  vehicleId: number | null,
+  eventId: number | null,
+): Promise<ConsultationRequest | null> {
+  await mockDelay(160)
+  const id = vehicleConsultationIndex.get(vehicleKey(vehicleId, eventId))
+  if (id === undefined) {
+    return null
+  }
+  const row = consultationStore.find((item) => item.id === id)
+  return row ? cloneConsultation(row) : null
+}
+
+// ———————————————— 值班承接队列扩展接口（规格 11） ————————————————
+
+/** 当前登录值班医生（演示用，后续可从用户上下文取） */
+const CURRENT_DUTY_DOCTOR = '康焰'
+
+/**
+ * 接单 · POST /consultations/{id}/accept
+ *  乐观锁：若 acceptedBy 已被别人写上则抛冲突。
+ */
+export async function mockAcceptConsultation(id: number): Promise<ConsultationRequest> {
+  await mockDelay(280)
+  const row = findConsultation(id)
+  if (row.status !== 'WAITING_ACCEPT') {
+    throw new Error('仅「待会诊」状态的记录可以会诊')
+  }
+  if (row.acceptedBy) {
+    throw new Error(`该会诊已由 ${row.acceptedBy} 承接，无法重复操作`)
+  }
+  const now = new Date().toISOString()
+  row.acceptedBy = CURRENT_DUTY_DOCTOR
+  row.acceptedAt = now
+  row.status = 'ONGOING'
+  row.handoffHistory = row.handoffHistory ?? []
+  row.handoffHistory.push({
+    action: 'accept',
+    operatorName: CURRENT_DUTY_DOCTOR,
+    createdAt: now,
+  })
+  row.version += 1
+  return cloneConsultation(row)
+}
+
+/**
+ * 转交 · POST /consultations/{id}/handoff
+ *  仅已接单（acceptedBy === 当前人）的可转交。
+ */
+export async function mockHandoffConsultation(
+  id: number,
+  payload: { targetName: string; reason: string },
+): Promise<ConsultationRequest> {
+  await mockDelay(320)
+  const row = findConsultation(id)
+  if (!row.acceptedBy) {
+    throw new Error('未接单的会诊无法转交')
+  }
+  if (row.acceptedBy !== CURRENT_DUTY_DOCTOR) {
+    throw new Error('不是当前负责人，无法转交')
+  }
+  if (!payload.targetName.trim()) {
+    throw new Error('请选择接收方')
+  }
+  if (!payload.reason.trim()) {
+    throw new Error('请填写转交原因')
+  }
+  const now = new Date().toISOString()
+  // 转交后原负责人暂时保留，等 mockAcceptBy 接收后才换人
+  row.handoffHistory = row.handoffHistory ?? []
+  row.handoffHistory.push({
+    action: 'handoff_out',
+    operatorName: CURRENT_DUTY_DOCTOR,
+    targetName: payload.targetName.trim(),
+    reason: payload.reason.trim(),
+    createdAt: now,
+  })
+  row.version += 1
+  return cloneConsultation(row)
+}
+
+/** 无法承接 / 拒绝 · POST /consultations/{id}/decline */
+export async function mockDeclineConsultation(
+  id: number,
+  payload: { reason: string },
+): Promise<ConsultationRequest> {
+  await mockDelay(260)
+  const row = findConsultation(id)
+  if (row.status !== 'WAITING_ACCEPT') {
+    throw new Error('仅「待会诊」状态的记录可以拒绝')
+  }
+  if (!payload.reason.trim()) {
+    throw new Error('请填写无法承接的原因')
+  }
+  const now = new Date().toISOString()
+  row.handoffHistory = row.handoffHistory ?? []
+  row.handoffHistory.push({
+    action: 'decline',
+    operatorName: CURRENT_DUTY_DOCTOR,
+    reason: payload.reason.trim(),
+    createdAt: now,
+  })
+  // 拒绝后把申请重新放回值班队列（实际后端会自动轮转下一个值班人）
+  row.acceptedBy = undefined
+  row.acceptedAt = undefined
+  row.waitingSeconds = (row.waitingSeconds ?? 0) + 60
+  row.version += 1
+  return cloneConsultation(row)
+}
+
+/** 转交接收方确认接单（演示链路）· 真实后端由转交方系统回传，这里直接手动模拟 */
+export async function mockHandoffAccept(
+  id: number,
+  newOwner: string,
+): Promise<ConsultationRequest> {
+  await mockDelay(260)
+  const row = findConsultation(id)
+  const now = new Date().toISOString()
+  row.acceptedBy = newOwner
+  row.acceptedAt = now
+  row.handoffHistory = row.handoffHistory ?? []
+  row.handoffHistory.push({
+    action: 'handoff_in',
+    operatorName: newOwner,
+    createdAt: now,
+  })
+  row.version += 1
+  return cloneConsultation(row)
+}
+
+/** 查询当前值班医生（转交下拉用）· 从 duty-data 查当前机构当前科室 */
+export function mockCurrentDutyDoctors(targetDepartment?: string): string[] {
+  const dept = targetDepartment ?? '急诊科'
+  const roster = findDutyRoster(dept)
+  if (roster) {
+    return roster.dutyDoctors
+  }
+  // 兜底：随便给几个候选
+  return DUTY_ROSTERS.flatMap((r) => r.dutyDoctors).filter((v, i, a) => a.indexOf(v) === i)
 }

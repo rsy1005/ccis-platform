@@ -6,14 +6,22 @@ import type {
   PrehospitalRecord,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
-import type { Gender, PatientStage } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ConsultationOpinionPanel from '@/features/emergency-dispatch/patient-detail/components/ConsultationOpinionPanel.vue'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
+import ExaminationRecordPanel from '@/features/emergency-dispatch/patient-detail/components/ExaminationRecordPanel.vue'
 import NewsHistoryPanel from '@/features/emergency-dispatch/patient-detail/components/NewsHistoryPanel.vue'
+import PatientIdentityHeader from '@/features/emergency-dispatch/patient-detail/components/PatientIdentityHeader.vue'
+import PatientSummaryPanel from '@/features/emergency-dispatch/patient-detail/components/PatientSummaryPanel.vue'
 import PatientVitalSignsPanel from '@/features/emergency-dispatch/patient-detail/components/PatientVitalSignsPanel.vue'
+import PendingItemsPanel from '@/features/emergency-dispatch/patient-detail/components/PendingItemsPanel.vue'
 import PrehospitalRecordPanel from '@/features/emergency-dispatch/patient-detail/components/PrehospitalRecordPanel.vue'
+import RiskAssessmentPanel from '@/features/emergency-dispatch/patient-detail/components/RiskAssessmentPanel.vue'
+import TreatmentRecordPanel from '@/features/emergency-dispatch/patient-detail/components/TreatmentRecordPanel.vue'
 import VitalSignsTrendPanel from '@/features/emergency-dispatch/patient-detail/components/VitalSignsTrendPanel.vue'
+import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-overview'
+import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
 import {
   mockNewsHistory,
@@ -27,28 +35,6 @@ import PageBack from '@/shared/ui/PageBack.vue'
 import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
 
-type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
-
-interface StageMeta {
-  label: string
-  tone: Tone
-}
-
-const STAGE_META: Record<PatientStage, StageMeta> = {
-  pending: { label: '待治', tone: 'orange' },
-  received: { label: '已接收', tone: 'gray' },
-  treating: { label: '在治', tone: 'red' },
-  consulting: { label: '会诊中', tone: 'blue' },
-  referring: { label: '转诊中', tone: 'orange' },
-  transporting: { label: '转运中', tone: 'blue' },
-  discharged: { label: '出院', tone: 'green' },
-}
-
-const GENDER_LABELS: Record<Gender, string> = {
-  male: '男',
-  female: '女',
-}
-
 const route = useRoute()
 const router = useRouter()
 const permission = usePermissionStore()
@@ -57,6 +43,10 @@ const ledgerPatient = computed(() => {
   const id = Number(Array.isArray(raw) ? raw[0] : raw)
   return permission.has('handover:view') ? findHandoverPatientByEmergencyId(id) : undefined
 })
+
+const ledgerUnitLabel = computed(() =>
+  ledgerPatient.value ? getUnitTemplate(ledgerPatient.value.unit).label : '',
+)
 
 const activeTab = ref('overview')
 const detail = ref<PatientDetail | null>(null)
@@ -70,6 +60,31 @@ const vitalSeries = ref<VitalSignsPoint[]>([])
 const vitalSeriesLoading = ref(false)
 const newsHistory = ref<NewsRecord[]>([])
 const newsLoading = ref(false)
+
+const {
+  examinations,
+  treatments,
+  opinions,
+  pendingItems,
+  loading: overviewLoading,
+  load: loadOverview,
+} = usePatientOverview()
+
+const { dimensions: summaryDimensions } = usePatientSummary({
+  detail,
+  vitalSigns,
+  vitalSeries,
+  newsHistory,
+  examinations,
+  treatments,
+  opinions,
+  pendingItems,
+})
+
+const latestNews = computed(() => {
+  const rows = [...newsHistory.value].sort((a, b) => b.scoredAt.localeCompare(a.scoredAt))
+  return rows[0] ?? null
+})
 
 onMounted(() => {
   void load()
@@ -86,6 +101,7 @@ async function load() {
   void loadPrehospitalRecords(id)
   void loadVitalSeries(id)
   void loadNewsHistory(id)
+  void loadOverview(id)
   loading.value = true
   try {
     detail.value = await mockPatientDetail(id)
@@ -141,14 +157,6 @@ async function loadNewsHistory(id: number) {
   }
 }
 
-function genderText(gender: Gender) {
-  return GENDER_LABELS[gender]
-}
-
-function stageMeta(stage: PatientStage) {
-  return STAGE_META[stage]
-}
-
 function dateTimeText(value: string) {
   return formatDate(value, 'YYYY-MM-DD HH:mm')
 }
@@ -159,6 +167,10 @@ function openHandover() {
   }
   void router.push({ name: 'handover-special', params: { patientId: ledgerPatient.value.id } })
 }
+
+function locateSummaryTab(tab: string) {
+  activeTab.value = tab
+}
 </script>
 
 <template>
@@ -166,50 +178,52 @@ function openHandover() {
     <PageBack class="detail-page__back" />
 
     <template v-if="detail">
-      <header class="detail-head">
-        <div class="detail-head__main">
-          <h1 class="detail-head__name">{{ detail.patient.name }}</h1>
-          <p class="detail-head__meta">
-            {{ detail.patient.patientNo }} · {{ genderText(detail.patient.gender) }} ·
-            {{ detail.patient.age }} 岁 · {{ detail.patient.phone || '—' }}
-          </p>
-          <p class="detail-head__complaint">{{ detail.patient.chiefComplaint || '—' }}</p>
-          <div v-if="ledgerPatient" class="detail-head__handover">
-            <el-button link type="primary" @click="openHandover">查看交班</el-button>
-            <span class="detail-head__unit">
-              所在单元：{{ getUnitTemplate(ledgerPatient.unit).label }}
-            </span>
-          </div>
-        </div>
-        <dl class="detail-head__facts">
-          <div>
-            <dt>机构</dt>
-            <dd>{{ detail.patient.organizationName || '—' }}</dd>
-          </div>
-          <div>
-            <dt>科室</dt>
-            <dd>{{ detail.patient.departmentName || '—' }}</dd>
-          </div>
-          <div>
-            <dt>床位</dt>
-            <dd>{{ detail.patient.bedNo || '未分配' }}</dd>
-          </div>
-          <div>
-            <dt>阶段</dt>
-            <dd>
-              <span class="pill pill--dot" :class="`pill--${stageMeta(detail.patient.stage).tone}`">
-                {{ stageMeta(detail.patient.stage).label }}
-              </span>
-            </dd>
-          </div>
-        </dl>
-      </header>
+      <PatientIdentityHeader
+        :patient="detail.patient"
+        :unit-label="ledgerUnitLabel"
+        @handover="openHandover"
+      />
+
+      <PatientSummaryPanel
+        class="detail-summary"
+        :dimensions="summaryDimensions"
+        @locate="locateSummaryTab"
+      />
 
       <el-tabs v-model="activeTab" class="detail-tabs">
         <el-tab-pane label="概览" name="overview">
           <section class="detail-section">
             <h2 class="detail-section__title">生命体征</h2>
             <PatientVitalSignsPanel :vital-signs="vitalSigns" :loading="vitalLoading" />
+          </section>
+
+          <section class="detail-section">
+            <h2 class="detail-section__title">检查记录</h2>
+            <ExaminationRecordPanel :records="examinations" :loading="overviewLoading" />
+          </section>
+
+          <section class="detail-section">
+            <h2 class="detail-section__title">处置记录</h2>
+            <TreatmentRecordPanel :records="treatments" :loading="overviewLoading" />
+          </section>
+
+          <section class="detail-section">
+            <h2 class="detail-section__title">会诊意见</h2>
+            <ConsultationOpinionPanel :opinions="opinions" :loading="overviewLoading" />
+          </section>
+
+          <section class="detail-section">
+            <h2 class="detail-section__title">风险评估</h2>
+            <RiskAssessmentPanel
+              :scores="detail.patientScores"
+              :news="latestNews"
+              :loading="newsLoading"
+            />
+          </section>
+
+          <section class="detail-section">
+            <h2 class="detail-section__title">未完成事项</h2>
+            <PendingItemsPanel :items="pendingItems" :loading="overviewLoading" />
           </section>
         </el-tab-pane>
 
@@ -409,66 +423,8 @@ function openHandover() {
   margin-bottom: var(--spacing-md);
 }
 
-.detail-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-xl);
-  padding-bottom: var(--spacing-xl);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.detail-head__main {
-  min-width: 0;
-}
-
-.detail-head__name {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text);
-}
-
-.detail-head__meta {
-  margin: var(--spacing-sm) 0 0;
-  font-size: var(--font-size-base);
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-}
-
-.detail-head__complaint {
-  margin: var(--spacing-md) 0 0;
-  font-size: var(--font-size-base);
-  line-height: 1.6;
-  color: var(--color-text);
-}
-
-.detail-head__handover {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  margin-top: var(--spacing-md);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-}
-
-.detail-head__facts {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(2, minmax(110px, auto));
-  gap: var(--spacing-md) 56px;
-  margin: 0;
-}
-
-.detail-head__facts dt {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-placeholder);
-}
-
-.detail-head__facts dd {
-  margin: 4px 0 0;
-  font-size: var(--font-size-base);
-  color: var(--color-text);
+.detail-summary {
+  margin-top: var(--spacing-lg);
 }
 
 .detail-tabs {
@@ -590,56 +546,7 @@ function openHandover() {
   word-break: break-word;
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  line-height: 1.5;
-  white-space: nowrap;
-  border-radius: var(--border-radius-sm);
-}
-
-.pill--dot::before {
-  width: 5px;
-  height: 5px;
-  background: currentcolor;
-  border-radius: 50%;
-  content: '';
-}
-
-.pill--red {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
-
-.pill--orange {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
-}
-
-.pill--blue {
-  color: var(--color-secondary);
-  background: var(--color-primary-soft);
-}
-
-.pill--gray {
-  color: var(--color-info);
-  background: var(--color-info-bg);
-}
-
-.pill--green {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
 @media (width <= 900px) {
-  .detail-head {
-    flex-direction: column;
-  }
-
   .info-list {
     grid-template-columns: minmax(0, 1fr);
   }

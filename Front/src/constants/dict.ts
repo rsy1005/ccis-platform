@@ -79,13 +79,13 @@ export const BED_TYPE: Record<string, DictSeedItem> = {
   GENERAL: { label: '普通病房', color: '' },
 }
 
-/** 基层远程监护——机构类型。取值与后端 `/grassroots-monitor/summary` 的 institutions[].type 一致。 */
+/** 基层远程监护——机构类型（与后端 institutions[].type 一致）。驱动左侧机构列表的角标和图标。 */
 export const INSTITUTION_TYPE: Record<string, DictSeedItem> = {
   HOSPITAL: { label: '医院', color: 'blue' },
   TOWN_HEALTH_CENTER: { label: '镇卫生院', color: 'green' },
   VILLAGE_CLINIC: { label: '村卫生室', color: 'gray' },
   MATERNAL_CHILD_CENTER: { label: '妇幼保健院', color: 'purple' },
-  OTHER: { label: '其他', color: 'gray' },
+  OTHER: { label: '其他', color: '' },
 }
 
 /** 床旁设备——设备状态。驱动主表格状态 tag、筛选 tab、操作按钮显隐。 */

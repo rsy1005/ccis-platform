@@ -128,7 +128,9 @@ const displayFeeds = computed<ConsultationRequest[]>(() => {
     return monitorSessions.value.filter((f) => f.organizationName === selected.name)
   }
   // 默认显示左栏中乡镇卫生院的视频
-  const townNames = institutionList.value.filter((i) => i.type === 'TOWN_HEALTH_CENTER').map((i) => i.name)
+  const townNames = institutionList.value
+    .filter((i) => i.type === 'TOWN_HEALTH_CENTER')
+    .map((i) => i.name)
   return monitorSessions.value.filter((f) => townNames.includes(f.organizationName))
 })
 
@@ -219,37 +221,26 @@ function fmtVital(v: number | null, unit = ''): string {
 
 <template>
   <section v-loading="loading" class="feature-page grassroots-view">
-    <!-- 顶部标题 + 范围 tab -->
+    <!-- 顶部标题 + 医院范围切换 + 实时状态 -->
     <header class="gr-header">
-      <div class="gr-header__title">
-        <h1 class="page-title">乡镇监护</h1>
-        <p class="gr-header__subtitle">
-          基层远程监护中心（演示数据） · 机构 {{ overview.stats.online }} /
-          {{ overview.stats.institutionCount }} 在线 · 视频源 {{ overview.stats.feedCount }} · 危重
-          <strong class="gr-header__critical">{{ overview.stats.criticalCount }}</strong>
-          · 关注 <strong class="gr-header__attention">{{ overview.stats.attentionCount }}</strong> ·
-          平稳 <strong>{{ overview.stats.stableCount }}</strong>
-        </p>
-      </div>
+      <h1 class="page-title">乡镇监护</h1>
       <div class="gr-header__right">
+        <div class="gr-scopes">
+          <button
+            v-for="tab in SCOPE_TABS"
+            :key="tab.key"
+            type="button"
+            class="gr-scope"
+            :class="{ 'is-active': scopeKey === tab.key }"
+            @click="switchScope(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
         <span class="gr-live-dot" />
         <span>实时数据 · 每 5 秒刷新</span>
       </div>
     </header>
-
-    <!-- 医院范围切换 -->
-    <div class="gr-scopes">
-      <button
-        v-for="tab in SCOPE_TABS"
-        :key="tab.key"
-        type="button"
-        class="gr-scope"
-        :class="{ 'is-active': scopeKey === tab.key }"
-        @click="switchScope(tab.key)"
-      >
-        {{ tab.label }}
-      </button>
-    </div>
 
     <!-- 主体区域：左栏机构 + 右视频墙 -->
     <div class="gr-body">
@@ -378,44 +369,14 @@ function fmtVital(v: number | null, unit = ''): string {
 .gr-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--spacing-md);
-
-  &__title {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  &__subtitle {
-    margin: 0;
-    font-size: var(--font-size-sm);
-    color: var(--el-text-color-secondary);
-
-    strong {
-      color: var(--el-text-color-primary);
-      font-weight: 600;
-
-      &.gr-header__critical {
-        color: var(--el-color-danger);
-      }
-
-      &.gr-header__attention {
-        color: var(--el-color-warning);
-      }
-    }
-  }
 
   &__right {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 14px;
-    background: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
-    font-size: var(--font-size-xs);
-    white-space: nowrap;
+    gap: var(--spacing-md);
+    flex-shrink: 0;
   }
 }
 

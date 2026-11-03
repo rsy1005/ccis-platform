@@ -30,7 +30,16 @@ export interface RolePermissionRow {
   permissions: string[]
   /** 用户数 */
   userCount: number
+  /** 数据版本号，保存时用于并发冲突校验 */
+  version: number
   updatedAt: string
+}
+
+/** 保存角色权限请求体（全量覆盖） */
+export interface RolePermissionSavePayload {
+  permissionCodes: string[]
+  /** 读取详情时拿到的版本号，服务端按此校验并发修改 */
+  version: number
 }
 
 /** 角色权限详情 */

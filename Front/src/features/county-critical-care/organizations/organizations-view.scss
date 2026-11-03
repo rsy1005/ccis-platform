@@ -11,23 +11,15 @@
 .org-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
 
   &__title {
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-
-  &__subtitle {
-    margin: 0;
-    font-size: var(--font-size-sm);
-    color: var(--el-text-color-secondary);
-
-    strong {
-      color: var(--el-color-primary);
-      font-weight: 500;
-    }
+    flex-shrink: 0;
   }
 }
 
@@ -37,10 +29,6 @@
   flex-wrap: wrap;
   gap: var(--spacing-sm);
   align-items: center;
-  padding: var(--spacing-md);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--border-radius-base);
-  background: var(--el-bg-color);
 
   &__search {
     width: 240px;

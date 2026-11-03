@@ -26,8 +26,6 @@ const loading = ref(false)
 const keyword = ref('')
 const status = ref<FocusPatientStatus | ''>('')
 const onlyFocus = ref(true)
-const detailVisible = ref(false)
-const selectedPatient = ref<FocusPatientRow | null>(null)
 
 /** 列表筛选与分页均交给服务端，前端只维护查询参数 */
 const pagination = usePagination({ pageSize: 10 })
@@ -35,31 +33,13 @@ const { pageNum, pageSize, total } = pagination
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
-function openDetail(row: FocusPatientRow) {
-  selectedPatient.value = row
-  detailVisible.value = true
-}
-
 function goRegister() {
   void router.push('/patients/register')
 }
 
 /** 打开患者档案详情 */
-function goPatientDetail(row: FocusPatientRow | null) {
-  if (!row) {
-    return
-  }
-  detailVisible.value = false
+function goPatientDetail(row: FocusPatientRow) {
   void router.push(`/patients/${row.patientId}`)
-}
-
-/** 查看该患者相关的预警消息 */
-function goNotice(row: FocusPatientRow | null) {
-  if (!row) {
-    return
-  }
-  detailVisible.value = false
-  void router.push({ path: '/warning/messages', query: { category: 'warning' } })
 }
 
 async function load() {
@@ -218,7 +198,9 @@ onMounted(() => {
               </span>
             </td>
             <td>
-              <button type="button" class="detail-link" @click="openDetail(row)">查看详情</button>
+              <button type="button" class="detail-link" @click="goPatientDetail(row)">
+                查看详情
+              </button>
             </td>
           </tr>
           <tr v-if="!patients.length">
@@ -239,50 +221,6 @@ onMounted(() => {
         />
       </div>
     </div>
-
-    <el-dialog v-model="detailVisible" title="患者详情" width="520px">
-      <dl v-if="selectedPatient" class="detail-list">
-        <div class="detail-item">
-          <dt>患者</dt>
-          <dd>{{ selectedPatient.name }}（{{ selectedPatient.code }}）</dd>
-        </div>
-        <div class="detail-item">
-          <dt>所属机构</dt>
-          <dd>{{ selectedPatient.organization }}</dd>
-        </div>
-        <div class="detail-item">
-          <dt>科室</dt>
-          <dd>{{ selectedPatient.department }}</dd>
-        </div>
-        <div class="detail-item">
-          <dt>年龄 / 性别</dt>
-          <dd>
-            {{ selectedPatient.age }} / {{ FOCUS_PATIENT_GENDER_LABELS[selectedPatient.gender] }}
-          </dd>
-        </div>
-        <div class="detail-item">
-          <dt>主诉</dt>
-          <dd>{{ selectedPatient.complaint }}</dd>
-        </div>
-        <div class="detail-item">
-          <dt>来源</dt>
-          <dd>{{ selectedPatient.source }}</dd>
-        </div>
-        <div class="detail-item">
-          <dt>预警</dt>
-          <dd>{{ selectedPatient.warning }}</dd>
-        </div>
-        <div class="detail-item">
-          <dt>状态</dt>
-          <dd>{{ selectedPatient.status }}</dd>
-        </div>
-      </dl>
-      <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-        <el-button @click="goNotice(selectedPatient)">查看预警消息</el-button>
-        <el-button type="primary" @click="goPatientDetail(selectedPatient)">查看患者档案</el-button>
-      </template>
-    </el-dialog>
   </section>
 </template>
 
@@ -495,30 +433,6 @@ onMounted(() => {
 .table-footer__total {
   color: #94a3b8;
   font-size: 12px;
-}
-
-.detail-list {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-}
-
-.detail-item {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-}
-
-.detail-item dt {
-  color: #94a3b8;
-  font-size: 12px;
-}
-
-.detail-item dd {
-  margin: 0;
-  color: #1e293b;
-  font-size: 13px;
 }
 
 @media (width <= 900px) {

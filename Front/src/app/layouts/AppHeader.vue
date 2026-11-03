@@ -3,6 +3,7 @@ import { ArrowDown, Bell } from '@element-plus/icons-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { clearSession } from '@/app/session'
+import MobileDemoPanel from '@/features/mobile-demo/MobileDemoPanel.vue'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { useUserStore } from '@/stores/user-store'
 import { formatDate } from '@/utils/format-date'
@@ -13,6 +14,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const messageStore = useMessageCenterStore()
 const now = ref(new Date())
+const mobileDemoVisible = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 let inboxTimer: ReturnType<typeof setInterval> | undefined
 
@@ -75,7 +77,9 @@ async function handleCommand(command: string) {
         </button>
       </div>
 
-      <button type="button" class="header-action">手机端演示</button>
+      <button type="button" class="header-action" @click="mobileDemoVisible = true">
+        手机端演示
+      </button>
       <el-dropdown @command="handleCommand">
         <span class="identity">
           身份：{{ displayName }}
@@ -89,6 +93,8 @@ async function handleCommand(command: string) {
       </el-dropdown>
     </div>
   </header>
+
+  <MobileDemoPanel v-model="mobileDemoVisible" />
 </template>
 
 <style scoped lang="scss">

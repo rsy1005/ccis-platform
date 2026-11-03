@@ -2,11 +2,13 @@ import type {
   TransferActionPayload,
   TransferDetail,
   TransferDraftPayload,
+  TransferFromConsultationPayload,
   TransferQuery,
   TransferTrackNode,
 } from '@/mocks/transfer-mock'
 import type { PageQuery } from '@/shared/types/page-result'
 import {
+  mockEnsureTransferFromConsultation,
   mockTransferAction,
   mockTransferDetail,
   mockTransfers,
@@ -20,6 +22,8 @@ export type {
   TransferDetail,
   TransferDraftPayload,
   TransferEmergency,
+  TransferFromConsultationPayload,
+  TransferFromConsultationResult,
   TransferQuery,
   TransferRow,
   TransferStatus,
@@ -50,4 +54,9 @@ export function updateTransferDraft(id: number, payload: TransferDraftPayload) {
 /** POST /transfers/{id}/actions：动作式状态流转，payload 携带 version。 */
 export function transferAction(id: number, payload: TransferActionPayload) {
   return mockTransferAction(id, payload)
+}
+
+/** POST /transfers：由基层会诊发起转诊草稿，已有转诊时返回原单。 */
+export function ensureTransferFromConsultation(payload: TransferFromConsultationPayload) {
+  return mockEnsureTransferFromConsultation(payload)
 }

@@ -2,14 +2,22 @@
 import type { FormInstance, FormRules } from 'element-plus'
 import type { Gender } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
+  ConsultationMode,
   ConsultationStatus,
   GrassrootsConsultationForm,
   GrassrootsConsultationRow,
 } from '@/shared/api/grassroots-consultation-api'
 import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { requiredSelect, requiredText } from '@/constants/validation'
-import { CONSULTATION_TYPE_LABELS } from '@/features/county-critical-care/grassroots-consultation/constants/grassroots-consultation-theme'
+import { useConsultationQueueActions } from '@/features/county-critical-care/grassroots-consultation/composables/use-consultation-queue-actions'
+import {
+  CONSULTATION_TYPE_LABELS,
+  consultationStatusTagColor as statusTagColor,
+  consultationStatusTagType as statusTagType,
+  consultationStatusText as statusText,
+} from '@/features/county-critical-care/grassroots-consultation/constants/grassroots-consultation-theme'
+import TransferCreateDialog from '@/features/county-critical-care/hospital-transfer/components/TransferCreateDialog.vue'
 import {
   createGrassrootsConsultation,
   fetchGrassrootsConsultations,
@@ -38,6 +46,9 @@ const EXPERT_OPTIONS = [
   '王志强（威远县医院）',
 ]
 
+/** 当前登录机构（模拟从用户上下文自动带入） */
+const CURRENT_ORG = '威远县新场镇卫生院'
+
 const STATUS_TABS: Array<{ key: 'ALL' | ConsultationStatus; label: string }> = [
   { key: 'ALL', label: '全部' },
   { key: 'PENDING', label: '待接收' },
@@ -53,6 +64,11 @@ const rows = ref<GrassrootsConsultationRow[]>([])
 const activeTab = ref<'ALL' | ConsultationStatus>('ALL')
 const page = ref(1)
 const pageSize = 5
+const { transferDialogVisible, transferRow, transferringId, enterConsultation, handleTransfer } =
+  useConsultationQueueActions()
+
+// --- 发起模式：普通会诊 / 紧急求助 ---
+const mode = ref<ConsultationMode>('normal')
 
 // --- 发起表单 ---
 interface SubmitForm {
@@ -71,7 +87,7 @@ const EMPTY_FORM: SubmitForm = {
   gender: 'male',
   age: null,
   chiefComplaint: '',
-  sourceOrg: '',
+  sourceOrg: CURRENT_ORG,
   sourceDept: '',
   targetExpert: '',
   notes: '',
@@ -80,19 +96,35 @@ const EMPTY_FORM: SubmitForm = {
 const formRef = ref<FormInstance>()
 const form = reactive<SubmitForm>({ ...EMPTY_FORM })
 
-const rules: FormRules<SubmitForm> = {
-  patientName: [requiredText('请输入患者姓名')],
-  age: [requiredSelect('请输入年龄')],
-  chiefComplaint: [requiredText('请输入主诉')],
-  sourceOrg: [requiredSelect('请选择就诊医院')],
-  sourceDept: [requiredSelect('请选择申请科室')],
-  targetExpert: [requiredSelect('请选择会诊医生')],
-}
+/** 根据模式动态生成校验规则 */
+const rules = computed<FormRules<SubmitForm>>(() => {
+  if (mode.value === 'emergency') {
+    // 紧急：只要求现场情况
+    return {
+      chiefComplaint: [requiredText('请简要描述现场情况')],
+    }
+  }
+  // 普通会诊：保持原有必填项
+  return {
+    patientName: [requiredText('请输入患者姓名')],
+    age: [requiredSelect('请输入年龄')],
+    chiefComplaint: [requiredText('请输入主诉')],
+    sourceOrg: [requiredSelect('请选择就诊医院')],
+    sourceDept: [requiredSelect('请选择申请科室')],
+    targetExpert: [requiredSelect('请选择会诊医生')],
+  }
+})
 
 function resetForm() {
   Object.assign(form, { ...EMPTY_FORM })
   void formRef.value?.resetFields()
 }
+
+/** 切换模式时重置表单，同时 sourceOrg 保持自动带入 */
+watch(mode, () => {
+  Object.assign(form, { ...EMPTY_FORM })
+  void formRef.value?.clearValidate()
+})
 
 // --- 加载 ---
 async function load() {
@@ -146,10 +178,15 @@ async function handleSubmit() {
       sourceDept: form.sourceDept,
       targetExpert: form.targetExpert,
       notes: form.notes,
+      mode: mode.value,
     } as GrassrootsConsultationForm)
     rows.value = [created, ...rows.value]
     resetForm()
-    ElMessage.success(`已为 ${created.patientName} 发起会诊，编号 ${created.code}`)
+    if (mode.value === 'emergency') {
+      ElMessage.success(`紧急求助已提交，编号 ${created.code}，华西值班专家将尽快响应`)
+    } else {
+      ElMessage.success(`已为 ${created.patientName} 发起会诊，编号 ${created.code}`)
+    }
   } catch (error) {
     showActionError(error)
   } finally {
@@ -158,44 +195,44 @@ async function handleSubmit() {
 }
 
 // --- 工具 ---
-function statusTagType(
-  s: ConsultationStatus,
-): 'info' | 'warning' | 'success' | 'danger' | undefined {
-  if (s === 'PENDING') {
-    return 'warning'
-  }
-  if (s === 'IN_PROGRESS') {
-    return undefined
-  }
-  if (s === 'ENDED') {
-    return 'success'
-  }
-  return 'info'
-}
-
-function statusTagColor(s: ConsultationStatus) {
-  if (s === 'IN_PROGRESS') {
-    return '#0d9488'
-  }
-  return undefined
-}
-
-function statusText(s: ConsultationStatus) {
-  if (s === 'PENDING') {
-    return '待接收'
-  }
-  if (s === 'IN_PROGRESS') {
-    return '会诊中'
-  }
-  if (s === 'ENDED') {
-    return '已结束'
-  }
-  return '已取消'
-}
-
 function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
   activeTab.value = key
   page.value = 1
+}
+
+/** 表格里显示患者信息，兼容 age=null 场景 */
+function formatPatientAge(age?: number | null) {
+  if (age == null) {
+    return '年龄未知'
+  }
+  return `${age}岁`
+}
+
+/** 表格里显示来源机构，兼容空值 */
+function formatSourceOrg(org?: string) {
+  return org || '—'
+}
+
+/** 表格/详情里显示患者姓名，空值时使用临时患者占位 */
+function formatPatientName(name?: string | null) {
+  if (!name || name.trim() === '') {
+    return '临时患者'
+  }
+  return name
+}
+
+// --- 详情弹窗 ---
+const detailVisible = ref(false)
+const currentDetail = ref<GrassrootsConsultationRow | null>(null)
+
+function openDetail(row: GrassrootsConsultationRow) {
+  currentDetail.value = row
+  detailVisible.value = true
+}
+
+function closeDetail() {
+  detailVisible.value = false
+  currentDetail.value = null
 }
 </script>
 
@@ -214,96 +251,210 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
     </header>
 
     <!-- 发起会诊表单 -->
-    <section class="gc-form-card">
+    <section class="gc-form-card" :class="{ 'is-emergency': mode === 'emergency' }">
       <header class="gc-form-card__head">
-        <h2 class="gc-form-card__title">发起会诊</h2>
-        <span class="gc-form-card__hint">填写会诊申请，确认后自动进入会诊队列</span>
+        <div class="gc-form-card__title-wrap">
+          <h2 class="gc-form-card__title">发起会诊</h2>
+          <span v-if="mode === 'emergency'" class="gc-form-card__hint">
+            紧急求助：填写最少信息即可提交，华西值班专家自动响应
+          </span>
+          <span v-else class="gc-form-card__hint"> 填写会诊申请，确认后自动进入会诊队列 </span>
+        </div>
+        <!-- 模式切换 -->
+        <div class="gc-mode-switch">
+          <button
+            type="button"
+            class="gc-mode-btn"
+            :class="{ 'is-active': mode === 'normal' }"
+            @click="mode = 'normal'"
+          >
+            <span class="gc-mode-btn__label">普通会诊</span>
+          </button>
+          <button
+            type="button"
+            class="gc-mode-btn gc-mode-btn--emergency"
+            :class="{ 'is-active': mode === 'emergency' }"
+            @click="mode = 'emergency'"
+          >
+            <span class="gc-mode-btn__dot" />
+            <span class="gc-mode-btn__label">紧急求助</span>
+          </button>
+        </div>
       </header>
+
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" class="gc-form">
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="患者" prop="patientName">
-              <el-input v-model="form.patientName" placeholder="请输入患者姓名" clearable />
-            </el-form-item>
-          </el-col>
-          <el-col :span="4">
-            <el-form-item label="性别" prop="gender">
-              <el-select v-model="form.gender" class="gc-form__full">
-                <el-option label="男" value="male" />
-                <el-option label="女" value="female" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="4">
-            <el-form-item label="年龄" prop="age">
-              <el-input-number
-                v-model="form.age"
-                :min="0"
-                :max="120"
-                class="gc-form__full"
-                controls-position="right"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="主诉">
-              <el-input
-                v-model="form.chiefComplaint"
-                placeholder="请输入主要症状描述（如 突发胸痛2小时）"
-                clearable
-              />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="就诊医院" prop="sourceOrg">
-              <el-select
-                v-model="form.sourceOrg"
-                placeholder="请选择就诊医院"
-                filterable
-                clearable
-                class="gc-form__full"
-              >
-                <el-option v-for="o in ORG_OPTIONS" :key="o" :label="o" :value="o" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="4">
-            <el-form-item label="申请科室" prop="sourceDept">
-              <el-select
-                v-model="form.sourceDept"
-                placeholder="科室"
-                filterable
-                clearable
-                class="gc-form__full"
-              >
-                <el-option v-for="d in DEPT_OPTIONS" :key="d" :label="d" :value="d" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="4">
-            <el-form-item label="会诊专家" prop="targetExpert">
-              <el-select
-                v-model="form.targetExpert"
-                placeholder="专家"
-                filterable
-                clearable
-                class="gc-form__full"
-              >
-                <el-option v-for="e in EXPERT_OPTIONS" :key="e" :label="e" :value="e" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="备注说明">
-              <el-input v-model="form.notes" placeholder="选填，可附病情补充" clearable />
-            </el-form-item>
-          </el-col>
-        </el-row>
+        <!-- 紧急模式：只突出「现场情况」，其余字段压缩成一行简介；普通模式保持完整三列布局 -->
+        <template v-if="mode === 'emergency'">
+          <!-- 紧急模式主行：现场情况大输入框 -->
+          <el-row :gutter="16">
+            <el-col :span="24">
+              <el-form-item label="现场情况" prop="chiefComplaint" label-width="100px">
+                <el-input
+                  v-model="form.chiefComplaint"
+                  type="textarea"
+                  :rows="3"
+                  placeholder="请简要描述现场情况（如：患者突发意识丧失、心率45、现场已心肺复苏2分钟）"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <!-- 紧急模式辅助行：其余信息（全部选填） -->
+          <el-row :gutter="16">
+            <el-col :span="6">
+              <el-form-item label="患者姓名">
+                <el-input v-model="form.patientName" placeholder="选填" clearable />
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="年龄">
+                <el-input-number
+                  v-model="form.age"
+                  :min="0"
+                  :max="120"
+                  class="gc-form__full"
+                  controls-position="right"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="7">
+              <el-form-item label="就诊医院">
+                <el-select
+                  v-model="form.sourceOrg"
+                  placeholder="已自动带入，可修改"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="o in ORG_OPTIONS" :key="o" :label="o" :value="o" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="7">
+              <el-form-item label="会诊专家">
+                <el-select
+                  v-model="form.targetExpert"
+                  placeholder="不选将分配值班专家"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="e in EXPERT_OPTIONS" :key="e" :label="e" :value="e" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-row :gutter="16">
+            <el-col :span="24">
+              <el-form-item label="备注说明">
+                <el-input v-model="form.notes" placeholder="选填，可附补充信息" clearable />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </template>
+
+        <!-- 普通会诊：标准完整布局 -->
+        <template v-else>
+          <!-- 第一行：患者信息 -->
+          <el-row :gutter="16">
+            <el-col :span="8">
+              <el-form-item label="患者" prop="patientName">
+                <el-input v-model="form.patientName" placeholder="请输入患者姓名" clearable />
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="性别" prop="gender">
+                <el-select v-model="form.gender" class="gc-form__full">
+                  <el-option label="男" value="male" />
+                  <el-option label="女" value="female" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="年龄" prop="age">
+                <el-input-number
+                  v-model="form.age"
+                  :min="0"
+                  :max="120"
+                  class="gc-form__full"
+                  controls-position="right"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="主诉" prop="chiefComplaint">
+                <el-input
+                  v-model="form.chiefComplaint"
+                  placeholder="请输入主要症状描述（如 突发胸痛2小时）"
+                  clearable
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <!-- 第二行：来源 + 目标专家 -->
+          <el-row :gutter="16">
+            <el-col :span="8">
+              <el-form-item label="就诊医院" prop="sourceOrg">
+                <el-select
+                  v-model="form.sourceOrg"
+                  placeholder="请选择就诊医院"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="o in ORG_OPTIONS" :key="o" :label="o" :value="o" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="申请科室" prop="sourceDept">
+                <el-select
+                  v-model="form.sourceDept"
+                  placeholder="科室"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="d in DEPT_OPTIONS" :key="d" :label="d" :value="d" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="会诊专家" prop="targetExpert">
+                <el-select
+                  v-model="form.targetExpert"
+                  placeholder="专家"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="e in EXPERT_OPTIONS" :key="e" :label="e" :value="e" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="备注说明">
+                <el-input v-model="form.notes" placeholder="选填，可附病情补充" clearable />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </template>
+
         <div class="gc-form__actions">
-          <el-button type="primary" :loading="creating" @click="handleSubmit">发起会诊</el-button>
+          <el-button
+            v-if="mode === 'emergency'"
+            type="danger"
+            :loading="creating"
+            @click="handleSubmit"
+          >
+            🚨 紧急求助
+          </el-button>
+          <el-button v-else type="primary" :loading="creating" @click="handleSubmit">
+            发起会诊
+          </el-button>
           <el-button @click="resetForm">取消</el-button>
+          <span v-if="mode === 'emergency'" class="gc-emergency-hint">
+            未选专家将自动进入华西值班队列
+          </span>
         </div>
       </el-form>
     </section>
@@ -332,9 +483,20 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
       </div>
 
       <el-table :data="pagedRows()" stripe size="default" class="gc-table">
-        <el-table-column prop="code" label="会诊编号" width="150">
+        <el-table-column prop="code" label="会诊编号" width="180">
           <template #default="{ row }">
-            <span class="gc-code">{{ row.code }}</span>
+            <span class="gc-code" :class="{ 'gc-code--emergency': row.mode === 'emergency' }">
+              {{ row.code }}
+            </span>
+            <el-tag
+              v-if="row.mode === 'emergency'"
+              type="danger"
+              size="small"
+              effect="light"
+              class="gc-emergency-tag"
+            >
+              紧急
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="会诊类型" width="120" align="center">
@@ -342,21 +504,25 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
             {{ CONSULTATION_TYPE_LABELS[row.type] }}
           </template>
         </el-table-column>
-        <el-table-column label="患者" width="140">
+        <el-table-column label="患者" width="160">
           <template #default="{ row }">
-            <strong>{{ row.patientName }}</strong>
-            <span class="gc-patient-meta">{{ formatGender(row.gender) }} · {{ row.age }}岁</span>
+            <strong>{{ formatPatientName(row.patientName) }}</strong>
+            <span v-if="!row.patientName" class="gc-patient-temp">紧急求助</span>
+            <span class="gc-patient-meta">
+              {{ formatGender(row.gender) }} · {{ formatPatientAge(row.age) }}
+            </span>
           </template>
         </el-table-column>
         <el-table-column label="来源" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
-            {{ row.sourceOrg }}
+            {{ formatSourceOrg(row.sourceOrg) }}
             <template v-if="row.sourceDept"> · {{ row.sourceDept }}</template>
           </template>
         </el-table-column>
         <el-table-column label="目标专家" width="150" show-overflow-tooltip>
           <template #default="{ row }">
-            {{ row.targetExpert }}
+            <span v-if="row.targetExpert">{{ row.targetExpert }}</span>
+            <span v-else class="gc-muted">待分配值班</span>
           </template>
         </el-table-column>
         <el-table-column prop="chiefComplaint" label="主诉" min-width="200" show-overflow-tooltip />
@@ -382,11 +548,26 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link size="small">查看详情</el-button>
-            <el-button v-if="row.status === 'IN_PROGRESS'" type="success" link size="small">
+            <el-button type="primary" link size="small" @click="openDetail(row)">
+              查看详情
+            </el-button>
+            <el-button
+              v-if="row.status === 'IN_PROGRESS'"
+              type="success"
+              link
+              size="small"
+              @click="enterConsultation(row)"
+            >
               进入会诊
             </el-button>
-            <el-button v-if="row.status === 'PENDING'" type="warning" link size="small">
+            <el-button
+              v-if="row.status === 'PENDING'"
+              type="warning"
+              link
+              size="small"
+              :loading="transferringId === row.id"
+              @click="handleTransfer(row)"
+            >
               患者转诊
             </el-button>
           </template>
@@ -403,6 +584,133 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
         />
       </div>
     </section>
+
+    <TransferCreateDialog v-model="transferDialogVisible" :row="transferRow" />
+
+    <!-- 会诊详情弹窗 -->
+    <el-dialog
+      v-model="detailVisible"
+      :title="null"
+      width="680px"
+      :close-on-click-modal="true"
+      class="gc-detail-dialog"
+      destroy-on-close
+    >
+      <template v-if="currentDetail">
+        <!-- 弹窗头部：编号 + 状态 + 类型 -->
+        <header class="gc-detail__head">
+          <div class="gc-detail__head-left">
+            <span
+              class="gc-code"
+              :class="{ 'gc-code--emergency': currentDetail.mode === 'emergency' }"
+            >
+              {{ currentDetail.code }}
+            </span>
+            <el-tag
+              v-if="currentDetail.mode === 'emergency'"
+              type="danger"
+              size="small"
+              effect="light"
+            >
+              紧急求助
+            </el-tag>
+            <el-tag size="small" effect="plain">
+              {{ CONSULTATION_TYPE_LABELS[currentDetail.type] }}
+            </el-tag>
+          </div>
+          <el-tag
+            v-if="currentDetail.status !== 'IN_PROGRESS'"
+            :type="statusTagType(currentDetail.status)"
+            size="default"
+            effect="light"
+          >
+            {{ statusText(currentDetail.status) }}
+          </el-tag>
+          <el-tag v-else size="default" effect="dark" :color="statusTagColor(currentDetail.status)">
+            {{ statusText(currentDetail.status) }}
+          </el-tag>
+        </header>
+
+        <!-- 患者信息 -->
+        <section class="gc-detail__block">
+          <h3 class="gc-detail__block-title">患者信息</h3>
+          <div class="gc-detail__grid">
+            <div class="gc-detail__item">
+              <span class="gc-detail__label">姓名</span>
+              <span class="gc-detail__value gc-detail__value--strong">
+                {{ formatPatientName(currentDetail.patientName) }}
+              </span>
+            </div>
+            <div class="gc-detail__item">
+              <span class="gc-detail__label">性别</span>
+              <span class="gc-detail__value">{{ formatGender(currentDetail.gender) }}</span>
+            </div>
+            <div class="gc-detail__item">
+              <span class="gc-detail__label">年龄</span>
+              <span class="gc-detail__value">{{ formatPatientAge(currentDetail.age) }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 会诊信息 -->
+        <section class="gc-detail__block">
+          <h3 class="gc-detail__block-title">会诊信息</h3>
+          <div class="gc-detail__grid">
+            <div class="gc-detail__item gc-detail__item--full">
+              <span class="gc-detail__label">申请机构</span>
+              <span class="gc-detail__value">
+                {{ formatSourceOrg(currentDetail.sourceOrg) }}
+                <template v-if="currentDetail.sourceDept">
+                  · {{ currentDetail.sourceDept }}</template
+                >
+              </span>
+            </div>
+            <div class="gc-detail__item">
+              <span class="gc-detail__label">会诊专家</span>
+              <span class="gc-detail__value">
+                {{ currentDetail.targetExpert || '待分配值班' }}
+              </span>
+            </div>
+            <div class="gc-detail__item">
+              <span class="gc-detail__label">申请时间</span>
+              <span class="gc-detail__value">{{ currentDetail.applyTime }}</span>
+            </div>
+            <div v-if="currentDetail.respondTime" class="gc-detail__item">
+              <span class="gc-detail__label">响应时间</span>
+              <span class="gc-detail__value">{{ currentDetail.respondTime }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 现场情况 / 主诉 -->
+        <section class="gc-detail__block">
+          <h3 class="gc-detail__block-title">
+            {{ currentDetail.mode === 'emergency' ? '现场情况' : '主诉' }}
+          </h3>
+          <p class="gc-detail__chief">{{ currentDetail.chiefComplaint }}</p>
+        </section>
+
+        <!-- 备注 -->
+        <section v-if="currentDetail.notes" class="gc-detail__block">
+          <h3 class="gc-detail__block-title">备注</h3>
+          <p class="gc-detail__notes">{{ currentDetail.notes }}</p>
+        </section>
+      </template>
+
+      <template #footer>
+        <el-button @click="closeDetail">关闭</el-button>
+        <el-button
+          v-if="currentDetail?.status === 'IN_PROGRESS'"
+          type="success"
+          @click="closeDetail"
+        >
+          进入会诊
+        </el-button>
+        <el-button v-if="currentDetail?.status === 'PENDING'" type="warning" @click="closeDetail">
+          患者转诊
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -441,12 +749,27 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
   border-radius: var(--border-radius-base);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+
+  &.is-emergency {
+    border-color: rgb(var(--el-color-danger-rgb) / 40%);
+    box-shadow: 0 0 0 1px rgb(var(--el-color-danger-rgb) / 10%);
+  }
 
   &__head {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: flex-start;
     margin-bottom: var(--spacing-md);
+    gap: var(--spacing-md);
+  }
+
+  &__title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
 
   &__title {
@@ -460,6 +783,72 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
     color: var(--el-text-color-secondary);
   }
 }
+
+/* --- 模式切换 --- */
+.gc-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--color-bg-container);
+  border: 1px solid var(--el-border-color-lighter);
+  flex-shrink: 0;
+}
+
+.gc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition: all 0.2s;
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--el-color-danger);
+    animation: gc-pulse 1.5s ease-in-out infinite;
+  }
+
+  &:hover {
+    background: var(--el-fill-color);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary);
+    color: #fff;
+  }
+
+  &.gc-mode-btn--emergency.is-active {
+    background: var(--el-color-danger);
+  }
+}
+
+@keyframes gc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.gc-emergency-hint {
+  font-size: var(--font-size-xs);
+  color: var(--el-color-danger);
+  align-self: center;
+  margin-left: 8px;
+}
+
+/* --- 表单 --- */
 
 .gc-form__full {
   width: 100%;
@@ -565,6 +954,21 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--font-size-sm);
   color: var(--el-color-primary);
+
+  &--emergency {
+    color: var(--el-color-danger);
+    font-weight: 600;
+  }
+}
+
+.gc-emergency-tag {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.gc-muted {
+  color: var(--el-text-color-placeholder);
+  font-style: italic;
 }
 
 .gc-patient-meta {
@@ -579,5 +983,91 @@ function handleTabSwitch(key: 'ALL' | ConsultationStatus) {
   display: flex;
   justify-content: flex-end;
   padding-top: var(--spacing-sm);
+}
+
+/* --- 详情弹窗 --- */
+.gc-detail-dialog {
+  :deep(.el-dialog__header) {
+    display: none;
+  }
+  :deep(.el-dialog__body) {
+    padding-top: 0;
+  }
+}
+
+.gc-detail__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-md) 0 var(--spacing-sm);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  margin-bottom: var(--spacing-md);
+
+  &-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.gc-detail__block {
+  margin-bottom: var(--spacing-md);
+
+  &-title {
+    margin: 0 0 8px;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--el-text-color-secondary);
+    letter-spacing: 0.5px;
+  }
+}
+
+.gc-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 24px;
+}
+
+.gc-detail__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  &--full {
+    grid-column: 1 / -1;
+  }
+}
+
+.gc-detail__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.gc-detail__value {
+  font-size: var(--font-size-sm);
+  color: var(--el-text-color-primary);
+
+  &--strong {
+    font-weight: 600;
+    font-size: var(--font-size-base);
+  }
+}
+
+.gc-detail__chief,
+.gc-detail__notes {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--color-bg-container);
+  border-radius: var(--border-radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.gc-detail__notes {
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-regular);
 }
 </style>

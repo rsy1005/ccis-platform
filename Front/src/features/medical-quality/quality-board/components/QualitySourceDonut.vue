@@ -57,8 +57,9 @@ const donutBackground = computed(() => {
 <style scoped lang="scss">
 .source-donut {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   align-items: center;
   justify-content: center;
   min-height: 220px;
@@ -66,14 +67,15 @@ const donutBackground = computed(() => {
 
 .source-donut__ring {
   position: relative;
-  width: 150px;
-  height: 150px;
+  flex: none;
+  width: clamp(180px, 60%, 280px);
+  aspect-ratio: 1;
   border-radius: 50%;
 }
 
 .source-donut__ring::after {
   position: absolute;
-  inset: 32px;
+  inset: 22%;
   background: var(--color-bg-container);
   border-radius: 50%;
   content: '';

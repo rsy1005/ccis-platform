@@ -1,4 +1,5 @@
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
+import type { VehicleDevice } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { mockDelay } from '@/mocks/mock-delay'
 
 /** 演示用：生成“多少分钟前”的 ISO 时间戳，便于构造超时/未超时场景。 */
@@ -93,4 +94,16 @@ export async function mockAmbulanceDetail(id: number): Promise<AmbulanceRow> {
     throw new Error('车辆不存在或已被移除。')
   }
   return { ...row, crewNames: [...row.crewNames] }
+}
+
+/** 车载设备列表 · GET /vehicles/{id}/devices */
+export async function mockFetchVehicleDevices(vehicleId: number): Promise<VehicleDevice[]> {
+  await mockDelay(200)
+  void vehicleId
+  return [
+    { name: '云台摄像头', type: 'CAMERA_PTZ', online: true },
+    { name: '网络摄像头', type: 'CAMERA_IP', online: false },
+    { name: '终端摄像头', type: 'CAMERA_TERMINAL', online: true },
+    { name: '通信模组', type: 'COMM_MODULE', online: true },
+  ]
 }

@@ -8,11 +8,7 @@ import { getMonitorConsultationCount } from '@/mocks/remote-consultation-mock'
  */
 
 export type InstitutionType =
-  | 'HOSPITAL'
-  | 'TOWN_HEALTH_CENTER'
-  | 'VILLAGE_CLINIC'
-  | 'MATERNAL_CHILD_CENTER'
-  | 'OTHER'
+  'HOSPITAL' | 'TOWN_HEALTH_CENTER' | 'VILLAGE_CLINIC' | 'MATERNAL_CHILD_CENTER' | 'OTHER'
 export type Severity = 'CRITICAL' | 'ATTENTION' | 'STABLE'
 
 export interface RemoteInstitution {
@@ -55,9 +51,27 @@ const INSTITUTIONS: RemoteInstitution[] = [
   { id: 'inst-hx', name: '华西医院', type: 'HOSPITAL', online: true, patientCount: 3 },
   { id: 'inst-nj1', name: '内江一院', type: 'HOSPITAL', online: true, patientCount: 2 },
   { id: 'inst-wy', name: '威远县医院', type: 'HOSPITAL', online: true, patientCount: 4 },
-  { id: 'inst-xj', name: '威远县界牌镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 2 },
-  { id: 'inst-yx', name: '威远县越溪镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 2 },
-  { id: 'inst-js', name: '威远县连界镇卫生院', type: 'TOWN_HEALTH_CENTER', online: true, patientCount: 1 },
+  {
+    id: 'inst-xj',
+    name: '威远县界牌镇卫生院',
+    type: 'TOWN_HEALTH_CENTER',
+    online: true,
+    patientCount: 2,
+  },
+  {
+    id: 'inst-yx',
+    name: '威远县越溪镇卫生院',
+    type: 'TOWN_HEALTH_CENTER',
+    online: true,
+    patientCount: 2,
+  },
+  {
+    id: 'inst-js',
+    name: '威远县连界镇卫生院',
+    type: 'TOWN_HEALTH_CENTER',
+    online: true,
+    patientCount: 1,
+  },
 ]
 
 const VITALS: RemoteVitalRow[] = [

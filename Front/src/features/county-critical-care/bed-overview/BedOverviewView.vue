@@ -8,11 +8,11 @@ import type {
   BedType,
 } from '@/shared/api/bed-overview-api'
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
 import { usePagination } from '@/composables/usePagination'
 import { useRequest } from '@/composables/useRequest'
 import BedDeptRow from '@/features/county-critical-care/bed-overview/components/BedDeptRow.vue'
-import BedMonitorDetailDialog from '@/features/county-critical-care/bed-overview/components/BedMonitorDetailDialog.vue'
 import BedOverviewSidePanel from '@/features/county-critical-care/bed-overview/components/BedOverviewSidePanel.vue'
 import BedReservedPanel from '@/features/county-critical-care/bed-overview/components/BedReservedPanel.vue'
 import { fetchBedList, fetchBedOverview } from '@/shared/api/bed-overview-api'
@@ -33,11 +33,9 @@ const beds = ref<BedListItem[]>([])
 const listLoading = ref(false)
 const hospital = ref('')
 const deptType = ref<BedType | ''>('')
+const router = useRouter()
 const status = ref<BedStatus | ''>('')
 const keyword = ref('')
-
-const detailVisible = ref(false)
-const activeBedId = ref<string | null>(null)
 
 const pagination = usePagination({ pageSize: 20 })
 const { pageNum, pageSize, total } = pagination
@@ -105,10 +103,12 @@ function handlePageChange(page: number) {
   void loadBeds()
 }
 
-/** 点击床位打开床位监护详情（详情与设备各走独立接口）。 */
+/** 点击床位直接跳转到床位监护详情页 */
 function handleBedClick(bed: BedTile) {
-  activeBedId.value = bed.id
-  detailVisible.value = true
+  void router.push({
+    name: 'critical-grassroots-bed-monitor',
+    params: { feedId: bed.id },
+  })
 }
 
 onMounted(() => {
@@ -121,7 +121,27 @@ onMounted(() => {
   <div class="feature-page bed-overview">
     <!-- 顶部全局统计 -->
     <section v-loading="overviewLoading" class="bo-header">
-      <h1 class="page-title">床位全景</h1>
+      <div class="bo-header__left">
+        <h1 class="page-title">床位全景</h1>
+        <div class="bo-tabs">
+          <button
+            type="button"
+            class="bo-tab"
+            :class="{ 'is-active': activeTab === 'overview' }"
+            @click="activeTab = 'overview'"
+          >
+            床位总览
+          </button>
+          <button
+            type="button"
+            class="bo-tab"
+            :class="{ 'is-active': activeTab === 'reserved' }"
+            @click="activeTab = 'reserved'"
+          >
+            预留床位
+          </button>
+        </div>
+      </div>
       <div v-if="stats" class="bo-header__stats">
         <div class="bo-stat">
           <div class="bo-stat__num">{{ stats.total }}</div>
@@ -155,26 +175,6 @@ onMounted(() => {
         </div>
       </div>
     </section>
-
-    <!-- 页签 -->
-    <div class="bo-tabs">
-      <button
-        type="button"
-        class="bo-tab"
-        :class="{ 'is-active': activeTab === 'overview' }"
-        @click="activeTab = 'overview'"
-      >
-        床位总览
-      </button>
-      <button
-        type="button"
-        class="bo-tab"
-        :class="{ 'is-active': activeTab === 'reserved' }"
-        @click="activeTab = 'reserved'"
-      >
-        预留床位
-      </button>
-    </div>
 
     <!-- 床位总览 -->
     <div v-if="activeTab === 'overview'" v-loading="listLoading" class="bo-body">
@@ -262,8 +262,6 @@ onMounted(() => {
 
     <!-- 预留床位 -->
     <BedReservedPanel v-else :hospitals="hospitalNames" />
-
-    <BedMonitorDetailDialog v-model="detailVisible" :bed-id="activeBedId" />
   </div>
 </template>
 
@@ -281,6 +279,13 @@ onMounted(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--spacing-md);
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-lg);
+    flex-wrap: wrap;
+  }
 
   &__stats {
     display: flex;
@@ -330,7 +335,6 @@ onMounted(() => {
   padding: var(--spacing-xs);
   border-radius: var(--border-radius-base);
   background: var(--color-bg-container);
-  align-self: flex-start;
 }
 
 .bo-tab {

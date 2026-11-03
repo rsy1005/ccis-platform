@@ -15,13 +15,13 @@ async function readBlobError(blob: Blob) {
   }
   const text = await blob.text()
   try {
-    const parsed = JSON.parse(text) as { msg?: unknown }
+    const parsed = JSON.parse(text) as { message?: unknown }
     if (
-      typeof parsed.msg === 'string' &&
-      parsed.msg.length > 0 &&
-      parsed.msg.length <= 80
+      typeof parsed.message === 'string' &&
+      parsed.message.length > 0 &&
+      parsed.message.length <= 80
     ) {
-      return parsed.msg
+      return parsed.message
     }
   } catch {
     return ''

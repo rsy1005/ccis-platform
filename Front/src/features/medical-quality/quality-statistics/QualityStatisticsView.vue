@@ -164,6 +164,24 @@ onBeforeUnmount(() => {
         <p class="page-head__period">当前周期：{{ periodLabel }}</p>
       </div>
       <div class="page-head__actions">
+        <el-radio-group v-model="period" size="small">
+          <el-radio-button v-for="option in PERIOD_OPTIONS" :key="option" :value="option">
+            {{ QUALITY_PERIOD_LABELS[option] }}
+          </el-radio-button>
+        </el-radio-group>
+
+        <el-date-picker
+          v-if="period === 'custom'"
+          v-model="customRange"
+          type="daterange"
+          value-format="YYYY/MM/DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          size="small"
+          class="page-head__picker"
+        />
+
         <el-button type="primary" @click="exportLedger">导出质控整改台账</el-button>
         <el-button @click="goBoard">质控看板</el-button>
       </div>
@@ -202,28 +220,6 @@ onBeforeUnmount(() => {
 
     <StandardComplianceStats />
 
-    <section class="panel period-panel">
-      <h2 class="panel__title">统计周期</h2>
-      <div class="period-panel__body">
-        <el-radio-group v-model="period">
-          <el-radio-button v-for="option in PERIOD_OPTIONS" :key="option" :value="option">
-            {{ QUALITY_PERIOD_LABELS[option] }}
-          </el-radio-button>
-        </el-radio-group>
-
-        <el-date-picker
-          v-if="period === 'custom'"
-          v-model="customRange"
-          type="daterange"
-          value-format="YYYY/MM/DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          class="period-panel__picker"
-        />
-      </div>
-    </section>
-
     <ReportCatalog @export="handleReportExport" />
 
     <QualityExportTaskDialog
@@ -243,6 +239,7 @@ onBeforeUnmount(() => {
 
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   align-items: center;
   justify-content: space-between;
@@ -263,7 +260,14 @@ onBeforeUnmount(() => {
 
 .page-head__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.page-head__picker {
+  max-width: 260px;
 }
 
 .kpi-grid {
@@ -334,6 +338,15 @@ onBeforeUnmount(() => {
   margin-top: 16px;
 }
 
+.chart-grid > .panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-grid > .panel > :last-child {
+  flex: 1;
+}
+
 .panel {
   padding: 16px 18px 18px;
   background: var(--color-bg-container);
@@ -356,21 +369,6 @@ onBeforeUnmount(() => {
   background: var(--color-primary);
   border-radius: 2px;
   content: '';
-}
-
-.period-panel {
-  margin-top: 16px;
-}
-
-.period-panel__body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
-}
-
-.period-panel__picker {
-  max-width: 280px;
 }
 
 @media (max-width: 1280px) {

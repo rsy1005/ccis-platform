@@ -342,6 +342,15 @@ onMounted(() => {
   margin-top: 16px;
 }
 
+.chart-grid > .panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-grid > .panel > :last-child {
+  flex: 1;
+}
+
 @media (max-width: 1280px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

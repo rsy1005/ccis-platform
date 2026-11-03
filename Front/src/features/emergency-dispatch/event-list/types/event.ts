@@ -1,4 +1,4 @@
-export type EventStatus = 'draft' | 'ongoing' | 'closed' | 'voided'
+export type EventStatus = 'ongoing' | 'closed' | 'voided'
 
 /** 处置推进节点：接警 → 出车 → 到场 → 转运 → 到院 */
 export type EventStage = 'received' | 'dispatched' | 'on_scene' | 'transferring' | 'arrived'
@@ -38,4 +38,23 @@ export interface EventUpdatePayload {
   provisionalDiagnosis: string
   address: string
   riskLevel: RiskLevel
+}
+
+/** 救治方案步骤（展示时按 seq 升序） */
+export interface TreatmentPlanStep {
+  id: number
+  seq: number
+  content: string
+  note: string | null
+}
+
+/** 救治方案 · GET /dispatch/events/{id}/treatment-plan */
+export interface TreatmentPlan {
+  id: number
+  name: string
+  /** 适用主诉 */
+  chiefComplaints: string[]
+  /** 适用接入类型 */
+  accessTypes: string[]
+  steps: TreatmentPlanStep[]
 }

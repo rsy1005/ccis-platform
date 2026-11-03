@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import type {
   TransferAction,
-  TransferDetail,
   TransferQuery,
   TransferRow,
   TransferStatus,
 } from '@/shared/api/hospital-transfer-api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
 import { useTable } from '@/composables/useTable'
 import TransferCreateDialog from '@/features/county-critical-care/hospital-transfer/components/TransferCreateDialog.vue'
-import TransferDetailDrawer from '@/features/county-critical-care/hospital-transfer/components/TransferDetailDrawer.vue'
 import TransferHandoverDialog from '@/features/county-critical-care/hospital-transfer/components/TransferHandoverDialog.vue'
 import { HANDOVER_UNITS } from '@/features/handover-center/types/handover-unit'
 import { addPatientEvent, fetchLedgerPatients } from '@/shared/api/handover-api'
@@ -164,10 +163,9 @@ const ACTION_LABELS: Record<TransferAction, string> = {
   cancel: '转诊已取消',
 }
 
+const router = useRouter()
 const createDialogVisible = ref(false)
 const handoverDialogVisible = ref(false)
-const detailVisible = ref(false)
-const detailId = ref<number | null>(null)
 const currentRow = ref<TransferRow | null>(null)
 
 function openEdit(row: TransferRow) {
@@ -181,14 +179,7 @@ function openHandover(row: TransferRow) {
 }
 
 function openDetail(row: TransferRow) {
-  detailId.value = row.id
-  detailVisible.value = true
-}
-
-/** 详情抽屉内编辑草稿 */
-function handleDrawerEdit(row: TransferDetail) {
-  currentRow.value = row
-  createDialogVisible.value = true
+  router.push({ name: 'transfer-detail', params: { id: String(row.id) } })
 }
 
 /** POST /transfers/{id}/actions，请求体携带 version */
@@ -284,34 +275,36 @@ async function afterHandoverSubmitted() {
 
 <template>
   <section class="feature-page hospital-transfer-view">
-    <h1 class="page-title">医院转诊</h1>
+    <!-- 顶部一行：标题+医院胶囊 (左) | 状态tab+发起按钮 (右) -->
+    <header class="htv-header">
+      <div class="htv-header__left">
+        <h1 class="page-title">医院转诊</h1>
+        <div class="htv-hospitals">
+          <button
+            v-for="item in hospitalChips"
+            :key="String(item.value)"
+            type="button"
+            class="htv-hospitals__chip"
+            :class="{ 'is-active': activeHospital === item.label }"
+            @click="switchHospital(item.label)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
 
-    <!-- 医院胶囊筛选 -->
-    <div class="htv-hospitals">
-      <button
-        v-for="item in hospitalChips"
-        :key="String(item.value)"
-        type="button"
-        class="htv-hospitals__chip"
-        :class="{ 'is-active': activeHospital === item.label }"
-        @click="switchHospital(item.label)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
-
-    <!-- 状态 tab + 右上发起按钮 -->
-    <div class="htv-tabs-row">
-      <el-tabs v-model="activeTab" class="htv-tabs" @tab-change="handleTabChange">
-        <el-tab-pane v-for="tab in STATUS_TABS" :key="tab" :name="tab">
-          <template #label>
-            <span>{{ tab ? statusLabel(tab) : '全部' }}</span>
-            <span v-if="!tab" class="htv-tabs__count">{{ total }}</span>
-          </template>
-        </el-tab-pane>
-      </el-tabs>
-      <el-button type="primary" @click="openCreateDirect"> 发起转诊申请 </el-button>
-    </div>
+      <div class="htv-header__right">
+        <el-tabs v-model="activeTab" class="htv-tabs" @tab-change="handleTabChange">
+          <el-tab-pane v-for="tab in STATUS_TABS" :key="tab" :name="tab">
+            <template #label>
+              <span>{{ tab ? statusLabel(tab) : '全部' }}</span>
+              <span v-if="!tab" class="htv-tabs__count">{{ total }}</span>
+            </template>
+          </el-tab-pane>
+        </el-tabs>
+        <el-button type="primary" @click="openCreateDirect">发起转诊申请</el-button>
+      </div>
+    </header>
 
     <!-- 查询区 -->
     <SearchForm class="htv-search" @search="search" @reset="handleReset">
@@ -389,13 +382,6 @@ async function afterHandoverSubmitted() {
       </el-table-column>
     </DataTable>
 
-    <!-- 详情抽屉 / 轨迹 -->
-    <TransferDetailDrawer
-      v-model="detailVisible"
-      :transfer-id="detailId"
-      @edit="handleDrawerEdit"
-    />
-
     <!-- 弹窗 -->
     <TransferCreateDialog
       v-model="createDialogVisible"
@@ -418,17 +404,30 @@ async function afterHandoverSubmitted() {
   overflow: hidden;
 }
 
-.htv-tabs-row {
+.htv-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--spacing-sm);
+  gap: var(--spacing-lg);
+  margin-bottom: var(--spacing-md);
 
-  .htv-tabs {
-    flex: 1;
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-lg);
+    flex-wrap: wrap;
   }
 
-  &__count {
+  &__right {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    flex-shrink: 0;
+  }
+}
+
+.htv-tabs {
+  .htv-tabs__count {
     margin-left: var(--spacing-xs);
     padding: 0 6px;
     border-radius: 10px;
@@ -447,8 +446,7 @@ async function afterHandoverSubmitted() {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-sm);
-  padding: var(--spacing-md) var(--spacing-lg);
-  margin-bottom: var(--spacing-md);
+  padding: var(--spacing-sm) var(--spacing-md);
   background: var(--color-bg-container);
   border-radius: var(--border-radius-base);
 
@@ -471,6 +469,17 @@ async function afterHandoverSubmitted() {
       background: var(--el-color-primary);
       border-color: var(--el-color-primary);
       color: #fff;
+    }
+  }
+}
+
+@media (width <= 1200px) {
+  .htv-header {
+    flex-direction: column;
+    align-items: stretch;
+
+    &__right {
+      justify-content: flex-end;
     }
   }
 }

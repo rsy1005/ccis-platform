@@ -3,6 +3,7 @@ import type {
   EventStage,
   EventTimelineNode,
   EventUpdatePayload,
+  TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import { mockDelay } from '@/mocks/mock-delay'
 
@@ -174,7 +175,7 @@ const events: EventRow[] = [
   {
     id: 8,
     eventNo: 'EVT-20261014-03',
-    status: 'draft',
+    status: 'ongoing',
     chiefComplaint: '摔伤右腕',
     provisionalDiagnosis: null,
     address: '威远县龙会镇新民街5号',
@@ -189,6 +190,80 @@ const events: EventRow[] = [
     timeline: [],
   },
 ]
+
+/** 救治方案演示数据：按事件 ID 归档，未配置的事件返回空数组。 */
+const TREATMENT_PLANS: Record<number, TreatmentPlan[]> = {
+  1: [
+    {
+      id: 1,
+      name: '急性胸痛院前处置方案',
+      chiefComplaints: ['胸痛', '胸痛伴呼吸急促'],
+      accessTypes: ['120 救护车', '基层转诊'],
+      steps: [
+        {
+          id: 1,
+          seq: 1,
+          content: '立即心电监护，记录首份 12 导联心电图。',
+          note: '到场后 5 分钟内完成',
+        },
+        { id: 2, seq: 2, content: '评估生命体征，建立静脉通道。', note: null },
+        {
+          id: 3,
+          seq: 3,
+          content: '舌下含服硝酸甘油，监测血压变化。',
+          note: '收缩压低于 90mmHg 禁用',
+        },
+        { id: 4, seq: 4, content: '联系接收医院胸痛中心，提前告知到院时间。', note: null },
+      ],
+    },
+  ],
+  2: [
+    {
+      id: 2,
+      name: '高危孕产妇院前转运方案',
+      chiefComplaints: ['孕晚期胸痛、阴道流血'],
+      accessTypes: ['120 救护车', '基层转诊'],
+      steps: [
+        { id: 5, seq: 1, content: '平卧位转运，避免颠簸，持续胎心监护。', note: null },
+        { id: 6, seq: 2, content: '建立静脉通道，按医嘱补液扩容。', note: null },
+        {
+          id: 7,
+          seq: 3,
+          content: '联系产科与新生儿科提前待命。',
+          note: '优先转运至有产科能力的医院',
+        },
+      ],
+    },
+  ],
+  3: [
+    {
+      id: 3,
+      name: '意识障碍院前处置方案',
+      chiefComplaints: ['意识模糊伴呕吐2小时'],
+      accessTypes: ['120 救护车'],
+      steps: [
+        { id: 8, seq: 1, content: '保持气道通畅，头偏向一侧防止误吸。', note: null },
+        { id: 9, seq: 2, content: '快速血糖检测，低血糖者静推葡萄糖。', note: null },
+        { id: 10, seq: 3, content: '监测意识与瞳孔变化，记录 GCS 评分。', note: null },
+      ],
+    },
+  ],
+}
+
+function clonePlan(plan: TreatmentPlan): TreatmentPlan {
+  return {
+    ...plan,
+    chiefComplaints: [...plan.chiefComplaints],
+    accessTypes: [...plan.accessTypes],
+    steps: [...plan.steps].sort((a, b) => a.seq - b.seq).map((step) => ({ ...step })),
+  }
+}
+
+/** 救治方案 · GET /dispatch/events/{id}/treatment-plan */
+export async function mockEventTreatmentPlan(eventId: number): Promise<TreatmentPlan[]> {
+  await mockDelay(220)
+  return (TREATMENT_PLANS[eventId] ?? []).map(clonePlan)
+}
 
 function clone(event: EventRow): EventRow {
   return { ...event, timeline: event.timeline.map((item) => ({ ...item })) }
@@ -260,20 +335,5 @@ export async function mockVoidEvent(id: number): Promise<EventRow> {
   const event = findEvent(id)
   event.status = 'voided'
   event.timeline = [...event.timeline, node('voided', '作废事件', new Date().toISOString())]
-  return clone(event)
-}
-
-/** 保存草稿：写入白名单字段并置为草稿态，允许半成品（不做必填校验）。 */
-export async function mockSaveEventDraft(
-  id: number,
-  payload: EventUpdatePayload,
-): Promise<EventRow> {
-  await mockDelay(250)
-  const event = findEvent(id)
-  event.chiefComplaint = payload.chiefComplaint
-  event.provisionalDiagnosis = payload.provisionalDiagnosis || null
-  event.address = payload.address
-  event.riskLevel = payload.riskLevel
-  event.status = 'draft'
   return clone(event)
 }

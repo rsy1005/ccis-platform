@@ -50,16 +50,18 @@ const pieBackground = computed(() => {
 <style scoped lang="scss">
 .status-pie {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   align-items: center;
   justify-content: center;
   min-height: 220px;
 }
 
 .status-pie__circle {
-  width: 156px;
-  height: 156px;
+  flex: none;
+  width: clamp(180px, 60%, 280px);
+  aspect-ratio: 1;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--color-shadow-soft);
 }

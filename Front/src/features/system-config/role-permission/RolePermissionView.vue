@@ -64,9 +64,7 @@ onMounted(() => {
   <section class="feature-page role-page">
     <header class="role-page__head">
       <h1 class="page-title">角色权限</h1>
-      <span class="role-page__hint">
-        查看各角色可访问的功能模块与操作，后端仅提供权限查看能力，不支持在此调整
-      </span>
+      <span class="role-page__hint"> 查看并调整各角色可访问的功能模块与操作，保存后立即生效 </span>
     </header>
 
     <div class="role-page__filter">
@@ -122,7 +120,7 @@ onMounted(() => {
       :image-size="60"
     />
 
-    <RolePermissionDrawer v-model="detailVisible" :role="currentRole" />
+    <RolePermissionDrawer v-model="detailVisible" :role="currentRole" @updated="load" />
   </section>
 </template>
 
