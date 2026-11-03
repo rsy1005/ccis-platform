@@ -22,6 +22,9 @@ use App\Http\Controllers\Bed\BedListQueryController;
 use App\Http\Controllers\Bed\BedQueryController;
 use App\Http\Controllers\Bed\BedReservedQueryController;
 use App\Http\Controllers\Bed\BedSummaryQueryController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
 use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
@@ -350,5 +353,25 @@ Route::prefix('v1')->group(function () {
         // 非数字 ID 走参数错误（422/10001）而非路由级 404
         // —— 参数路由统一放最后，避免通配吞掉上面的静态路径
         Route::get('/beds/{id}/devices', [BedDeviceQueryController::class, 'devices']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 科室监控（接口文档 02 §4.2）
+    |----------------------------------------------------------------------
+    |
+    | 院内科室运行维度：总览、分类预警统计、科室运行概况，
+    | 均为只读聚合，鉴权沿用 auth:api + account.enabled（RBAC 暂缓）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('department-monitor')->group(function () {
+        // 4.2.1 获取科室监控总览
+        Route::get('/summary', [DepartmentMonitorSummaryController::class, 'summary']);
+
+        // 4.2.2 获取分类预警统计
+        Route::get('/alert-categories', [DepartmentMonitorAlertCategoriesController::class, 'index']);
+
+        // 4.2.3 获取科室运行概况
+        Route::get('/departments', [DepartmentMonitorDepartmentsController::class, 'index']);
     });
 });
