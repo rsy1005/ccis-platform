@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ApiSerializes;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class PatPatient extends Model
 {
-    use ApiSerializes;
+    use ApiSerializes, HasFactory;
     use SoftDeletes;
 
     protected $table = 'pat_patient';
@@ -37,12 +38,16 @@ class PatPatient extends Model
         'identity_status',
         'gender',
         'gender_code',
+        'marital_status_code',
+        'living_status',
+        'platform_status',
         'birth_date',
         'age',
         'age_unit',
         'id_card_no',
         'id_card_last4',
         'phone',
+        'id_card_no',
         'address',
         'contact_name',
         'contact_phone',

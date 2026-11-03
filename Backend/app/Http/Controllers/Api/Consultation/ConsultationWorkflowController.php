@@ -11,7 +11,7 @@ use App\Support\Result;
 use Illuminate\Http\JsonResponse;
 
 /**
- * 远程会诊流转接口（接口文档 01 §4.3）。
+ * 远程会诊流转接口（接口文档 01 §4.3）：接单与开始。
  *
  * 只做「收参 → 调 Service → 返回」，不碰数据库、不写业务分支。
  */

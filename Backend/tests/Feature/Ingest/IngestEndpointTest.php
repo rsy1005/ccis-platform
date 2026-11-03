@@ -10,7 +10,7 @@ use App\Models\SourceRegistry;
 use App\Services\Ingest\AckCode;
 use App\Services\Ingest\IngestApplier;
 use Database\Seeders\SourceRegistrySeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -29,11 +29,12 @@ use Tests\TestCase;
  */
 class IngestEndpointTest extends TestCase
 {
-    /**
-     * 迁移已被项目硬封锁，测试不再自动建表：使用测试库中已由用户建好的结构，
-     * 每个用例结束后回滚事务，避免污染数据。
+    /*
+     * 测试隔离用 RefreshDatabase：在 .env.testing 的 sqlite :memory: 上随迁移建表。
+     * 禁止把 .env.testing 指向共享 PG 测试库跑本类——RefreshDatabase 的 migrate:fresh
+     * 会整库 DROP 后按仓库迁移重建（迁移仅覆盖部分表，会摧毁外部建好的 77 张表）。
      */
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     private const ENDPOINT = '/api/ingest';
 

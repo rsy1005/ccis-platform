@@ -4,7 +4,7 @@ namespace App\Services\User;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\SysUser;
+use App\Models\User;
 
 /**
  * 人员详情（GET /api/v1/users/{userId}）。
@@ -18,7 +18,7 @@ class UserDetailService
      */
     public function show(string $userId): array
     {
-        $user = SysUser::query()
+        $user = User::query()
             ->with(['org:id,name', 'dept:id,name'])
             ->withCount(['roles'])
             ->find((int) $userId);

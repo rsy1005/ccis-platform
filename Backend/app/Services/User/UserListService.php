@@ -6,7 +6,7 @@ use App\Enums\ResponseCode;
 use App\Enums\Sys\UserStatus;
 use App\Exceptions\BusinessException;
 use App\Models\SysRole;
-use App\Models\SysUser;
+use App\Models\User;
 use App\Support\PageResult;
 use App\Support\Query\LikePattern;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +21,7 @@ class UserListService
      */
     public function list(array $filters, int $pageNum, int $pageSize): array
     {
-        $query = SysUser::query()
+        $query = User::query()
             ->with(['org:id,name', 'dept:id,name'])
             ->withCount(['roles']);
 
@@ -60,7 +60,7 @@ class UserListService
             ->paginate($pageSize, ['*'], 'pageNum', $pageNum);
 
         $list = $paginator->getCollection()
-            ->map(fn (SysUser $user) => $this->format($user))
+            ->map(fn (User $user) => $this->format($user))
             ->all();
 
         return PageResult::from($paginator, $list);
@@ -69,7 +69,7 @@ class UserListService
     /**
      * @return array<string, mixed>
      */
-    public function format(SysUser $user): array
+    public function format(User $user): array
     {
         $roles = $user->roles()
             ->orderBy('sys_role.sort_no')

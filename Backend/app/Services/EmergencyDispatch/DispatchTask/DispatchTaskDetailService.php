@@ -7,7 +7,7 @@ use App\Enums\Ems\SyncStatus;
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Models\EmsDispatchTask;
-use App\Models\SysUser;
+use App\Models\User;
 
 /**
  * 调度任务详情（GET /api/v1/dispatch/tasks/{id}）。
@@ -67,6 +67,6 @@ class DispatchTaskDetailService
             return null;
         }
 
-        return SysUser::query()->whereKey($task->dispatcher_id)->value('name');
+        return User::query()->whereKey($task->dispatcher_id)->value('name');
     }
 }

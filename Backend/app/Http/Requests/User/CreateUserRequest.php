@@ -21,12 +21,21 @@ class CreateUserRequest extends BaseRequest
             'gender' => ['sometimes', 'nullable', 'string', 'in:' . implode(',', Gender::values())],
             'jobTitle' => ['sometimes', 'nullable', 'string', 'max:64'],
             'occupation' => ['sometimes', 'nullable', 'string', 'in:' . implode(',', Occupation::values())],
-            'orgId' => ['sometimes', 'nullable', 'integer', 'min:1'],
-            'deptId' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'orgId' => ['sometimes', 'nullable', 'integer', 'min:1', 'exists:org_organization,id'],
+            'deptId' => ['sometimes', 'nullable', 'integer', 'min:1', 'exists:org_department,id'],
             'workArea' => ['sometimes', 'nullable', 'string', 'max:64'],
             'initialPassword' => ['required', 'string', 'min:8', 'max:64'],
             'roleIds' => ['sometimes', 'array'],
-            'roleIds.*' => ['integer', 'min:1'],
+            'roleIds.*' => ['integer', 'min:1', 'exists:sys_role,id'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'orgId.exists' => '所属机构不存在',
+            'deptId.exists' => '所属科室不存在',
+            'roleIds.*.exists' => '角色不存在',
         ];
     }
 

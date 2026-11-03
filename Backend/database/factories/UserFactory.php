@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
@@ -11,30 +10,31 @@ use Illuminate\Support\Str;
 class UserFactory extends Factory
 {
     /**
-     * Define the model's default state.
+     * 对应 sys_user：口令列为 password_hash，默认账号可用（status=ENABLED）。
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
+            'login_name' => fake()->unique()->userName(),
+            'password_hash' => '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', // password
             'name' => fake()->name(),
+            'phone' => fake()->numerify('1##########'),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', // password
-            'remember_token' => Str::random(10),
+            'status' => 'ENABLED',
         ];
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * 停用账号（触发 account.enabled 闸门）。
      *
      * @return $this
      */
-    public function unverified(): static
+    public function disabled(): static
     {
         return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+            'status' => 'DISABLED',
         ]);
     }
 }

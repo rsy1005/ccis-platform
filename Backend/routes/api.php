@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\IngestController;
@@ -20,6 +21,9 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\Org\DepartmentCommandController;
+use App\Http\Controllers\Org\DepartmentQueryController;
+use App\Http\Controllers\Org\DepartmentWorkflowController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
@@ -97,7 +101,7 @@ Route::prefix('v1')->group(function () {
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
     | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
-    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始。
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
@@ -118,6 +122,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.6 开始会诊
         Route::post('/consultations/{id}/start', [ConsultationWorkflowController::class, 'start'])->whereNumber('id');
+
+        // 4.3.7 结束会诊
+        Route::post('/consultations/{id}/finish', [ConsultationFinishController::class, 'finish'])->whereNumber('id');
     });
 
     /*
@@ -179,7 +186,33 @@ Route::prefix('v1')->group(function () {
         Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
         // 4.3.7 重置密码
         Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
+
+        // ========== 科室管理（接口文档 06 §4.13） ==========
+        // 4.13.1 科室列表
+        Route::get('/departments', [DepartmentQueryController::class, 'index']);
+        // 4.13.1 科室详情
+        Route::get('/departments/{id}', [DepartmentQueryController::class, 'show'])->whereNumber('id');
+        // 4.13.1 新增科室
+        Route::post('/orgs/{orgId}/departments', [DepartmentCommandController::class, 'store'])->whereNumber('orgId');
+        // 4.13.1 修改科室
+        Route::put('/departments/{id}', [DepartmentCommandController::class, 'update'])->whereNumber('id');
+        // 4.13.1 停用科室
+        Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
+        // 4.13.2 启用/停用科室
+        Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
     });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    |----------------------------------------------------------------------
+    |
+    | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
+    |
+    */
+    require __DIR__.'/modules/device.php';
+    require __DIR__.'/modules/warning.php';
+    require __DIR__.'/modules/message.php';
 
     /*
     |----------------------------------------------------------------------

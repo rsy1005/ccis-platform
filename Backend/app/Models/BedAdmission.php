@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class BedAdmission extends Model
 {
-    use SoftDeletes;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'bed_admission';
 
@@ -73,6 +74,7 @@ class BedAdmission extends Model
         'discharged_at' => 'datetime',
         'latest_vital_at' => 'datetime',
         'synced_at' => 'datetime',
+        'version' => 'integer',
     ];
 
     public function bed(): BelongsTo
