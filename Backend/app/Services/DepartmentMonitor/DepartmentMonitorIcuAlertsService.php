@@ -16,14 +16,22 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class DepartmentMonitorIcuAlertsService
 {
+    public function __construct(
+        private readonly DepartmentMonitorScopeResolver $scopeResolver,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
     public function handle(DepartmentMonitorIcuAlertsRequest $request): array
     {
+        $scope = $this->scopeResolver->resolve(
+            $request->input('orgId'),
+            $request->input('deptId'),
+        );
         $pagination = $request->paginationData();
 
-        $paginator = $this->query($request)
+        $paginator = $this->query($request, $scope)
             ->paginate($pagination['pageSize'], ['*'], 'pageNum', $pagination['pageNum']);
 
         $result = PageResult::from($paginator);
@@ -36,24 +44,16 @@ class DepartmentMonitorIcuAlertsService
     }
 
     /**
-     * 列表查询构造：最小关联 + 筛选 + 默认倒序。
+     * 列表查询构造：统一作用域 + 筛选 + 默认倒序。
      */
-    private function query(DepartmentMonitorIcuAlertsRequest $request): Builder
+    private function query(DepartmentMonitorIcuAlertsRequest $request, DepartmentMonitorScope $scope): Builder
     {
-        $query = MonIcuAlert::query()->with([
+        $query = $scope->apply(MonIcuAlert::query()->with([
             'patient:id,name,gender,age',
             'organization:id,name',
             'department:id,name',
             'admission:id,bed_no',
-        ]);
-
-        if ($request->filled('orgId')) {
-            $query->where('org_id', $request->input('orgId'));
-        }
-
-        if ($request->filled('deptId')) {
-            $query->where('dept_id', $request->input('deptId'));
-        }
+        ]));
 
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));

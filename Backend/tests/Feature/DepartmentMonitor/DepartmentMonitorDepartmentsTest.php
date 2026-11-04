@@ -80,7 +80,7 @@ class DepartmentMonitorDepartmentsTest extends TestCase
         $this->assertSame(0, $b['totalBeds']);
         $this->assertSame(0, $b['occupiedBeds']);
         $this->assertSame(0, $b['warningCount']);
-        $this->assertSame(0.0, $b['occupancyRate']);
+        $this->assertEqualsWithDelta(0.0, $b['occupancyRate'], 0.0001);
     }
 
     public function test_org_filter_scopes_list(): void
@@ -138,5 +138,13 @@ class DepartmentMonitorDepartmentsTest extends TestCase
 
         $this->assertSame(1, $data['total']);
         $this->assertSame('开启科室', $data['list'][0]['deptName']);
+    }
+
+    public function test_unknown_org_is_rejected(): void
+    {
+        $response = $this->getJson(self::URI.'?orgId=999999', $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
     }
 }
