@@ -56,6 +56,7 @@ use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
+use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
@@ -294,6 +295,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.4.5 120 患者推送登记
         Route::post('/registrations/120-push', [RegistrationCommandController::class, 'push120']);
+
+        // 证件图片上传（返回 imageUrl，供 4.4.4 证件 OCR 识别使用）
+        Route::post('/uploads/id-card', [UploadController::class, 'store']);
 
         // 4.4.4 证件 OCR 识别
         Route::post('/ocr/id-card', [OcrController::class, 'idCard']);
