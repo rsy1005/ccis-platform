@@ -72,6 +72,7 @@ export async function fetchMedicationRecords(
   if (!isMockEnabled()) {
     return httpGet<MedicationRecordPage>(`/v1/patients/${patientId}/medication-records`, {
       params: query,
+      silent: true,
     })
   }
 

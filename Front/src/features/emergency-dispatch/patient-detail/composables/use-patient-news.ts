@@ -15,10 +15,13 @@ export function usePatientNews() {
   const latestNews = ref<NewsRecord | null>(null)
   const newsLoading = ref(false)
   const latestLoading = ref(false)
+  /** 请求失败时置位，面板据此区分「没有数据」和「加载失败」。 */
+  const newsFailed = ref(false)
 
   async function load(id: number) {
     newsLoading.value = true
     latestLoading.value = true
+    newsFailed.value = false
     try {
       const [historyPage, latestScore] = await Promise.all([
         fetchNewsHistory(id, { pageNum: 1, pageSize: 100 }),
@@ -30,11 +33,12 @@ export function usePatientNews() {
     } catch {
       newsHistory.value = []
       latestNews.value = null
+      newsFailed.value = true
     } finally {
       newsLoading.value = false
       latestLoading.value = false
     }
   }
 
-  return { newsHistory, latestNews, newsLoading, latestLoading, load }
+  return { newsHistory, latestNews, newsLoading, latestLoading, newsFailed, load }
 }

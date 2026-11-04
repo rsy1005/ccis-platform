@@ -53,7 +53,10 @@ export async function fetchNewsHistory(
   query: NewsHistoryQuery = {},
 ): Promise<NewsHistoryPage> {
   if (!isMockEnabled()) {
-    return httpGet<NewsHistoryPage>(`/v1/patients/${patientId}/news/history`, { params: query })
+    return httpGet<NewsHistoryPage>(`/v1/patients/${patientId}/news/history`, {
+      params: query,
+      silent: true,
+    })
   }
 
   const rows = await mockNewsHistory(patientId)

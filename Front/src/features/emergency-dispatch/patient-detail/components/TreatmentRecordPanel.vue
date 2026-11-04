@@ -1,38 +1,35 @@
 <script setup lang="ts">
-import type {
-  SummaryTone,
-  TreatmentRecord,
-} from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
+import type { PatientSummaryRecordItem } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
 import { formatDate } from '@/utils/format-date'
 
 defineProps<{
-  records: TreatmentRecord[]
+  /** 摘要接口 blocks.TREATMENT（含处置与用药记录），最多 5 条 */
+  items: PatientSummaryRecordItem[]
+  truncated: boolean
   loading: boolean
 }>()
-
-const STATUS_TONES: Record<string, SummaryTone> = {
-  已完成: 'green',
-  执行中: 'blue',
-  待执行: 'orange',
-}
 </script>
 
 <template>
   <div v-loading="loading" class="treatment-panel">
-    <div v-if="records.length > 0" class="treatment-panel__table">
-      <el-table :data="records" row-key="id" border>
+    <p v-if="truncated" class="panel-hint">摘要仅返回最近 5 条处置记录</p>
+    <div v-if="items.length > 0" class="treatment-panel__table">
+      <el-table :data="items" row-key="id" border>
         <el-table-column label="处置时间" width="150">
           <template #default="{ row }">
-            {{ formatDate(row.treatedAt, 'YYYY-MM-DD HH:mm') }}
+            {{ row.occurredAt ? formatDate(row.occurredAt, 'YYYY-MM-DD HH:mm') : '—' }}
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="类别" width="90" />
-        <el-table-column prop="content" label="处置内容" min-width="260" />
-        <el-table-column prop="operatorName" label="执行人" width="110" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="title" label="处置项目" min-width="180" />
+        <el-table-column label="处置内容" min-width="260">
           <template #default="{ row }">
-            <span class="pill" :class="`pill--${STATUS_TONES[row.status]}`">{{ row.status }}</span>
+            {{ row.content || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="来源" width="120">
+          <template #default="{ row }">
+            <span class="pill pill--blue">{{ row.sourceSystem }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -44,6 +41,12 @@ const STATUS_TONES: Record<string, SummaryTone> = {
 <style scoped lang="scss">
 .treatment-panel {
   min-height: 120px;
+}
+
+.panel-hint {
+  margin: 0 0 var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
 }
 
 .treatment-panel__table {
@@ -88,18 +91,8 @@ const STATUS_TONES: Record<string, SummaryTone> = {
   border-radius: var(--border-radius-sm);
 }
 
-.pill--green {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
 .pill--blue {
   color: var(--color-secondary);
   background: var(--color-primary-soft);
-}
-
-.pill--orange {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
 }
 </style>

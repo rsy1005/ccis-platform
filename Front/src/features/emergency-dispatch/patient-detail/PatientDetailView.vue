@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import type {
   PatientDetail,
-  PatientVitalSigns,
+  PatientOverview,
   PrehospitalRecordListItem,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
-import { computed, onMounted, ref } from 'vue'
+import axios from 'axios'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
 import {
+  fetchPatientSummary,
+  toPatientDetail,
+  toPatientOverview,
+} from '@/features/emergency-dispatch/patient-detail/api/patient-summary-api'
+import {
   fetchPatientVitals,
-  toLatestVitalSigns,
   toVitalSignsPoints,
 } from '@/features/emergency-dispatch/patient-detail/api/patient-vitals-api'
 import ConsultationOpinionPanel from '@/features/emergency-dispatch/patient-detail/components/ConsultationOpinionPanel.vue'
@@ -26,16 +31,15 @@ import RiskAssessmentPanel from '@/features/emergency-dispatch/patient-detail/co
 import TreatmentRecordPanel from '@/features/emergency-dispatch/patient-detail/components/TreatmentRecordPanel.vue'
 import VitalSignsTrendPanel from '@/features/emergency-dispatch/patient-detail/components/VitalSignsTrendPanel.vue'
 import { usePatientNews } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-news'
-import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-overview'
 import { usePatientRecords } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-records'
 import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
-import { mockPatientDetail } from '@/mocks/patient-detail-mock'
 import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
 import { fetchPrehospitalRecordPage } from '@/shared/api/prehospital-record-api'
 import PageBack from '@/shared/ui/PageBack.vue'
 import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
+import { getErrorMessage } from '@/utils/request'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,36 +56,52 @@ const ledgerUnitLabel = computed(() =>
 
 const activeTab = ref('overview')
 const detail = ref<PatientDetail | null>(null)
+const overview = ref<PatientOverview | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
-const vitalSigns = ref<PatientVitalSigns | null>(null)
+const loadError = ref('')
 const prehospitalRecords = ref<PrehospitalRecordListItem[]>([])
 const prehospitalLoading = ref(false)
+const prehospitalFailed = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
 const vitalSeriesLoading = ref(false)
+const vitalSeriesFailed = ref(false)
+
+/** 最新体征快照以摘要接口为准，时序曲线另由 /vitals 加载。 */
+const vitalSigns = computed(() => overview.value?.vitalSigns ?? null)
+
+/**
+ * 页面只用到 vitalsTrend.latest，24 小时体征序列并不展示；
+ * 收窄窗口能把摘要响应体压小，数据密集的患者才不会超时。
+ */
+const SUMMARY_QUERY = { windowHours: 1 }
+
+/** 网络层失败时带上 axios 原始信息，便于区分超时、代理中断等情况。 */
+function loadErrorText(error: unknown): string {
+  if (axios.isAxiosError(error) && !error.response) {
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return '患者摘要加载超时，请点击重新加载。'
+    }
+    return `网络异常：${error.message}`
+  }
+  return getErrorMessage(error, '患者详情加载失败，请稍后重试。')
+}
 
 const {
   newsHistory,
   latestNews,
   newsLoading,
   latestLoading: latestNewsLoading,
+  newsFailed,
   load: loadNews,
 } = usePatientNews()
-
-const {
-  examinations,
-  treatments,
-  opinions,
-  pendingItems,
-  loading: overviewLoading,
-  load: loadOverview,
-} = usePatientOverview()
 
 const {
   clinicalRecords,
   medicationRecords,
   nursingRecords,
   loading: recordsLoading,
+  failed: recordsFailed,
   load: loadRecords,
 } = usePatientRecords()
 
@@ -93,37 +113,47 @@ const { label: nursingLevelLabel } = useDict('nursing_level')
 
 const { dimensions: summaryDimensions } = usePatientSummary({
   detail,
-  vitalSigns,
+  overview,
   vitalSeries,
   newsHistory,
-  examinations,
-  treatments,
-  opinions,
-  pendingItems,
 })
 
 onMounted(() => {
   void load()
 })
 
+// 同一路由记录下切换患者时组件会被复用，必须跟随路由参数重新加载。
+watch(
+  () => route.params.id,
+  () => void load(),
+)
+
 async function load() {
   const raw = route.params.id
   const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  loadFailed.value = false
+  loadError.value = ''
   if (!Number.isFinite(id)) {
     loadFailed.value = true
     return
   }
+  // 摘要决定整页能否渲染，先发；其余 Tab 数据跟在后面并行加载，慢接口不会把摘要挤到后面。
+  loading.value = true
+  const summaryRequest = fetchPatientSummary(id, SUMMARY_QUERY)
   void loadPrehospitalRecords(id)
   void loadVitalSeries(id)
   void loadNews(id)
-  void loadOverview(id)
   void loadRecords(id)
-  loading.value = true
   try {
-    detail.value = await mockPatientDetail(id)
-  } catch {
+    const summary = await summaryRequest
+    detail.value = toPatientDetail(summary)
+    overview.value = toPatientOverview(summary)
+  } catch (error) {
+    console.error(`[patient-detail] 患者 ${id} 摘要加载失败`, error)
     detail.value = null
+    overview.value = null
     loadFailed.value = true
+    loadError.value = loadErrorText(error)
   } finally {
     loading.value = false
   }
@@ -131,11 +161,13 @@ async function load() {
 
 async function loadPrehospitalRecords(id: number) {
   prehospitalLoading.value = true
+  prehospitalFailed.value = false
   try {
     const page = await fetchPrehospitalRecordPage({ patientId: id })
     prehospitalRecords.value = page.list
   } catch {
     prehospitalRecords.value = []
+    prehospitalFailed.value = true
   } finally {
     prehospitalLoading.value = false
   }
@@ -143,13 +175,13 @@ async function loadPrehospitalRecords(id: number) {
 
 async function loadVitalSeries(id: number) {
   vitalSeriesLoading.value = true
+  vitalSeriesFailed.value = false
   try {
     const page = await fetchPatientVitals(id, { maxPoints: 200, pageNum: 1, pageSize: 200 })
     vitalSeries.value = toVitalSignsPoints(page)
-    vitalSigns.value = toLatestVitalSigns(page)
   } catch {
     vitalSeries.value = []
-    vitalSigns.value = null
+    vitalSeriesFailed.value = true
   } finally {
     vitalSeriesLoading.value = false
   }
@@ -197,52 +229,77 @@ function locateSummaryTab(tab: string) {
 
           <section class="detail-section">
             <h2 class="detail-section__title">检查记录</h2>
-            <ExaminationRecordPanel :records="examinations" :loading="overviewLoading" />
+            <ExaminationRecordPanel
+              :items="overview?.exams.items ?? []"
+              :truncated="overview?.exams.truncated ?? false"
+              :loading="loading"
+            />
           </section>
 
           <section class="detail-section">
             <h2 class="detail-section__title">处置记录</h2>
-            <TreatmentRecordPanel :records="treatments" :loading="overviewLoading" />
+            <TreatmentRecordPanel
+              :items="overview?.treatments.items ?? []"
+              :truncated="overview?.treatments.truncated ?? false"
+              :loading="loading"
+            />
           </section>
 
           <section class="detail-section">
             <h2 class="detail-section__title">会诊意见</h2>
-            <ConsultationOpinionPanel :opinions="opinions" :loading="overviewLoading" />
+            <ConsultationOpinionPanel
+              :opinions="overview?.opinions.items ?? []"
+              :truncated="overview?.opinions.truncated ?? false"
+              :loading="loading"
+            />
           </section>
 
           <section class="detail-section">
             <h2 class="detail-section__title">风险评估</h2>
             <RiskAssessmentPanel
-              :scores="detail.patientScores"
               :news="latestNews"
-              :loading="newsLoading || latestNewsLoading"
+              :warnings="overview?.risks.items ?? []"
+              :loading="newsLoading || latestNewsLoading || loading"
+              :failed="newsFailed"
             />
           </section>
 
           <section class="detail-section">
             <h2 class="detail-section__title">未完成事项</h2>
-            <PendingItemsPanel :items="pendingItems" :loading="overviewLoading" />
+            <PendingItemsPanel
+              :items="overview?.todos.items ?? []"
+              :truncated="overview?.todos.truncated ?? false"
+              :loading="loading"
+            />
           </section>
         </el-tab-pane>
 
         <el-tab-pane label="院前病历" name="prehospital">
           <section class="detail-section">
             <h2 class="detail-section__title">院前病历</h2>
-            <PrehospitalRecordPanel :records="prehospitalRecords" :loading="prehospitalLoading" />
+            <PrehospitalRecordPanel
+              :records="prehospitalRecords"
+              :loading="prehospitalLoading"
+              :failed="prehospitalFailed"
+            />
           </section>
         </el-tab-pane>
 
         <el-tab-pane label="体征时序" name="vital-trend">
           <section class="detail-section">
             <h2 class="detail-section__title">体征时序</h2>
-            <VitalSignsTrendPanel :points="vitalSeries" :loading="vitalSeriesLoading" />
+            <VitalSignsTrendPanel
+              :points="vitalSeries"
+              :loading="vitalSeriesLoading"
+              :failed="vitalSeriesFailed"
+            />
           </section>
         </el-tab-pane>
 
         <el-tab-pane label="NEWS 历史" name="news-history">
           <section class="detail-section">
             <h2 class="detail-section__title">NEWS 历史</h2>
-            <NewsHistoryPanel :records="newsHistory" :loading="newsLoading" />
+            <NewsHistoryPanel :records="newsHistory" :loading="newsLoading" :failed="newsFailed" />
           </section>
         </el-tab-pane>
 
@@ -310,7 +367,10 @@ function locateSummaryTab(tab: string) {
                 </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else-if="!recordsLoading" description="暂无病程记录" />
+            <DetailEmpty
+              v-else-if="!recordsLoading"
+              :description="recordsFailed ? '加载失败，请稍后重试' : '暂无病程记录'"
+            />
           </section>
         </el-tab-pane>
 
@@ -326,9 +386,7 @@ function locateSummaryTab(tab: string) {
                 </el-table-column>
                 <el-table-column prop="drugName" label="药品名称" min-width="160" />
                 <el-table-column label="剂量" width="110">
-                  <template #default="{ row }">
-                    {{ row.dosage }} {{ row.unit }}
-                  </template>
+                  <template #default="{ row }"> {{ row.dosage }} {{ row.unit }} </template>
                 </el-table-column>
                 <el-table-column label="给药途径" width="110">
                   <template #default="{ row }">
@@ -344,7 +402,10 @@ function locateSummaryTab(tab: string) {
                 </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else-if="!recordsLoading" description="暂无用药记录" />
+            <DetailEmpty
+              v-else-if="!recordsLoading"
+              :description="recordsFailed ? '加载失败，请稍后重试' : '暂无用药记录'"
+            />
           </section>
         </el-tab-pane>
 
@@ -373,7 +434,10 @@ function locateSummaryTab(tab: string) {
                 </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else-if="!recordsLoading" description="暂无护理记录" />
+            <DetailEmpty
+              v-else-if="!recordsLoading"
+              :description="recordsFailed ? '加载失败，请稍后重试' : '暂无护理记录'"
+            />
           </section>
         </el-tab-pane>
 
@@ -439,7 +503,9 @@ function locateSummaryTab(tab: string) {
       </el-tabs>
     </template>
 
-    <DetailEmpty v-else-if="loadFailed" description="患者不存在或已被移除" />
+    <DetailEmpty v-else-if="loadFailed" :description="loadError || '患者不存在或已被移除'">
+      <el-button :loading="loading" @click="load">重新加载</el-button>
+    </DetailEmpty>
   </section>
 </template>
 

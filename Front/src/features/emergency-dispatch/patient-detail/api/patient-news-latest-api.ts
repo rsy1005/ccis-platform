@@ -35,7 +35,7 @@ const NEWS_LEVEL_OF_RISK: Record<NewsRiskLevel, NewsRecord['level']> = {
 /** 获取最新 NEWS 评分 · GET /v1/patients/{patientId}/news/latest；mock 开启时返回本地演示数据。 */
 export async function fetchLatestNewsScore(patientId: number): Promise<LatestNewsScore | null> {
   if (!isMockEnabled()) {
-    return httpGet<LatestNewsScore>(`/v1/patients/${patientId}/news/latest`)
+    return httpGet<LatestNewsScore>(`/v1/patients/${patientId}/news/latest`, { silent: true })
   }
 
   const rows = await mockNewsHistory(patientId)
