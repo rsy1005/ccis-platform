@@ -352,10 +352,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '系统配置', topNav: 'config', icon: 'Setting' },
         children: [
           {
-            path: 'dict',
-            name: 'config-dict',
-            component: () => import('@/features/system-config/dict-settings/DictSettingsView.vue'),
-            meta: { title: '基础设置', topNav: 'config', icon: 'Setting' },
+            path: 'departments',
+            name: 'config-departments',
+            component: () =>
+              import('@/features/system-config/department-management/DepartmentManagementView.vue'),
+            meta: { title: '科室管理', topNav: 'config', icon: 'Setting' },
           },
           {
             path: 'users',
