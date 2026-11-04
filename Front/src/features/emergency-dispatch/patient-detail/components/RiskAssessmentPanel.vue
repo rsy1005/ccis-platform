@@ -43,7 +43,8 @@ function scoreTone(level: string): SummaryTone {
         <span class="risk-news__score">NEWS {{ news.score }} 分</span>
         <span class="risk-news__level">{{ NEWS_LEVEL_LABELS[news.level] }}</span>
         <span class="risk-news__meta">
-          {{ formatDate(news.scoredAt, 'YYYY-MM-DD HH:mm') }} · {{ news.scorerName }}
+          {{ formatDate(news.scoredAt, 'YYYY-MM-DD HH:mm') }}
+          <template v-if="news.scorerName"> · {{ news.scorerName }}</template>
         </span>
       </div>
 

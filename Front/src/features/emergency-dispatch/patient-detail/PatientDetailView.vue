@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type {
-  NewsRecord,
   PatientDetail,
   PatientVitalSigns,
   PrehospitalRecord,
@@ -9,7 +8,6 @@ import type {
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
-import { fetchNewsHistory, toNewsRecords } from '@/features/emergency-dispatch/patient-detail/api/patient-news-api'
 import {
   fetchPatientVitals,
   toLatestVitalSigns,
@@ -27,6 +25,7 @@ import PrehospitalRecordPanel from '@/features/emergency-dispatch/patient-detail
 import RiskAssessmentPanel from '@/features/emergency-dispatch/patient-detail/components/RiskAssessmentPanel.vue'
 import TreatmentRecordPanel from '@/features/emergency-dispatch/patient-detail/components/TreatmentRecordPanel.vue'
 import VitalSignsTrendPanel from '@/features/emergency-dispatch/patient-detail/components/VitalSignsTrendPanel.vue'
+import { usePatientNews } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-news'
 import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-overview'
 import { usePatientRecords } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-records'
 import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
@@ -62,8 +61,14 @@ const prehospitalRecords = ref<PrehospitalRecord[]>([])
 const prehospitalLoading = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
 const vitalSeriesLoading = ref(false)
-const newsHistory = ref<NewsRecord[]>([])
-const newsLoading = ref(false)
+
+const {
+  newsHistory,
+  latestNews,
+  newsLoading,
+  latestLoading: latestNewsLoading,
+  load: loadNews,
+} = usePatientNews()
 
 const {
   examinations,
@@ -99,11 +104,6 @@ const { dimensions: summaryDimensions } = usePatientSummary({
   pendingItems,
 })
 
-const latestNews = computed(() => {
-  const rows = [...newsHistory.value].sort((a, b) => b.scoredAt.localeCompare(a.scoredAt))
-  return rows[0] ?? null
-})
-
 onMounted(() => {
   void load()
 })
@@ -117,7 +117,7 @@ async function load() {
   }
   void loadPrehospitalRecords(id)
   void loadVitalSeries(id)
-  void loadNewsHistory(id)
+  void loadNews(id)
   void loadOverview(id)
   void loadRecords(id)
   loading.value = true
@@ -153,18 +153,6 @@ async function loadVitalSeries(id: number) {
     vitalSigns.value = null
   } finally {
     vitalSeriesLoading.value = false
-  }
-}
-
-async function loadNewsHistory(id: number) {
-  newsLoading.value = true
-  try {
-    const page = await fetchNewsHistory(id, { pageNum: 1, pageSize: 100 })
-    newsHistory.value = toNewsRecords(page)
-  } catch {
-    newsHistory.value = []
-  } finally {
-    newsLoading.value = false
   }
 }
 
@@ -228,7 +216,7 @@ function locateSummaryTab(tab: string) {
             <RiskAssessmentPanel
               :scores="detail.patientScores"
               :news="latestNews"
-              :loading="newsLoading"
+              :loading="newsLoading || latestNewsLoading"
             />
           </section>
 
