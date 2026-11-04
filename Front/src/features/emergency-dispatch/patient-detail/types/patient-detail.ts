@@ -1,4 +1,9 @@
-import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
+import type {
+  PatientGenderCode,
+  PatientIdentityCode,
+  PatientRow,
+  PatientStageCode,
+} from '@/features/emergency-dispatch/patient-list/types/patient'
 
 export interface CaseRecord {
   id: number
@@ -176,6 +181,155 @@ export interface PrehospitalRecordDetail {
   course: string | null
   vitalSigns: PrehospitalVitalSigns | null
   newsScore: PrehospitalNewsScore | null
+}
+
+/** 患者摘要头部：主诉、最新 NEWS 与未闭环预警。 */
+export interface PatientSummaryHeader {
+  chiefComplaint: string | null
+  newsLatest: number | null
+  newsRisk: SummaryRiskLevel | null
+  riskLevel: SummaryRiskLevel | null
+  openTodoCount: number
+}
+
+/** 摘要风险等级（header.newsRisk / header.riskLevel）。 */
+export type SummaryRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
+
+/** 摘要体征采样点（vitalsTrend.series）。 */
+export interface PatientSummaryVitalPoint {
+  time: string
+  hr: number | null
+  rr: number | null
+  spo2: number | null
+  temp: number | null
+  sbp: number | null
+  dbp: number | null
+}
+
+/** 摘要最新体征（vitalsTrend.latest），不受回溯窗口限制。 */
+export interface PatientSummaryLatestVital {
+  measuredAt: string | null
+  hr: number | null
+  rr: number | null
+  spo2: number | null
+  temp: number | null
+  sbp: number | null
+  dbp: number | null
+}
+
+/** 摘要 NEWS 趋势点（vitalsTrend.newsSeries）。 */
+export interface PatientSummaryNewsPoint {
+  time: string
+  score: number
+}
+
+/** 摘要体征趋势：回溯窗口内的采样点与 NEWS 序列。 */
+export interface PatientSummaryVitalsTrend {
+  windowHours: number
+  latest: PatientSummaryLatestVital | null
+  series: PatientSummaryVitalPoint[]
+  newsSeries: PatientSummaryNewsPoint[]
+  /** 窗口内无体征时的原因，如 NO_RECORD */
+  missingReason: string | null
+}
+
+/**
+ * 摘要信息块通用结构：每块最多 5 条，超出时 truncated=true，
+ * 完整列表需走对应子资源接口。
+ */
+export interface PatientSummaryBlock<T> {
+  items: T[]
+  truncated: boolean
+  sources: string[]
+}
+
+/** 检查 / 处置块条目（clin_record）。 */
+export interface PatientSummaryRecordItem {
+  id: string
+  title: string
+  content: string | null
+  occurredAt: string | null
+  sourceSystem: string
+}
+
+/** 会诊意见块条目。 */
+export interface PatientSummaryOpinionItem {
+  id: string
+  consultationId: string
+  content: string
+  recorderName: string | null
+  recordedAt: string | null
+}
+
+/** 未闭环预警条目。 */
+export interface PatientSummaryWarningItem {
+  id: string
+  warningNo: string | null
+  severity: string | null
+  warningName: string | null
+  description: string | null
+  triggeredAt: string | null
+  status: string | null
+}
+
+/** 待办条目：检验未回报、转运未完成。 */
+export interface PatientSummaryTodoItem {
+  id: string
+  item: string
+  /** PENDING / PROCESSING / 转运状态等原始状态码 */
+  status: string
+  dueAt: string | null
+}
+
+/** 摘要五个信息块。 */
+export interface PatientSummaryBlocks {
+  EXAM: PatientSummaryBlock<PatientSummaryRecordItem>
+  TREATMENT: PatientSummaryBlock<PatientSummaryRecordItem>
+  OPINION: PatientSummaryBlock<PatientSummaryOpinionItem>
+  RISK: PatientSummaryBlock<PatientSummaryWarningItem>
+  TODO: PatientSummaryBlock<PatientSummaryTodoItem>
+}
+
+/** 患者统一情况摘要 · GET /v1/patients/{patientId}/summary。 */
+export interface PatientSummary {
+  patientId: string
+  patientNo: string | null
+  name: string
+  gender: PatientGenderCode
+  age: number | null
+  ageUnit: string | null
+  identityStatus: PatientIdentityCode
+  stage: PatientStageCode
+  header: PatientSummaryHeader
+  vitalsTrend: PatientSummaryVitalsTrend
+  blocks: PatientSummaryBlocks
+  /** 摘要数据来源系统（去重） */
+  sources: string[]
+  generatedAt: string
+}
+
+/** 患者摘要查询参数。 */
+export interface PatientSummaryQuery {
+  eventId?: string | number
+  /** 体征趋势回溯小时数，1~168 */
+  windowHours?: number
+}
+
+/** 概览 Tab 的统一摘要视图：生命体征快照 + 五个信息块。 */
+export interface PatientOverview {
+  vitalSigns: PatientVitalSigns | null
+  exams: PatientSummaryBlock<PatientSummaryRecordItem>
+  treatments: PatientSummaryBlock<PatientSummaryRecordItem>
+  opinions: PatientSummaryBlock<PatientSummaryOpinionItem>
+  risks: PatientSummaryBlock<PatientSummaryWarningItem>
+  todos: PatientSummaryBlock<PatientSummaryTodoItem>
+  /** 最新 NEWS 总分 */
+  latestNewsScore: number | null
+  /** 最新 NEWS 风险等级 */
+  latestNewsRisk: SummaryRiskLevel | null
+  /** 未闭环预警的最高等级 */
+  riskLevel: SummaryRiskLevel | null
+  sourceSystems: string[]
 }
 
 export interface PatientDetail {

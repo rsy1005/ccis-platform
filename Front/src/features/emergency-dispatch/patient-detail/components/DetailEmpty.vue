@@ -13,6 +13,9 @@ defineProps<{
     </span>
     <p class="detail-empty__title">暂无数据</p>
     <p class="detail-empty__desc">{{ description }}</p>
+    <div v-if="$slots.default" class="detail-empty__actions">
+      <slot />
+    </div>
   </div>
 </template>
 
@@ -48,5 +51,9 @@ defineProps<{
   margin: var(--spacing-xs) 0 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-placeholder);
+}
+
+.detail-empty__actions {
+  margin-top: var(--spacing-lg);
 }
 </style>

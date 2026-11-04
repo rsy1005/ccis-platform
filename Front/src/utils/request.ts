@@ -135,7 +135,12 @@ request.interceptors.response.use(
       if (!silent) {
         ElMessage.error('网络异常，请稍后重试。')
       }
-      console.error('[request] network', error.message)
+      console.error(
+        '[request] network',
+        error.message,
+        error.config?.method?.toUpperCase(),
+        error.config?.url,
+      )
       return Promise.reject(error)
     }
 

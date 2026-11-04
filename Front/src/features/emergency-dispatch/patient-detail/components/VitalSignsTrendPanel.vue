@@ -20,6 +20,8 @@ interface LaneDef {
 const props = defineProps<{
   points: VitalSignsPoint[]
   loading: boolean
+  /** 请求失败时置位，用来区分「没有数据」和「加载失败」。 */
+  failed?: boolean
 }>()
 
 const LANES: LaneDef[] = [
@@ -269,7 +271,10 @@ const latestTimeText = computed(() =>
         采集区间截止 {{ latestTimeText }} · 各指标独立标尺 · 点击图例可隐藏/显示泳道
       </p>
     </template>
-    <DetailEmpty v-else-if="!loading" description="暂无体征时序数据" />
+    <DetailEmpty
+      v-else-if="!loading"
+      :description="props.failed ? '加载失败，请稍后重试' : '暂无体征时序数据'"
+    />
   </div>
 </template>
 

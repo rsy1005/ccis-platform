@@ -1,17 +1,17 @@
 import type { Ref } from 'vue'
 import type {
-  ConsultationOpinion,
-  ExaminationRecord,
   NewsLevel,
   NewsRecord,
   PatientDetail,
-  PatientVitalSigns,
-  PendingItem,
-  PendingLevel,
+  PatientOverview,
+  PatientSummaryBlock,
+  PatientSummaryOpinionItem,
+  PatientSummaryRecordItem,
+  PatientSummaryTodoItem,
   SummaryDimension,
+  SummaryRiskLevel,
   SummarySource,
   SummaryTone,
-  TreatmentRecord,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed } from 'vue'
@@ -23,33 +23,37 @@ const NEWS_LEVEL_LABELS: Record<NewsLevel, string> = {
   high: '高风险',
 }
 
-const PENDING_LEVEL_LABELS: Record<PendingLevel, string> = {
-  high: '紧急',
-  medium: '一般',
-  low: '低优先',
+const NEWS_LEVEL_RISK: Record<NewsLevel, SummaryRiskLevel> = {
+  low: 'LOW',
+  medium: 'MEDIUM',
+  high: 'HIGH',
 }
 
-const PENDING_LEVEL_TONES: Record<PendingLevel, SummaryTone> = {
-  high: 'red',
-  medium: 'orange',
-  low: 'gray',
+const RISK_LEVEL_LABELS: Record<SummaryRiskLevel, string> = {
+  LOW: '低风险',
+  MEDIUM: '中风险',
+  HIGH: '高风险',
 }
 
-const PENDING_LEVEL_ORDER: Record<PendingLevel, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
+const RISK_LEVEL_TONES: Record<SummaryRiskLevel, SummaryTone> = {
+  LOW: 'green',
+  MEDIUM: 'orange',
+  HIGH: 'red',
+}
+
+/** 待办原始状态码 → 中文；后端未收录的状态码原样展示。 */
+const TODO_STATUS_LABELS: Record<string, string> = {
+  PENDING: '待处理',
+  PROCESSING: '处理中',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
 }
 
 export interface PatientSummarySources {
   detail: Ref<PatientDetail | null>
-  vitalSigns: Ref<PatientVitalSigns | null>
+  overview: Ref<PatientOverview | null>
   vitalSeries: Ref<VitalSignsPoint[]>
   newsHistory: Ref<NewsRecord[]>
-  examinations: Ref<ExaminationRecord[]>
-  treatments: Ref<TreatmentRecord[]>
-  opinions: Ref<ConsultationOpinion[]>
-  pendingItems: Ref<PendingItem[]>
 }
 
 function timeText(value: string) {
@@ -71,18 +75,17 @@ function deltaText(latest?: number, earliest?: number, unit = ''): string {
   return `${delta > 0 ? '↑' : '↓'}${Math.abs(delta)}${unit}`
 }
 
-function riskToneOf(level: string): SummaryTone {
-  if (level.includes('高')) {
-    return 'red'
-  }
-  if (level.includes('中')) {
-    return 'orange'
-  }
-  return 'gray'
+function todoStatusLabel(status: string): string {
+  return TODO_STATUS_LABELS[status] ?? status
+}
+
+/** 信息块条数说明：摘要每块最多 5 条。 */
+function blockCountText(count: number, truncated: boolean): string {
+  return truncated ? `${count} 项（仅显示最近 5 条）` : `${count} 项`
 }
 
 function buildVitalsDimension(
-  vitalSigns: PatientVitalSigns | null,
+  vitalSigns: PatientOverview['vitalSigns'],
   vitalSeries: VitalSignsPoint[],
 ): SummaryDimension | null {
   const latest = vitalSeries[vitalSeries.length - 1] ?? null
@@ -146,117 +149,88 @@ function buildVitalsDimension(
   }
 }
 
-function buildExamsDimension(examinations: ExaminationRecord[]): SummaryDimension | null {
-  if (examinations.length === 0) {
+/** 检查 / 处置块：条目只有标题、内容、时间与来源系统。 */
+function buildRecordDimension(
+  key: 'exams' | 'treatments',
+  title: string,
+  block: PatientSummaryBlock<PatientSummaryRecordItem>,
+): SummaryDimension | null {
+  if (block.items.length === 0) {
     return null
   }
 
-  const latest = sortByTimeDesc(examinations, (row) => row.examinedAt)[0]
-  const sources: SummarySource[] = sortByTimeDesc(examinations, (row) => row.examinedAt)
-    .slice(0, 3)
-    .map((row) => ({
-      id: `exams-${row.id}`,
-      at: timeText(row.examinedAt),
-      tag: `${row.category} · ${row.departmentName}`,
-      text: row.conclusion || row.status,
-      actor: row.departmentName,
-    }))
+  const rows = sortByTimeDesc(block.items, (row) => row.occurredAt ?? '')
+  const latest = rows[0]
+  const sources: SummarySource[] = rows.slice(0, 3).map((row) => ({
+    id: `${key}-${row.id}`,
+    at: row.occurredAt ? timeText(row.occurredAt) : undefined,
+    tag: row.sourceSystem || title,
+    text: row.content || row.title,
+  }))
 
   return {
-    key: 'exams',
-    title: '检查',
-    headline: latest ? `${latest.examName}：${latest.conclusion || latest.status}` : '暂无检查记录',
-    meta: `${examinations.length} 项 · 最新 ${timeText(latest.examinedAt)}`,
-    tone: examinations.some((row) => row.status === '待出报告') ? 'orange' : 'green',
-    count: examinations.length,
+    key,
+    title,
+    headline: latest
+      ? `${latest.title}${latest.content ? `：${latest.content}` : ''}`
+      : `暂无${title}记录`,
+    meta: `${blockCountText(block.items.length, block.truncated)} · 最新 ${latest.occurredAt ? timeText(latest.occurredAt) : '—'}`,
+    tone: key === 'exams' ? 'green' : 'blue',
+    count: block.items.length,
     sources,
     sourceTab: 'overview',
   }
 }
 
-function buildTreatmentsDimension(treatments: TreatmentRecord[]): SummaryDimension | null {
-  if (treatments.length === 0) {
+function buildOpinionsDimension(
+  block: PatientSummaryBlock<PatientSummaryOpinionItem>,
+): SummaryDimension | null {
+  if (block.items.length === 0) {
     return null
   }
 
-  const latest = sortByTimeDesc(treatments, (row) => row.treatedAt)[0]
-  const sources: SummarySource[] = sortByTimeDesc(treatments, (row) => row.treatedAt)
-    .slice(0, 3)
-    .map((row) => ({
-      id: `treatments-${row.id}`,
-      at: timeText(row.treatedAt),
-      tag: `${row.category} · ${row.status}`,
-      text: row.content,
-      actor: row.operatorName,
-    }))
-
-  return {
-    key: 'treatments',
-    title: '处置',
-    headline: latest ? latest.content : '暂无处置记录',
-    meta: `${treatments.length} 项 · 最新 ${timeText(latest.treatedAt)}`,
-    tone: treatments.some((row) => row.status === '待执行') ? 'orange' : 'blue',
-    count: treatments.length,
-    sources,
-    sourceTab: 'overview',
-  }
-}
-
-function buildOpinionsDimension(opinions: ConsultationOpinion[]): SummaryDimension | null {
-  if (opinions.length === 0) {
-    return null
-  }
-
-  const latest = sortByTimeDesc(opinions, (row) => row.consultedAt)[0]
-  const sources: SummarySource[] = sortByTimeDesc(opinions, (row) => row.consultedAt)
-    .slice(0, 3)
-    .map((row) => ({
-      id: `opinions-${row.id}`,
-      at: timeText(row.consultedAt),
-      tag: `${row.departmentName} · ${row.expertTitle}`,
-      text: row.opinion,
-      actor: row.expertName,
-    }))
+  const rows = sortByTimeDesc(block.items, (row) => row.recordedAt ?? '')
+  const latest = rows[0]
+  const sources: SummarySource[] = rows.slice(0, 3).map((row) => ({
+    id: `opinions-${row.id}`,
+    at: row.recordedAt ? timeText(row.recordedAt) : undefined,
+    tag: '会诊意见',
+    text: row.content,
+    actor: row.recorderName ?? undefined,
+  }))
 
   return {
     key: 'opinions',
     title: '会诊意见',
-    headline: latest ? `${latest.expertName}：${latest.opinion}` : '暂无会诊意见',
-    meta: `${opinions.length} 条 · 最新 ${timeText(latest.consultedAt)}`,
+    headline: `${latest.recorderName ?? '会诊'}：${latest.content}`,
+    meta: `${blockCountText(block.items.length, block.truncated)} · 最新 ${latest.recordedAt ? timeText(latest.recordedAt) : '—'}`,
     tone: 'blue',
-    count: opinions.length,
+    count: block.items.length,
     sources,
     sourceTab: 'overview',
   }
 }
 
+/** 风险 = 最新 NEWS + 未闭环预警。 */
 function buildRisksDimension(
-  detail: PatientDetail,
+  overview: PatientOverview,
   newsHistory: NewsRecord[],
 ): SummaryDimension | null {
   const latestNews = sortByTimeDesc(newsHistory, (row) => row.scoredAt)[0]
-  const seenNames = new Set<string>()
-  const scoreRows = [...detail.patientScores]
-    .sort((a, b) => b.scoredAt.localeCompare(a.scoredAt))
-    .filter((row) => {
-      if (seenNames.has(row.itemName)) {
-        return false
-      }
-      seenNames.add(row.itemName)
-      return true
-    })
+  const score = overview.latestNewsScore ?? latestNews?.score ?? null
+  const risk = overview.latestNewsRisk ?? (latestNews ? NEWS_LEVEL_RISK[latestNews.level] : null)
+  const warnings = overview.risks.items
 
-  if (!latestNews && scoreRows.length === 0) {
+  if (score === null && warnings.length === 0) {
     return null
   }
 
   const headlineParts: string[] = []
-  if (latestNews) {
-    headlineParts.push(`NEWS ${latestNews.score} 分（${NEWS_LEVEL_LABELS[latestNews.level]}）`)
+  if (score !== null) {
+    headlineParts.push(`NEWS ${score} 分${risk ? `（${RISK_LEVEL_LABELS[risk]}）` : ''}`)
   }
-  const topScore = scoreRows.find((row) => row.level.includes('高')) ?? scoreRows[0]
-  if (topScore) {
-    headlineParts.push(`${topScore.itemName} ${topScore.score}（${topScore.level}）`)
+  if (warnings.length > 0) {
+    headlineParts.push(`未闭环预警 ${warnings.length} 项：${warnings[0].warningName ?? '—'}`)
   }
 
   const sources: SummarySource[] = []
@@ -269,86 +243,79 @@ function buildRisksDimension(
       actor: latestNews.scorerName,
     })
   }
-  for (const row of scoreRows) {
+  for (const warning of warnings) {
     sources.push({
-      id: `risks-score-${row.id}`,
-      at: timeText(row.scoredAt),
-      tag: '患者评分',
-      text: `${row.itemName} ${row.score} · ${row.level}`,
-      actor: row.scorerName,
+      id: `risks-warning-${warning.id}`,
+      at: warning.triggeredAt ? timeText(warning.triggeredAt) : undefined,
+      tag: warning.severity ?? '预警',
+      text: warning.warningName ?? warning.description ?? '—',
+      actor: warning.status ?? undefined,
     })
   }
 
-  const hasHigh =
-    latestNews?.level === 'high' || scoreRows.some((row) => riskToneOf(row.level) === 'red')
-  const hasMedium =
-    latestNews?.level === 'medium' || scoreRows.some((row) => riskToneOf(row.level) === 'orange')
+  const level = overview.riskLevel ?? risk
 
   return {
     key: 'risks',
     title: '风险',
     headline: headlineParts.join(' · '),
-    meta: `${sources.length} 项 · 最新 ${timeText((latestNews ? latestNews.scoredAt : scoreRows[0]?.scoredAt) ?? '')}`,
-    tone: hasHigh ? 'red' : hasMedium ? 'orange' : 'green',
+    meta: `${sources.length} 项 · 最新 ${latestNews ? timeText(latestNews.scoredAt) : warnings[0]?.triggeredAt ? timeText(warnings[0].triggeredAt) : '—'}`,
+    tone: level ? RISK_LEVEL_TONES[level] : 'gray',
     count: sources.length,
     sources,
-    sourceTab: latestNews ? 'news-history' : 'scores',
+    sourceTab: score !== null ? 'news-history' : 'overview',
   }
 }
 
-function buildTodosDimension(pendingItems: PendingItem[]): SummaryDimension | null {
-  if (pendingItems.length === 0) {
+/** 待办块：检验未回报 + 转运未完成。 */
+function buildTodosDimension(
+  block: PatientSummaryBlock<PatientSummaryTodoItem>,
+): SummaryDimension | null {
+  if (block.items.length === 0) {
     return null
   }
 
-  const rows = [...pendingItems].sort((a, b) => {
-    const levelDiff = PENDING_LEVEL_ORDER[a.level] - PENDING_LEVEL_ORDER[b.level]
-    if (levelDiff !== 0) {
-      return levelDiff
-    }
-    return (a.dueAt ?? '').localeCompare(b.dueAt ?? '')
-  })
-  const highCount = rows.filter((row) => row.level === 'high').length
-  const nextDue = rows.find((row) => row.dueAt)?.dueAt
-
-  const sources: SummarySource[] = rows.slice(0, 3).map((row) => ({
+  const pendingCount = block.items.filter((row) => row.status === 'PENDING').length
+  const nextDue = block.items.find((row) => row.dueAt)?.dueAt
+  const sources: SummarySource[] = block.items.slice(0, 3).map((row) => ({
     id: `todos-${row.id}`,
     at: row.dueAt ? timeText(row.dueAt) : undefined,
-    tag: `${row.category} · ${PENDING_LEVEL_LABELS[row.level]}`,
-    text: row.title,
-    actor: row.ownerName,
+    tag: todoStatusLabel(row.status),
+    text: row.item,
   }))
 
   return {
     key: 'todos',
     title: '待办',
-    headline: `${rows.length} 项待办${highCount > 0 ? `，${highCount} 项紧急` : ''}：${rows[0].title}`,
-    meta: nextDue ? `最近截止 ${timeText(nextDue)}` : '暂无截止时间',
-    tone: PENDING_LEVEL_TONES[rows[0].level],
-    count: rows.length,
+    headline: `${block.items.length} 项待办${pendingCount > 0 ? `，${pendingCount} 项未处理` : ''}：${block.items[0].item}`,
+    meta: nextDue
+      ? `最近截止 ${timeText(nextDue)}`
+      : blockCountText(block.items.length, block.truncated),
+    tone: pendingCount > 0 ? 'orange' : 'blue',
+    count: block.items.length,
     sources,
     sourceTab: 'overview',
   }
 }
 
 /**
- * 顶部统一摘要：把分散在生命体征、检查、处置、会诊意见、风险和未完成事项里的
- * 关键结论压成每个维度一句话，并保留可展开的原始来源记录。
+ * 顶部统一摘要：把摘要接口里的生命体征、检查、处置、会诊意见、风险和待办
+ * 压成每个维度一句话，并保留可展开的原始来源记录。
  * 身份与主诉由页头承担，摘要不重复渲染。
  */
 export function usePatientSummary(sources: PatientSummarySources) {
   const dimensions = computed<SummaryDimension[]>(() => {
-    const detail = sources.detail.value
-    if (!detail) {
+    if (!sources.detail.value) {
       return []
     }
+    const overview = sources.overview.value
     return [
-      buildVitalsDimension(sources.vitalSigns.value, sources.vitalSeries.value),
-      buildExamsDimension(sources.examinations.value),
-      buildTreatmentsDimension(sources.treatments.value),
-      buildOpinionsDimension(sources.opinions.value),
-      buildRisksDimension(detail, sources.newsHistory.value),
-      buildTodosDimension(sources.pendingItems.value),
+      buildVitalsDimension(overview?.vitalSigns ?? null, sources.vitalSeries.value),
+      overview ? buildRecordDimension('exams', '检查', overview.exams) : null,
+      overview ? buildRecordDimension('treatments', '处置', overview.treatments) : null,
+      overview ? buildOpinionsDimension(overview.opinions) : null,
+      overview ? buildRisksDimension(overview, sources.newsHistory.value) : null,
+      overview ? buildTodosDimension(overview.todos) : null,
     ].filter((dimension): dimension is SummaryDimension => dimension !== null)
   })
 
