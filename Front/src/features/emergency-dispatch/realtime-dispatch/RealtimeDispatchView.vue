@@ -41,6 +41,8 @@ const STATUS_META: Record<AmbulanceStatus, StatusMeta> = {
   dispatched: { label: '出警中', tone: 'orange' },
   on_scene: { label: '现场处置', tone: 'red' },
   returning: { label: '返程途中', tone: 'blue' },
+  offline: { label: '离线', tone: 'gray' },
+  maintenance: { label: '维保', tone: 'gray' },
 }
 
 const ACTIVE_STATUSES: AmbulanceStatus[] = ['dispatched', 'on_scene']
