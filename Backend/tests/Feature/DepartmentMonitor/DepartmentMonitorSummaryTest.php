@@ -176,4 +176,26 @@ class DepartmentMonitorSummaryTest extends TestCase
         $this->assertSame(1, $data['inBedCount']);
         $this->assertSame(1, $data['pendingWarningCount']);
     }
+
+    public function test_nonexistent_org_or_dept_or_mismatch_is_rejected(): void
+    {
+        $orgA = OrgOrganization::factory()->create();
+        $orgB = OrgOrganization::factory()->create();
+        $deptA = OrgDepartment::factory()->create(['org_id' => $orgA->id]);
+
+        // 机构不存在
+        $this->getJson(self::URI.'?orgId=999999999', $this->authHeaders())
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+
+        // 科室不存在
+        $this->getJson(self::URI.'?deptId=999999999', $this->authHeaders())
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+
+        // 科室属于 orgA，但 orgId 传 orgB -> 归属不匹配
+        $this->getJson(self::URI.'?orgId='.$orgB->id.'&deptId='.$deptA->id, $this->authHeaders())
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+    }
 }
