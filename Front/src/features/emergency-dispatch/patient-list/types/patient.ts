@@ -104,14 +104,37 @@ export interface DutyDoctor {
   phone: string
 }
 
-/** 患者信息修改白名单 */
+/** 患者信息修改 · PUT /v1/patients/{id} 请求体（仅主档基础字段，临床字段不可改） */
 export interface PatientUpdatePayload {
+  name?: string
+  gender?: PatientGenderCode
+  birthDate?: string
+  age?: number
+  ageUnit?: 'YEAR' | 'MONTH' | 'DAY'
+  phone?: string
+  idCardNo?: string
+  address?: string
+  contactName?: string
+  contactPhone?: string
+  focus?: boolean
+  remark?: string
+  version?: number
+}
+
+/** 患者信息修改 · PUT /v1/patients/{id} 响应 */
+export interface PatientUpdateResult {
+  id: string
+  patientNo: string
   name: string
-  gender: Gender
-  age: number
+  gender: PatientGenderCode
+  age: number | null
+  ageUnit: string
   phone: string
-  bedNo: string
-  chiefComplaint: string
+  idCardLast4: string
+  address: string
+  focus: boolean
+  version: number
+  updatedAt: string
 }
 
 export interface DutyShift {

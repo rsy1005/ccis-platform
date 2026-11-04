@@ -4,6 +4,7 @@ import type {
   Gender,
   PatientRow,
   PatientUpdatePayload,
+  PatientUpdateResult,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { mockDelay } from '@/mocks/mock-delay'
 import { formatDate } from '@/utils/format-date'
@@ -304,20 +305,51 @@ export async function mockDutyShift() {
 }
 
 /** 患者信息修改（字段白名单）。 */
+const GENDER_CODE_BY_FRONT: Record<Gender, PatientUpdateResult['gender']> = {
+  male: 'MALE',
+  female: 'FEMALE',
+  unknown: 'UNKNOWN',
+}
+
+const GENDER_BY_CODE: Record<PatientUpdateResult['gender'], Gender> = {
+  MALE: 'male',
+  FEMALE: 'female',
+  UNKNOWN: 'unknown',
+}
+
 export async function mockUpdatePatient(
   id: number,
   payload: PatientUpdatePayload,
-): Promise<PatientRow> {
+): Promise<PatientUpdateResult> {
   await mockDelay(250)
   const row = patientRows.find((item) => item.id === id)
   if (!row) {
     throw new Error('患者不存在或已被删除。')
   }
-  row.name = payload.name
-  row.gender = payload.gender
-  row.age = payload.age
-  row.phone = payload.phone
-  row.bedNo = payload.bedNo || null
-  row.chiefComplaint = payload.chiefComplaint
-  return { ...row }
+  if (payload.name !== undefined) {
+    row.name = payload.name
+  }
+  if (payload.gender !== undefined) {
+    row.gender = GENDER_BY_CODE[payload.gender]
+  }
+  if (payload.age !== undefined) {
+    row.age = payload.age
+  }
+  if (payload.phone !== undefined) {
+    row.phone = payload.phone
+  }
+  return {
+    id: String(row.id),
+    patientNo: row.patientNo,
+    name: row.name,
+    gender: GENDER_CODE_BY_FRONT[row.gender],
+    age: row.age,
+    ageUnit: 'YEAR',
+    phone: row.phone,
+    idCardLast4: payload.idCardNo?.slice(-4) ?? '',
+    address: payload.address ?? '',
+    focus: payload.focus ?? false,
+    version: (payload.version ?? 0) + 1,
+    updatedAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
+  }
 }

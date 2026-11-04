@@ -6,10 +6,12 @@ import type {
   PatientRow,
   PatientRowPage,
   PatientStage,
+  PatientUpdatePayload,
+  PatientUpdateResult,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
-import { mockPatientList } from '@/mocks/patient-mock'
+import { mockPatientList, mockUpdatePatient } from '@/mocks/patient-mock'
 import { isMockEnabled } from '@/utils/env'
-import { httpGet } from '@/utils/request'
+import { httpGet, httpPut } from '@/utils/request'
 
 export type { PatientRow }
 
@@ -117,6 +119,17 @@ export async function fetchPatientListPage(query: PatientListQuery = {}): Promis
   }
 
   return mockPatientRowPage(query, pageNum, pageSize)
+}
+
+/** 患者信息修改 · PUT /v1/patients/{id}；mock 关闭时请求真实后端。 */
+export function updatePatient(
+  id: number,
+  payload: PatientUpdatePayload,
+): Promise<PatientUpdateResult> {
+  if (!isMockEnabled()) {
+    return httpPut<PatientUpdateResult>(`/v1/patients/${id}`, payload)
+  }
+  return mockUpdatePatient(id, payload)
 }
 
 /** 患者详情 · GET /patients/{id} */
