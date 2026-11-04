@@ -160,6 +160,51 @@ export const HANDOVER_EVENT_TYPE: Record<string, DictSeedItem> = {
   TAG_REMOVE: { label: '移除标签', color: 'gray' },
 }
 
+/** 病历子记录——记录类型。驱动患者详情「病程记录」表格。 */
+export const CLINICAL_RECORD_TYPE: Record<string, DictSeedItem> = {
+  PREHOSPITAL_FORM: { label: '院前病历', color: '' },
+  NURSING: { label: '护理', color: 'blue' },
+  POSITION: { label: '体位', color: '' },
+  MEDICATION: { label: '用药', color: 'green' },
+  TRANSFUSION: { label: '输血', color: 'red' },
+  EXAM: { label: '检查', color: 'cyan' },
+  TREATMENT: { label: '治疗', color: 'purple' },
+  CATHETER: { label: '导管', color: '' },
+  ASSIST: { label: '辅助', color: '' },
+  OTHER: { label: '其他', color: 'gray' },
+}
+
+/** 病历子记录——复核状态。 */
+export const CLINICAL_REVIEW_STATUS: Record<string, DictSeedItem> = {
+  PENDING: { label: '待复核', color: 'orange' },
+  REVIEWED: { label: '已复核', color: 'green' },
+}
+
+/** 用药/护理记录——执行状态。 */
+export const EXEC_STATUS: Record<string, DictSeedItem> = {
+  PENDING: { label: '待执行', color: 'orange' },
+  EXECUTED: { label: '已执行', color: 'green' },
+  STOPPED: { label: '已停止', color: 'gray' },
+}
+
+/** 用药记录——给药途径。 */
+export const MEDICATION_ROUTE: Record<string, DictSeedItem> = {
+  ORAL: { label: '口服', color: '' },
+  IV: { label: '静脉', color: '' },
+  IM: { label: '肌注', color: '' },
+  TOPICAL: { label: '外用', color: '' },
+  INHALATION: { label: '吸入', color: '' },
+  OTHER: { label: '其他', color: '' },
+}
+
+/** 护理记录——护理级别。 */
+export const NURSING_LEVEL: Record<string, DictSeedItem> = {
+  I: { label: '一级', color: '' },
+  II: { label: '二级', color: '' },
+  III: { label: '三级', color: '' },
+  SPECIAL: { label: '特级', color: 'red' },
+}
+
 export function dictToOptions(dict: Record<string, DictSeedItem>): DictOption[] {
   return Object.entries(dict).map(([key, meta]) => ({
     value: /^-?\d+$/.test(key) ? Number(key) : key,

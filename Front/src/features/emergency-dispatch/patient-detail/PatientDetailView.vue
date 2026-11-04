@@ -8,6 +8,7 @@ import type {
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useDict } from '@/composables/useDict'
 import { fetchNewsHistory, toNewsRecords } from '@/features/emergency-dispatch/patient-detail/api/patient-news-api'
 import {
   fetchPatientVitals,
@@ -27,6 +28,7 @@ import RiskAssessmentPanel from '@/features/emergency-dispatch/patient-detail/co
 import TreatmentRecordPanel from '@/features/emergency-dispatch/patient-detail/components/TreatmentRecordPanel.vue'
 import VitalSignsTrendPanel from '@/features/emergency-dispatch/patient-detail/components/VitalSignsTrendPanel.vue'
 import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-overview'
+import { usePatientRecords } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-records'
 import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
 import {
@@ -72,6 +74,20 @@ const {
   load: loadOverview,
 } = usePatientOverview()
 
+const {
+  clinicalRecords,
+  medicationRecords,
+  nursingRecords,
+  loading: recordsLoading,
+  load: loadRecords,
+} = usePatientRecords()
+
+const { label: recordTypeLabel } = useDict('clinical_record_type')
+const { label: reviewStatusLabel } = useDict('clinical_review_status')
+const { label: execStatusLabel } = useDict('exec_status')
+const { label: routeLabel } = useDict('medication_route')
+const { label: nursingLevelLabel } = useDict('nursing_level')
+
 const { dimensions: summaryDimensions } = usePatientSummary({
   detail,
   vitalSigns,
@@ -103,6 +119,7 @@ async function load() {
   void loadVitalSeries(id)
   void loadNewsHistory(id)
   void loadOverview(id)
+  void loadRecords(id)
   loading.value = true
   try {
     detail.value = await mockPatientDetail(id)
@@ -282,63 +299,94 @@ function locateSummaryTab(tab: string) {
         </el-tab-pane>
 
         <el-tab-pane label="病程记录" name="cases">
-          <section class="detail-section">
+          <section v-loading="recordsLoading" class="detail-section">
             <h2 class="detail-section__title">病程记录</h2>
-            <div v-if="detail.caseRecords.length > 0" class="record-table">
-              <el-table :data="detail.caseRecords" row-key="id" border>
+            <div v-if="clinicalRecords.length > 0" class="record-table">
+              <el-table :data="clinicalRecords" row-key="id" border>
                 <el-table-column label="记录时间" width="150">
                   <template #default="{ row }">
-                    {{ dateTimeText(row.recordedAt) }}
+                    {{ dateTimeText(row.occurredAt) }}
                   </template>
                 </el-table-column>
-                <el-table-column prop="category" label="类型" width="110" />
-                <el-table-column prop="title" label="记录标题" min-width="160" />
+                <el-table-column label="记录类型" width="110">
+                  <template #default="{ row }">
+                    {{ recordTypeLabel(row.recordType) }}
+                  </template>
+                </el-table-column>
+                <el-table-column prop="recordNo" label="记录编号" width="150" />
                 <el-table-column prop="content" label="记录内容" min-width="280" />
-                <el-table-column prop="doctorName" label="记录医生" width="110" />
+                <el-table-column prop="operatorName" label="操作人" width="110" />
+                <el-table-column label="复核状态" width="110">
+                  <template #default="{ row }">
+                    {{ reviewStatusLabel(row.reviewStatus) }}
+                  </template>
+                </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else description="暂无病程记录" />
+            <DetailEmpty v-else-if="!recordsLoading" description="暂无病程记录" />
           </section>
         </el-tab-pane>
 
         <el-tab-pane label="用药记录" name="medications">
-          <section class="detail-section">
+          <section v-loading="recordsLoading" class="detail-section">
             <h2 class="detail-section__title">用药记录</h2>
-            <div v-if="detail.medicationRecords.length > 0" class="record-table">
-              <el-table :data="detail.medicationRecords" row-key="id" border>
-                <el-table-column label="用药时间" width="150">
+            <div v-if="medicationRecords.length > 0" class="record-table">
+              <el-table :data="medicationRecords" row-key="id" border>
+                <el-table-column label="执行时间" width="150">
                   <template #default="{ row }">
-                    {{ dateTimeText(row.administeredAt) }}
+                    {{ dateTimeText(row.executedAt) }}
                   </template>
                 </el-table-column>
                 <el-table-column prop="drugName" label="药品名称" min-width="160" />
-                <el-table-column prop="dosage" label="剂量" width="100" />
-                <el-table-column prop="route" label="给药途径" width="110" />
+                <el-table-column label="剂量" width="110">
+                  <template #default="{ row }">
+                    {{ row.dosage }} {{ row.unit }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="给药途径" width="110">
+                  <template #default="{ row }">
+                    {{ routeLabel(row.route) }}
+                  </template>
+                </el-table-column>
                 <el-table-column prop="frequency" label="频次" width="100" />
-                <el-table-column prop="doctorName" label="开嘱医生" width="110" />
-                <el-table-column prop="nurseName" label="执行护士" width="110" />
+                <el-table-column prop="executorName" label="执行人" width="110" />
+                <el-table-column label="执行状态" width="110">
+                  <template #default="{ row }">
+                    {{ execStatusLabel(row.execStatus) }}
+                  </template>
+                </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else description="暂无用药记录" />
+            <DetailEmpty v-else-if="!recordsLoading" description="暂无用药记录" />
           </section>
         </el-tab-pane>
 
         <el-tab-pane label="护理记录" name="nursing">
-          <section class="detail-section">
+          <section v-loading="recordsLoading" class="detail-section">
             <h2 class="detail-section__title">护理记录</h2>
-            <div v-if="detail.nursingRecords.length > 0" class="record-table">
-              <el-table :data="detail.nursingRecords" row-key="id" border>
-                <el-table-column label="记录时间" width="150">
+            <div v-if="nursingRecords.length > 0" class="record-table">
+              <el-table :data="nursingRecords" row-key="id" border>
+                <el-table-column label="执行时间" width="150">
                   <template #default="{ row }">
-                    {{ dateTimeText(row.recordedAt) }}
+                    {{ dateTimeText(row.executedAt) }}
                   </template>
                 </el-table-column>
-                <el-table-column prop="category" label="类型" width="110" />
+                <el-table-column prop="nursingItem" label="护理项目" min-width="140" />
+                <el-table-column label="护理级别" width="110">
+                  <template #default="{ row }">
+                    {{ nursingLevelLabel(row.nursingLevel) }}
+                  </template>
+                </el-table-column>
                 <el-table-column prop="content" label="护理内容" min-width="280" />
-                <el-table-column prop="nurseName" label="护士" width="110" />
+                <el-table-column prop="executorName" label="执行人" width="110" />
+                <el-table-column label="执行状态" width="110">
+                  <template #default="{ row }">
+                    {{ execStatusLabel(row.execStatus) }}
+                  </template>
+                </el-table-column>
               </el-table>
             </div>
-            <DetailEmpty v-else description="暂无护理记录" />
+            <DetailEmpty v-else-if="!recordsLoading" description="暂无护理记录" />
           </section>
         </el-tab-pane>
 
