@@ -129,7 +129,7 @@ export const navGroups: NavGroup[] = [
     label: '系统配置',
     icon: Setting,
     items: [
-      { id: 'config-dict', label: '基础设置', path: '/config/dict' },
+      { id: 'config-departments', label: '科室管理', path: '/config/departments' },
       { id: 'config-users', label: '用户管理', path: '/config/users' },
       { id: 'config-roles', label: '角色权限', path: '/config/roles' },
       { id: 'config-integration', label: '外部系统接入', path: '/config/integration' },

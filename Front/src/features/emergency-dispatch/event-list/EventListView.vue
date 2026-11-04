@@ -9,10 +9,15 @@ import type {
   EventStatusAction,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useTable } from '@/composables/useTable'
+import { useDebounceFn } from '@/composables/useDebounce'
+import { closeEvent } from '@/features/emergency-dispatch/event-list/api/event-close-api'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
-import { advanceEventStatus, fetchEventListPage } from '@/shared/api/event-api'
+import EventDetailDrawer from '@/features/emergency-dispatch/event-list/components/EventDetailDrawer.vue'
+import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
+import { advanceEventStage, voidEvent ,advanceEventStatus, fetchEventListPage} from '@/shared/api/event-api'
+import { fetchEventList } from '@/shared/api/event-list-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
@@ -170,6 +175,13 @@ async function handleAdvance(row: EventListItem) {
     showActionError(error)
   } finally {
     advancingId.value = null
+  }
+  try {
+    await voidEvent(row.id)
+    ElMessage.success('事件已作废')
+    await load()
+  } catch (error) {
+    showActionError(error)
   }
 }
 </script>

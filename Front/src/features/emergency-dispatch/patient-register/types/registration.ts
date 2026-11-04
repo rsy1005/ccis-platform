@@ -62,3 +62,64 @@ export interface RegisterResult {
   patientNo: string
   name: string
 }
+
+/** 现场登记建档 · POST /v1/registrations 请求体（字段白名单） */
+export type ScenePatientType = 'FORMAL' | 'TEMP'
+
+export type SceneGender = 'MALE' | 'FEMALE' | 'UNKNOWN'
+
+export type SceneAgeUnit = 'YEAR' | 'MONTH' | 'DAY'
+
+export type ScenePatientSource = 'MANUAL' | 'EXT_120' | 'HIS' | 'EMR' | 'PREHOSPITAL'
+
+export type SceneIdentityStatus = 'FORMAL' | 'PENDING' | 'LINKED'
+
+export type SceneRegistrationStatus = 'DRAFT' | 'SUBMITTED' | 'CONFIRMED' | 'CANCELLED'
+
+export type SceneRegistrationCheckStatus = 'UNCHECKED' | 'CHECKED'
+
+export interface SceneRegistrationPayload {
+  name?: string
+  tempNo?: string
+  patientType?: ScenePatientType
+  gender?: SceneGender
+  age?: number
+  ageUnit?: SceneAgeUnit
+  phone?: string
+  idCardNo?: string
+  address?: string
+  contactName?: string
+  contactPhone?: string
+  source?: ScenePatientSource
+  eventId?: string
+}
+
+export interface SceneRegistration {
+  id: string
+  registrationNo: string
+  channel: 'SCENE'
+  status: SceneRegistrationStatus
+  checkStatus: SceneRegistrationCheckStatus
+}
+
+/** 现场登记建档 · POST /v1/registrations 响应 */
+export interface SceneRegistrationResult {
+  id: string
+  patientNo: string
+  tempNo: string | null
+  identityStatus: SceneIdentityStatus
+  name: string
+  patientType: ScenePatientType
+  gender: SceneGender | null
+  age: number | null
+  ageUnit: SceneAgeUnit | null
+  phone: string | null
+  source: ScenePatientSource | null
+  eventId: string | null
+  stage: string
+  version: number
+  createdAt: string | null
+  registration: SceneRegistration
+  /** 回传的临时编号已被占用，服务端已重新生成 */
+  tempNoReassigned?: boolean
+}

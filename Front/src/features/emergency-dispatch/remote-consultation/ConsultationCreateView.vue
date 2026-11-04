@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
-import type { EventRow, EventStage } from '@/features/emergency-dispatch/event-list/types/event'
+import type {
+  EventDetail,
+  EventDetailStatus,
+} from '@/features/emergency-dispatch/event-list/types/event'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type { ConsultationForm } from '@/shared/api/consultation-api'
 import { ArrowLeft, Clock } from '@element-plus/icons-vue'
@@ -25,13 +28,14 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-/** 事件处置节点 → 中文（车辆发起时的会诊来源展示） */
-const EVENT_STAGE_LABELS: Record<EventStage, string> = {
-  received: '接警',
-  dispatched: '出车',
-  on_scene: '到场',
-  transferring: '转运',
-  arrived: '到院',
+/** 事件状态 → 中文（车辆发起时的会诊来源展示） */
+const EVENT_STATUS_LABELS: Record<EventDetailStatus, string> = {
+  ACCEPTED: '接警',
+  DISPATCHED: '出车',
+  ON_SCENE: '到场',
+  TRANSPORTING: '转运',
+  ARRIVED: '到院',
+  CLOSED: '关闭',
 }
 
 const EMPTY_FORM: ConsultationForm = {
@@ -90,7 +94,7 @@ const originVehicleId = queryNumber('vehicleId')
 const originEventId = queryNumber('eventId')
 const originPatientId = queryNumber('patientId')
 const originVehicle = ref<AmbulanceRow | null>(null)
-const originEvent = ref<EventRow | null>(null)
+const originEvent = ref<EventDetail | null>(null)
 const originPatient = ref<PatientRow | null>(null)
 const originLoading = ref(false)
 const originError = ref('')
@@ -161,9 +165,9 @@ async function loadVehicleOrigin() {
 }
 
 /** 事件已登记的患者优先，缺失时回落到该事件关联的患者档案。 */
-function applyOrigin(event: EventRow, patient: PatientRow | null) {
-  form.value.patientName = event.patientName ?? patient?.name ?? ''
-  form.value.patientNo = event.patientNo ?? patient?.patientNo ?? ''
+function applyOrigin(event: EventDetail, patient: PatientRow | null) {
+  form.value.patientName = event.patient?.name ?? patient?.name ?? ''
+  form.value.patientNo = event.patient?.patientNo ?? patient?.patientNo ?? ''
   form.value.chiefComplaint = event.chiefComplaint
   if (patient) {
     form.value.gender = patient.gender
@@ -267,7 +271,7 @@ async function handleSubmit() {
           <div class="origin-item">
             <span class="origin-item__label">处置节点</span>
             <span class="origin-item__value">
-              {{ originEvent ? EVENT_STAGE_LABELS[originEvent.stage] : '—' }}
+              {{ originEvent ? EVENT_STATUS_LABELS[originEvent.status] : '—' }}
             </span>
           </div>
           <div class="origin-item">
