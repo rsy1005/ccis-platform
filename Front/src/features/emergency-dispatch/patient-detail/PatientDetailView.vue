@@ -30,11 +30,7 @@ import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail
 import { usePatientRecords } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-records'
 import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
-import {
-  mockPatientDetail,
-  mockPatientVitalSigns,
-  mockVitalSignsSeries,
-} from '@/mocks/patient-detail-mock'
+import { mockPatientDetail } from '@/mocks/patient-detail-mock'
 import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
 import { fetchPrehospitalRecordPage } from '@/shared/api/prehospital-record-api'
 import PageBack from '@/shared/ui/PageBack.vue'
@@ -59,7 +55,6 @@ const detail = ref<PatientDetail | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 const vitalSigns = ref<PatientVitalSigns | null>(null)
-const vitalLoading = ref(false)
 const prehospitalRecords = ref<PrehospitalRecordListItem[]>([])
 const prehospitalLoading = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
