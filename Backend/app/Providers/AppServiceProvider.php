@@ -32,7 +32,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Model::preventLazyLoading(! $this->app->isProduction());
-        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+        $notProduction = ! $this->app->environment('production');
+
+        Model::preventLazyLoading($notProduction);
+        Model::preventSilentlyDiscardingAttributes($notProduction);
     }
 }
