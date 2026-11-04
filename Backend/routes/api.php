@@ -253,6 +253,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/dispatch/tasks', [DispatchTaskQueryController::class, 'index']);
         // 手工创建
         Route::post('/dispatch/tasks', [DispatchTaskCommandController::class, 'store']);
+        // 派车车辆下拉
+        Route::get('/dispatch/vehicle-options', [DispatchTaskQueryController::class, 'vehicleOptions']);
         // 任务详情
         Route::get('/dispatch/tasks/{id}', [DispatchTaskQueryController::class, 'show']);
         // 实时调度大屏
