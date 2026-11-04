@@ -49,7 +49,6 @@ class PatPatient extends Model
         'id_card_no',
         'id_card_last4',
         'phone',
-        'id_card_no',
         'address',
         'contact_name',
         'contact_phone',
