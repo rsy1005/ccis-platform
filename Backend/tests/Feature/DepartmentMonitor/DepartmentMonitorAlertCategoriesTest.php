@@ -208,4 +208,46 @@ class DepartmentMonitorAlertCategoriesTest extends TestCase
         $this->assertSame(0, $lab['pending']);
         $this->assertNull($lab['note']);
     }
+
+    public function test_unknown_org_is_rejected(): void
+    {
+        $response = $this->getJson(self::URI.'?orgId=999999', $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_unknown_dept_is_rejected(): void
+    {
+        $response = $this->getJson(self::URI.'?deptId=999999', $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_disabled_dept_is_rejected(): void
+    {
+        $org = OrgOrganization::factory()->create();
+        $dept = OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'DISABLED']);
+
+        $response = $this->getJson(self::URI.'?deptId='.$dept->id, $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_dept_must_belong_to_selected_org(): void
+    {
+        $orgA = OrgOrganization::factory()->create();
+        $orgB = OrgOrganization::factory()->create();
+        $deptB = OrgDepartment::factory()->create(['org_id' => $orgB->id]);
+
+        $response = $this->getJson(
+            self::URI.'?orgId='.$orgA->id.'&deptId='.$deptB->id,
+            $this->authHeaders()
+        );
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('code', 10001);
+    }
 }

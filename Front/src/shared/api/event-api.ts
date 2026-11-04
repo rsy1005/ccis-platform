@@ -3,10 +3,15 @@ import type {
   EventCreatePayload,
   EventDeleteResult,
   EventDetail,
+  EventListPage,
+  EventListQuery,
   EventRow,
+  EventStatusAction,
+  EventStatusAdvanceResult,
   EventUpdatePayload,
   TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
+import type { PageQuery } from '@/shared/types/page-result'
 import {
   mockAdvanceEventStage,
   mockCloseEvent,
@@ -23,6 +28,32 @@ export type { EventCreated, EventDeleteResult, EventDetail, EventRow, TreatmentP
 /** 接警建档 · POST /api/v1/events。手动建单走真实接口，不随列表 mock 开关回退。 */
 export function createEvent(payload: EventCreatePayload = {}): Promise<EventCreated> {
   return httpPost<EventCreated>('/v1/events', payload)
+}
+
+/** 事件列表 · GET /api/v1/events（接口文档 4.1.1） */
+export function fetchEventListPage(params: EventListQuery & PageQuery): Promise<EventListPage> {
+  const keyword = params.keyword?.trim()
+  return httpGet<EventListPage>('/v1/events', {
+    params: {
+      pageNum: params.pageNum,
+      pageSize: params.pageSize,
+      ...(params.riskLevel ? { riskLevel: params.riskLevel } : {}),
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.targetOrgId ? { targetOrgId: params.targetOrgId } : {}),
+      ...(params.taskNo ? { taskNo: params.taskNo } : {}),
+      ...(keyword ? { keyword } : {}),
+    },
+  })
+}
+
+/** 事件状态推进 · POST /api/v1/events/{id}/status（接口文档 4.1.4） */
+export function advanceEventStatus(
+  id: string,
+  action: EventStatusAction,
+): Promise<EventStatusAdvanceResult> {
+  return httpPost<EventStatusAdvanceResult>(`/v1/events/${encodeURIComponent(id)}/status`, {
+    action,
+  })
 }
 
 /** 事件详情 · GET /v1/events/{id}；mock 关闭时请求真实后端。 */

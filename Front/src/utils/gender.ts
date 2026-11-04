@@ -4,6 +4,7 @@ import type { Gender } from '@/features/emergency-dispatch/patient-list/types/pa
 export const GENDER_LABELS: Record<Gender, string> = {
   male: '男',
   female: '女',
+  unknown: '未知',
 }
 
 /** 按性别码取文案，未知值回退为破折号 */
