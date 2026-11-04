@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Consultation\ConsultationCancelController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationCoordinationController;
 use App\Http\Controllers\Api\Consultation\ConsultationDoctorQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
 use App\Http\Controllers\Api\Consultation\ConsultationHandoverController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\Consultation\VehicleConsultationStatusController;
+use App\Http\Controllers\Api\DutyQueue\DutyQueueController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
 use App\Http\Controllers\Bed\BedDetailQueryController;
@@ -190,6 +192,23 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.24 转交记录查询
         Route::get('/consultations/{id}/handovers', [ConsultationHandoverQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.25 请求协调
+        Route::post('/consultations/{id}/coordination', [ConsultationCoordinationController::class, 'store'])->whereNumber('id');
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | 值班队列（接口文档 01 §4.3）
+    |--------------------------------------------------------------------------
+    |
+    | 值班队列承载「机构、科室、值班时段、当班人员、兜底值班医生」配置，
+    | 供待接单路由、超时提醒与兜底展示使用。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.3.26 值班队列查询
+        Route::get('/duty-queues', [DutyQueueController::class, 'index']);
     });
 
     /*
