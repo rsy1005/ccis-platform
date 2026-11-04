@@ -81,8 +81,16 @@ export interface VehicleTrackPoint {
   time: string
 }
 
+/** 车载设备 · 接口文档 4.5.6 */
 export interface VehicleDevice {
+  id: string
+  deviceCode: string
   name: string
   type: string
   online: boolean
+  /** 视频流地址（短时效），非视频设备为 null */
+  streamUrl: string | null
+  streamExpireAt: string | null
+  lastOnlineAt: string | null
+  syncStatus: 'OK' | 'FAILED'
 }
