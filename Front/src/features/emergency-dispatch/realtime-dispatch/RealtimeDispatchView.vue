@@ -2,8 +2,10 @@
 import type { AmbulanceStatus } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import type {
   DispatchChannelState,
+  DispatchSyncStatus,
   DispatchTask,
   ManualDispatchTaskForm,
+  PendingDispatchTask,
   RealtimeVehicle,
   StatusTone,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
@@ -28,6 +30,7 @@ import {
   mockRealtimeDispatchSnapshot,
   mockSetDispatchChannelOnline,
 } from '@/mocks/realtime-dispatch-mock'
+import { fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { formatDate } from '@/utils/format-date'
 
@@ -49,6 +52,17 @@ const STATUS_OPTIONS = (Object.keys(STATUS_META) as AmbulanceStatus[]).map((valu
   value,
   label: STATUS_META[value].label,
 }))
+
+/** 120 同步状态展示文案，FAIL 在接口侧已转换为 FAILED。 */
+const SYNC_STATUS_META: Record<
+  DispatchSyncStatus,
+  { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }
+> = {
+  OK: { label: '同步正常', tone: 'ok' },
+  STALE: { label: '同步过期', tone: 'warn' },
+  FAILED: { label: '同步失败', tone: 'danger' },
+  NONE: { label: '未同步', tone: 'muted' },
+}
 
 const router = useRouter()
 
@@ -74,6 +88,13 @@ const detailTask = ref<DispatchTask | null>(null)
 const trackVisible = ref(false)
 const trackVehicle = ref<RealtimeVehicle | null>(null)
 const messageStore = useMessageCenterStore()
+
+// ---- 120 待派车任务：后端默认返回 EXT_120 + PENDING，按呼救时间升序 ----
+const pendingTasks = ref<PendingDispatchTask[]>([])
+const pendingTotal = ref(0)
+const pendingLoading = ref(false)
+const pendingLoaded = ref(false)
+const pendingExpanded = ref(true)
 
 /** 已推送过超时消息的车辆 id，同一辆车只提醒一次。 */
 const notifiedTimeoutIds = ref<number[]>([])
@@ -121,6 +142,29 @@ const { run: refreshSnapshot } = usePolling(
   { interval: 3000 },
 )
 
+/** 待派车任务每 30 秒刷新；只有首次加载展示 loading，后续静默更新。 */
+const { run: refreshPendingTasks } = usePolling(
+  async (signal) => {
+    if (!pendingLoaded.value) {
+      pendingLoading.value = true
+    }
+    try {
+      const page = await fetchPendingDispatchTaskPage()
+      if (signal.aborted) {
+        return
+      }
+      pendingTasks.value = page.list
+      pendingTotal.value = page.total
+      pendingLoaded.value = true
+    } finally {
+      if (!signal.aborted) {
+        pendingLoading.value = false
+      }
+    }
+  },
+  { interval: 30000 },
+)
+
 const applyKeyword = useDebounceFn(() => {
   appliedKeyword.value = keyword.value.trim()
 }, 300)
@@ -152,6 +196,10 @@ const filteredVehicles = computed(() =>
 
 function statusMeta(status: AmbulanceStatus) {
   return STATUS_META[status]
+}
+
+function syncMeta(status: DispatchSyncStatus) {
+  return SYNC_STATUS_META[status]
 }
 
 function selectVehicle(id: number) {
@@ -267,6 +315,57 @@ function handleSceneRegister() {
             {{ channel.online ? '模拟中断' : '模拟恢复' }}
           </button>
         </div>
+
+        <section class="pending-queue">
+          <header class="pending-queue__head">
+            <button
+              type="button"
+              class="pending-queue__toggle"
+              :aria-expanded="pendingExpanded"
+              @click="pendingExpanded = !pendingExpanded"
+            >
+              <span class="pending-queue__caret" :class="{ 'is-open': pendingExpanded }">▶</span>
+              <span class="pending-queue__title">120 待派车任务</span>
+              <span class="count-badge">{{ pendingTotal }}</span>
+            </button>
+            <button
+              type="button"
+              class="pending-queue__refresh"
+              :disabled="pendingLoading"
+              @click="refreshPendingTasks"
+            >
+              {{ pendingLoading ? '刷新中…' : '刷新' }}
+            </button>
+          </header>
+
+          <div v-show="pendingExpanded" v-loading="pendingLoading" class="pending-queue__list">
+            <article v-for="task in pendingTasks" :key="task.id" class="pending-card">
+              <div class="pending-card__head">
+                <span class="pending-card__no">{{ task.taskNo }}</span>
+                <span class="pending-card__time">
+                  {{ formatDate(task.callTime, 'MM-DD HH:mm') }}
+                </span>
+              </div>
+              <p class="pending-card__address">{{ task.address || '地址待补充' }}</p>
+              <p class="pending-card__summary">{{ task.patientSummary || '患者信息待补充' }}</p>
+              <div class="pending-card__meta">
+                <span class="sync-tag" :class="`sync-tag--${syncMeta(task.syncStatus).tone}`">
+                  {{ syncMeta(task.syncStatus).label }}
+                </span>
+                <span class="pending-card__ext">
+                  {{ task.extTaskNo ? `120 任务号 ${task.extTaskNo}` : '无 120 任务号' }}
+                </span>
+              </div>
+            </article>
+
+            <el-empty
+              v-if="!pendingLoading && pendingTasks.length === 0"
+              class="pending-queue__empty"
+              description="暂无待派车任务"
+              :image-size="56"
+            />
+          </div>
+        </section>
 
         <div v-loading="loading" class="dispatch-list">
           <RealtimeTaskCard
@@ -481,6 +580,166 @@ function handleSceneRegister() {
   color: var(--color-text-inverse);
   background: var(--color-warning);
   border-radius: 10px;
+}
+
+.pending-queue {
+  flex: none;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.pending-queue__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 0 16px 10px;
+}
+
+.pending-queue__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.pending-queue__caret {
+  font-size: 9px;
+  color: var(--color-text-secondary);
+  transition: transform 0.18s ease;
+}
+
+.pending-queue__caret.is-open {
+  transform: rotate(90deg);
+}
+
+.pending-queue__title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.pending-queue__refresh {
+  flex: none;
+  padding: 0;
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-secondary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.pending-queue__refresh:disabled {
+  color: var(--color-text-placeholder);
+  cursor: default;
+}
+
+.pending-queue__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 232px;
+  padding: 0 14px 12px;
+  overflow-y: auto;
+}
+
+.pending-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-base);
+}
+
+.pending-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.pending-card__no {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-card__time {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.pending-card__address,
+.pending-card__summary {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-card__summary {
+  color: var(--color-text);
+}
+
+.pending-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.pending-card__ext {
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-placeholder);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-tag {
+  flex: none;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 4px;
+}
+
+.sync-tag--ok {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+}
+
+.sync-tag--warn {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+}
+
+.sync-tag--danger {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+
+.sync-tag--muted {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-active);
+}
+
+.pending-queue__empty {
+  padding: 8px 0;
 }
 
 .dispatch-list {

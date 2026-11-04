@@ -59,6 +59,53 @@ export interface ManualDispatchTaskForm {
   occurredAt: string
 }
 
+/** 调度任务状态（与后端 DispatchTaskStatus 一致）。 */
+export type DispatchTaskStatusCode =
+  'PENDING' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'COMPLETED' | 'CANCELLED'
+
+/** 任务来源编码（与后端 EventSource 一致）。 */
+export type DispatchTaskSourceCode = 'EXT_120' | 'MANUAL'
+
+/** 外部同步状态；后端 FAIL 统一对外返回 FAILED。 */
+export type DispatchSyncStatus = 'NONE' | 'OK' | 'FAILED' | 'STALE'
+
+/** 120 待派车任务 · GET /v1/dispatch/tasks 列表项。 */
+export interface PendingDispatchTask {
+  /** 后端任务 ID，按字符串返回 */
+  id: string
+  taskNo: string
+  extTaskNo: string | null
+  status: DispatchTaskStatusCode
+  /** 呼救时间 */
+  callTime: string | null
+  address: string
+  /** 姓名，性别，年龄，主诉（可为空） */
+  patientSummary: string | null
+  source: DispatchTaskSourceCode
+  /** 最近同步时间 */
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+}
+
+/** 120 待派车任务查询参数；不传时后端默认 EXT_120 + PENDING。 */
+export interface PendingDispatchTaskQuery {
+  source?: DispatchTaskSourceCode
+  status?: DispatchTaskStatusCode
+  orgId?: number
+  /** 任务号或地址模糊匹配 */
+  keyword?: string
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 120 待派车任务分页结果。 */
+export interface PendingDispatchTaskPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  list: PendingDispatchTask[]
+}
+
 export interface VitalSign {
   name: string
   value: string

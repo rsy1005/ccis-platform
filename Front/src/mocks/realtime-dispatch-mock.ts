@@ -2,6 +2,9 @@ import type {
   DispatchChannelState,
   DispatchTask,
   ManualDispatchTaskForm,
+  PendingDispatchTask,
+  PendingDispatchTaskPage,
+  PendingDispatchTaskQuery,
   PushCase120,
   RealtimeDispatchSnapshot,
   RealtimeVehicle,
@@ -12,6 +15,16 @@ import { mockDelay } from '@/mocks/mock-delay'
 /** 演示用：生成“多少分钟前”的 ISO 时间戳，便于构造超时/未超时场景。 */
 function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60000).toISOString()
+}
+
+/** 演示用：生成后端统一格式（Y-m-d H:i:s）的“多少分钟前”时间。 */
+function minutesAgoText(minutes: number) {
+  const date = new Date(Date.now() - minutes * 60000)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  )
 }
 
 /**
@@ -141,6 +154,61 @@ const dispatchTasks: DispatchTask[] = [
   },
 ]
 
+/**
+ * 120 待派车演示数据。
+ * 字段与后端 DispatchTaskListService::format 对齐，默认全部为 EXT_120 + PENDING。
+ */
+const pendingDispatchTasks: PendingDispatchTask[] = [
+  {
+    id: '70001',
+    taskNo: 'TSK20261104001',
+    extTaskNo: '120-20261104-0088',
+    status: 'PENDING',
+    callTime: minutesAgoText(12),
+    address: '威远县严陵镇建设路9号',
+    patientSummary: '张建国，男，56岁，胸痛伴呼吸急促',
+    source: 'EXT_120',
+    syncedAt: minutesAgoText(10),
+    syncStatus: 'OK',
+  },
+  {
+    id: '70002',
+    taskNo: 'TSK20261104002',
+    extTaskNo: '120-20261104-0089',
+    status: 'PENDING',
+    callTime: minutesAgoText(20),
+    address: '内江市市中区交通路18号',
+    patientSummary: '李秀兰，女，72岁，头晕伴恶心30分钟',
+    source: 'EXT_120',
+    syncedAt: minutesAgoText(18),
+    syncStatus: 'STALE',
+  },
+  {
+    id: '70003',
+    taskNo: 'TSK20261104003',
+    extTaskNo: null,
+    status: 'PENDING',
+    callTime: minutesAgoText(28),
+    address: '威远县连界镇连界街88号',
+    patientSummary: '王强，男，34岁，车祸外伤、右腿疼痛',
+    source: 'EXT_120',
+    syncedAt: minutesAgoText(26),
+    syncStatus: 'FAILED',
+  },
+  {
+    id: '70004',
+    taskNo: 'TSK20261104004',
+    extTaskNo: '120-20261104-0091',
+    status: 'PENDING',
+    callTime: minutesAgoText(35),
+    address: '威远县新场镇新兴街6号',
+    patientSummary: null,
+    source: 'EXT_120',
+    syncedAt: null,
+    syncStatus: 'NONE',
+  },
+]
+
 const AUTO_TASK_SAMPLES = [
   { chiefComplaint: '胸闷伴气促', address: '威远县严陵镇人民路18号' },
   { chiefComplaint: '车祸外伤、右腿疼痛', address: '威远县连界镇连界街88号' },
@@ -266,6 +334,44 @@ export function mockSetDispatchChannelOnline(online: boolean) {
   channelOnline = online
   if (online) {
     lastReceivedAt = new Date().toISOString()
+  }
+}
+
+/**
+ * 演示用：120 待派车任务分页。
+ * 与后端一致：不传筛选时默认 EXT_120 + PENDING，关键字匹配任务号或地址，按呼救时间升序。
+ */
+export async function mockPendingDispatchTaskPage(
+  query: PendingDispatchTaskQuery = {},
+): Promise<PendingDispatchTaskPage> {
+  await mockDelay(150)
+  const source = query.source ?? 'EXT_120'
+  const status = query.status ?? 'PENDING'
+  const keyword = query.keyword?.trim().toLowerCase() ?? ''
+  const pageNum = Math.max(1, query.pageNum ?? 1)
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20))
+
+  const matched = pendingDispatchTasks
+    .filter((task) => {
+      if (task.source !== source || task.status !== status) {
+        return false
+      }
+      if (!keyword) {
+        return true
+      }
+      return (
+        task.taskNo.toLowerCase().includes(keyword) || task.address.toLowerCase().includes(keyword)
+      )
+    })
+    .sort((a, b) => (a.callTime ?? '').localeCompare(b.callTime ?? ''))
+
+  const start = (pageNum - 1) * pageSize
+
+  return {
+    pageNum,
+    pageSize,
+    total: matched.length,
+    list: matched.slice(start, start + pageSize).map((task) => ({ ...task })),
   }
 }
 
