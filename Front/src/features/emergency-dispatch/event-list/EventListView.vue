@@ -222,9 +222,13 @@ async function handleVoid(row: EventRow) {
   } catch {
     return
   }
-  await voidEvent(row.id)
-  ElMessage.success('事件已作废（演示）')
-  await load()
+  try {
+    await voidEvent(row.id)
+    ElMessage.success('事件已作废')
+    await load()
+  } catch (error) {
+    showActionError(error)
+  }
 }
 </script>
 
