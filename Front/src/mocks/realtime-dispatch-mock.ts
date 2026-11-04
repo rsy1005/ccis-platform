@@ -606,17 +606,13 @@ export async function mockFetchVehicleTrack(vehicleId: number): Promise<VehicleT
   return points
 }
 
-/** 演示用：手动补录调度任务（POST /v1/dispatch/tasks），为事件建任务并指派车辆。 */
+/** 演示用：手动补录调度任务（POST /v1/dispatch/tasks）。未传事件时按表单字段建一条本地任务。 */
 export async function mockCreateDispatchTask(
   payload: CreateDispatchTaskPayload,
 ): Promise<CreatedDispatchTask> {
   await mockDelay(300)
 
-  if (channelOnline) {
-    throw new Error('120 通道正常，无需手动建单')
-  }
-
-  const vehicle = realtimeVehicles.find((item) => item.id === payload.ambulanceId)
+  const vehicle = realtimeVehicles.find((item) => String(item.id) === payload.ambulanceId)
   if (!vehicle) {
     throw new Error('救护车不存在')
   }
@@ -624,12 +620,25 @@ export async function mockCreateDispatchTask(
     throw new Error('该车辆正在出警中')
   }
 
-  const event = (await mockEventList()).find((item) => String(item.id) === payload.eventId)
-  if (!event) {
-    throw new Error('关联急救事件不存在')
-  }
-  if (event.status !== 'ongoing') {
-    throw new Error('事件已关闭，无法创建调度任务')
+  let chiefComplaint = payload.chiefComplaint?.trim() ?? ''
+  let address = payload.address?.trim() ?? ''
+  let occurredAt = payload.occurredAt ?? ''
+  let linkedEventId = 900000 + nextTaskId
+
+  if (payload.eventId) {
+    const event = (await mockEventList()).find((item) => String(item.id) === payload.eventId)
+    if (!event) {
+      throw new Error('关联急救事件不存在')
+    }
+    if (event.status !== 'ongoing') {
+      throw new Error('事件已关闭，无法创建调度任务')
+    }
+    chiefComplaint = event.chiefComplaint
+    address = event.address
+    occurredAt = event.occurredAt
+    linkedEventId = event.id
+  } else if (!payload.extTaskNo?.trim() || !chiefComplaint || !address || !occurredAt) {
+    throw new Error('手动建事件缺少必填项')
   }
 
   const taskNo = nextTaskNo('TSK')
@@ -638,7 +647,7 @@ export async function mockCreateDispatchTask(
   vehicle.status = 'dispatched'
   vehicle.statusSince = new Date().toISOString()
   vehicle.taskNo = taskNo
-  vehicle.eventId = event.id
+  vehicle.eventId = linkedEventId
   vehicle.location = location
   if (index >= 0) {
     baseLocations[index] = { ...location }
@@ -651,9 +660,9 @@ export async function mockCreateDispatchTask(
     plateNo: vehicle.plateNo,
     hospitalName: vehicle.hospitalName,
     crewNames: [...vehicle.crewNames],
-    chiefComplaint: event.chiefComplaint,
-    address: event.address,
-    occurredAt: event.occurredAt,
+    chiefComplaint,
+    address,
+    occurredAt,
     status: 'dispatched',
     source: 'manual',
   }
@@ -663,7 +672,7 @@ export async function mockCreateDispatchTask(
     id: String(task.id),
     taskNo,
     source: 'MANUAL',
-    eventId: String(event.id),
+    eventId: String(linkedEventId),
     ambulanceId: String(vehicle.id),
     status: 'PENDING',
     syncStatus: 'NONE',

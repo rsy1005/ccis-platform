@@ -21,6 +21,8 @@ export interface RealtimeVehicle {
   hospitalName: string
   crewNames: string[]
   location: VehicleLocation | null
+  /** 大屏返回的在线标记。未返回时不拦截派车。 */
+  online?: boolean
 }
 
 export type DispatchTaskSource = 'external' | 'manual'
@@ -61,10 +63,10 @@ export interface ManualEventOption {
   occurredAt: string
 }
 
-/** 手动建单表单：任务由后端按事件生成，前端只需事件与指派车辆。 */
+/** 手动建单表单。必须选择已有事件和车辆。不选事件的自动建单暂不使用。 */
 export interface ManualDispatchTaskForm {
-  eventId: string
-  vehicleId: number
+  eventId: string | undefined
+  vehicleId: number | undefined
 }
 
 /** 调度任务状态（与后端 DispatchTaskStatus 一致）。 */
@@ -174,13 +176,20 @@ export interface DispatchScreen {
   vehicles: DispatchScreenVehicle[]
 }
 
-/** 调度任务创建 · POST /v1/dispatch/tasks 请求体；手工兜底 source 固定 MANUAL。 */
+/**
+ * 调度任务创建 · POST /v1/dispatch/tasks。
+ * 不传 eventId 时后端同时建事件，此时 extTaskNo、chiefComplaint、address、occurredAt 必填。
+ */
 export interface CreateDispatchTaskPayload {
-  source?: 'MANUAL'
-  /** 关联急救事件 ID */
-  eventId: string
-  /** 指派救护车 ID */
-  ambulanceId: number
+  source?: 'MANUAL' | 'EXT_120'
+  eventId?: string
+  /** 指派救护车 ID。后端按整数校验，提交数字字符串。 */
+  ambulanceId: string
+  extTaskNo?: string
+  chiefComplaint?: string
+  address?: string
+  occurredAt?: string
+  targetOrgId?: number
 }
 
 /** 调度任务创建 · POST /v1/dispatch/tasks 返回。 */
