@@ -38,26 +38,20 @@ use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
 use App\Http\Controllers\EmergencyDispatch\Patient\IdentityLinkController;
 use App\Http\Controllers\EmergencyDispatch\Patient\OcrController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
-<<<<<<< HEAD
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
-=======
 use App\Http\Controllers\Message\MessageQueryController;
 use App\Http\Controllers\Message\MessageReadController;
->>>>>>> main
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
-<<<<<<< HEAD
 use App\Http\Controllers\Vehicle\VehicleQueryController;
-=======
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
->>>>>>> main
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -440,7 +434,6 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-<<<<<<< HEAD
     | 车辆监控（接口文档 01 §4.5）
     |----------------------------------------------------------------------
     |
@@ -464,7 +457,10 @@ Route::prefix('v1')->group(function () {
 
         // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
         Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
-=======
+    });
+
+    /*
+    |----------------------------------------------------------------------
     | 科室监控（接口文档 02 §4.2）
     |----------------------------------------------------------------------
     |
@@ -487,6 +483,5 @@ Route::prefix('v1')->group(function () {
 
         // 4.2.5 获取待预测与干预记录
         Route::get('/interventions', [DepartmentMonitorInterventionsController::class, 'index']);
->>>>>>> main
     });
 });

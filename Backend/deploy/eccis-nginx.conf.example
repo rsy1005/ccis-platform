@@ -1,0 +1,42 @@
+# ECCIS 对外入口（Nginx 反向代理）
+#
+# 作用：对外只暴露 80 端口，反代到本机应用端口 6668。
+# 浏览器会拦截 6668 等非标端口（ERR_UNSAFE_PORT），因此 6668 只能内部使用。
+#
+# 放置位置：/etc/nginx/conf.d/eccis.conf（宝塔面板为 /www/server/panel/vhost/nginx/eccis.conf）
+# 生效：nginx -t && nginx -s reload（宝塔为 systemctl reload nginx 或 /etc/init.d/nginx reload）
+#
+# 前置条件：
+#   1. 应用已在本机 6668 端口运行（php artisan serve --port=6668 等），
+#      并确保其只监听 127.0.0.1，不对公网开放（云安全组不放行 6668）；
+#   2. 云安全组放行 80；
+#   3. CentOS / Alibaba Cloud Linux 若启用 SELinux，需先放行 Nginx 发起网络连接：
+#      setsebool -P httpd_can_network_connect 1
+
+server {
+    listen 80;
+    server_name _;                      # 暂以 IP 直访，启用域名后改为具体域名
+
+    # 证件 OCR 等接口含图片上传，放开请求体限制
+    client_max_body_size 20m;
+
+    # 宝塔面板的 Nginx 日志目录是 /www/wwwlogs/；发行版包管理器安装的 Nginx 用 /var/log/nginx/
+    access_log /www/wwwlogs/eccis-access.log;
+    error_log  /www/wwwlogs/eccis-error.log warn;
+
+    location / {
+        proxy_pass http://127.0.0.1:6668;
+
+        # 传递真实客户端信息，应用侧靠 TrustProxies 中间件识别
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 导出类长任务最长 1800s（见 deploy/README.md），读超时须大于该值；
+        # 与 config/queue.php 的 retry_after=1900s 对齐
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    1900s;
+        proxy_send_timeout    1900s;
+    }
+}
