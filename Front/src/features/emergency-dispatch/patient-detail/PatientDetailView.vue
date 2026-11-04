@@ -3,7 +3,7 @@ import type {
   NewsRecord,
   PatientDetail,
   PatientVitalSigns,
-  PrehospitalRecord,
+  PrehospitalRecordListItem,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed, onMounted, ref } from 'vue'
@@ -27,10 +27,10 @@ import {
   mockNewsHistory,
   mockPatientDetail,
   mockPatientVitalSigns,
-  mockPrehospitalRecords,
   mockVitalSignsSeries,
 } from '@/mocks/patient-detail-mock'
 import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
+import { fetchPrehospitalRecordPage } from '@/shared/api/prehospital-record-api'
 import PageBack from '@/shared/ui/PageBack.vue'
 import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
@@ -54,7 +54,7 @@ const loading = ref(false)
 const loadFailed = ref(false)
 const vitalSigns = ref<PatientVitalSigns | null>(null)
 const vitalLoading = ref(false)
-const prehospitalRecords = ref<PrehospitalRecord[]>([])
+const prehospitalRecords = ref<PrehospitalRecordListItem[]>([])
 const prehospitalLoading = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
 const vitalSeriesLoading = ref(false)
@@ -127,7 +127,8 @@ async function loadVitalSigns(id: number) {
 async function loadPrehospitalRecords(id: number) {
   prehospitalLoading.value = true
   try {
-    prehospitalRecords.value = await mockPrehospitalRecords(id)
+    const page = await fetchPrehospitalRecordPage({ patientId: id })
+    prehospitalRecords.value = page.list
   } catch {
     prehospitalRecords.value = []
   } finally {
