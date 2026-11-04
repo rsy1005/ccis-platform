@@ -1,4 +1,6 @@
 import type {
+  Push120Payload,
+  RegisterChannel,
   RegisterDraft,
   RegisterDraftStatus,
   RegisterForm,
@@ -15,7 +17,7 @@ import {
   readRegisterDraft,
   writeRegisterDraft,
 } from '@/features/emergency-dispatch/patient-register/utils/register-draft-storage'
-import { registerScenePatient } from '@/shared/api/registration-api'
+import { push120Registration, registerScenePatient } from '@/shared/api/registration-api'
 import { formatDate } from '@/utils/format-date'
 
 const GENDER_BY_FORM: Record<RegisterGender, SceneGender> = {
@@ -38,6 +40,20 @@ function toScenePayload(source: RegisterForm): SceneRegistrationPayload {
     ageUnit: 'YEAR',
     phone: phone || undefined,
     source: 'MANUAL',
+  }
+}
+
+/** 表单值映射为 120 推送接口字段；该接口只接收来源号、任务号与患者基本信息。 */
+function toPush120Payload(source: RegisterForm): Push120Payload {
+  const name = source.name.trim()
+  const extTaskNo = source.extTaskNo.trim()
+
+  return {
+    sourceId: source.sourceId.trim(),
+    extTaskNo: extTaskNo || undefined,
+    name: name || undefined,
+    gender: GENDER_BY_FORM[source.gender],
+    age: source.age,
   }
 }
 
@@ -171,19 +187,34 @@ export function useRegisterDraft(form: RegisterForm, hooks: RegisterDraftHooks =
   }
 
   /** 提交登记：先落盘为「待同步」，成功清草稿，失败保留输入并置为「失败」。 */
-  async function submit(): Promise<RegisterResult | null> {
+  async function submit(channel: RegisterChannel = 'scene'): Promise<RegisterResult | null> {
     if (syncing.value) {
       return null
     }
     syncing.value = true
-    stampVitalSigns()
+    if (channel === 'scene') {
+      stampVitalSigns()
+    }
     await stageDraft('pending')
     try {
-      const result = await registerScenePatient(toScenePayload(form), form)
-      // 服务端重新生成临时编号时，提示用户并同步到表单。
-      if (result.tempNoReassigned && result.tempNo) {
-        form.temporaryNo = result.tempNo
-        ElMessage.warning(`临时编号已被占用，已重新生成：${result.tempNo}`)
+      let submitted: RegisterResult
+      if (channel === 'sync') {
+        const result = await push120Registration(toPush120Payload(form))
+        if (!result.created) {
+          ElMessage.info('该 120 记录已登记，返回已有患者信息')
+        }
+        submitted = {
+          patientNo: result.patientNo,
+          name: form.name.trim() || `120患者${result.sourceId}`,
+        }
+      } else {
+        const result = await registerScenePatient(toScenePayload(form), form)
+        // 服务端重新生成临时编号时，提示用户并同步到表单。
+        if (result.tempNoReassigned && result.tempNo) {
+          form.temporaryNo = result.tempNo
+          ElMessage.warning(`临时编号已被占用，已重新生成：${result.tempNo}`)
+        }
+        submitted = { patientNo: result.patientNo, name: result.name }
       }
       draft.value = null
       restored.value = false
@@ -192,7 +223,6 @@ export function useRegisterDraft(form: RegisterForm, hooks: RegisterDraftHooks =
       } catch {
         // 本机存储不可用时只清理内存状态
       }
-      const submitted: RegisterResult = { patientNo: result.patientNo, name: result.name }
       hooks.onSubmitted?.(submitted)
       return submitted
     } catch (error) {

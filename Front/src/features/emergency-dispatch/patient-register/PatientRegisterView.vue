@@ -5,7 +5,7 @@ import type {
 } from '@/features/emergency-dispatch/patient-register/types/registration'
 import { Microphone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
 import ConsultationInviteDialog from '@/features/emergency-dispatch/patient-register/components/ConsultationInviteDialog.vue'
@@ -22,7 +22,9 @@ import {
   CHANNEL_OPTIONS,
   REGISTER_RULES,
   SYMPTOM_OPTIONS,
+  SYNC_REGISTER_RULES,
 } from '@/features/emergency-dispatch/patient-register/constants/register-options'
+import { getErrorMessage } from '@/utils/request'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,6 +49,11 @@ const {
   handleVoiceDemo,
 } = registerForm
 
+/** 两个渠道采集字段不同：120 同步接入只校验 120 来源记录号。 */
+const registerRules = computed(() =>
+  activeChannel.value === 'sync' ? SYNC_REGISTER_RULES : REGISTER_RULES,
+)
+
 // ---- 数据层：草稿暂存与提交（useRegisterDraft）----
 const draft = useRegisterDraft(form, {
   onRestored: () => registerForm.clearValidate(),
@@ -60,11 +67,13 @@ watch(
   () => route.hash,
   (hash) => {
     activeChannel.value = hash === CHANNEL_HASH.sync ? 'sync' : 'scene'
+    registerForm.clearValidate()
   },
 )
 
 function selectChannel(value: RegisterChannel) {
   activeChannel.value = value
+  registerForm.clearValidate()
   const hash = CHANNEL_HASH[value]
   if (route.hash !== hash) {
     void router.replace({ hash })
@@ -76,9 +85,13 @@ function handleIdRecognize() {
 }
 
 async function handleIdScanned() {
-  await registerForm.applyIdScan()
   idScanVisible.value = false
-  ElMessage.success('证件识别成功')
+  try {
+    await registerForm.applyIdScan()
+    ElMessage.success('证件识别成功')
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '证件识别失败，请重试。'))
+  }
 }
 
 function handleCreateEvent() {
@@ -107,7 +120,7 @@ async function handleSubmit() {
     return
   }
   if (await registerForm.validate()) {
-    await draft.submit()
+    await draft.submit(activeChannel.value)
   }
 }
 
@@ -169,15 +182,24 @@ function handleCancel() {
           @retry="handleSubmit"
         />
 
+        <el-alert
+          v-if="activeChannel === 'sync'"
+          class="sync-tip"
+          type="info"
+          :closable="false"
+          show-icon
+          title="120 推送按来源记录号幂等：重复推送返回已登记患者，只同步姓名、性别、年龄。"
+        />
+
         <el-form
           :ref="registerForm.formRef"
           class="register-form"
           :model="form"
-          :rules="REGISTER_RULES"
+          :rules="registerRules"
           label-position="top"
           size="large"
         >
-          <div class="form-grid">
+          <div v-if="activeChannel === 'scene'" class="form-grid">
             <el-form-item label="登记机构" prop="organizationName">
               <el-input v-model="form.organizationName" placeholder="请输入登记机构" clearable>
                 <template #suffix>
@@ -240,38 +262,82 @@ function handleCancel() {
             </el-form-item>
           </div>
 
-          <section class="field-section">
-            <h2 class="field-section__title">现场情况</h2>
-            <el-checkbox-group
-              :model-value="form.symptoms"
-              class="symptom-list"
-              @update:model-value="handleSymptomsChange"
-            >
-              <el-checkbox v-for="item in SYMPTOM_OPTIONS" :key="item" :value="item">
-                {{ item }}
-              </el-checkbox>
-            </el-checkbox-group>
-          </section>
+          <div v-else class="form-grid">
+            <el-form-item label="120 来源记录号" prop="sourceId">
+              <el-input
+                v-model="form.sourceId"
+                maxlength="64"
+                placeholder="120 来源记录号（幂等键）"
+                clearable
+              />
+            </el-form-item>
+            <el-form-item label="120 任务号" prop="extTaskNo">
+              <el-input
+                v-model="form.extTaskNo"
+                maxlength="64"
+                placeholder="120 任务号（选填）"
+                clearable
+              />
+            </el-form-item>
+            <el-form-item label="患者姓名" prop="name">
+              <el-input
+                v-model="form.name"
+                placeholder="不填时系统命名为「120患者+来源号」"
+                clearable
+              />
+            </el-form-item>
+            <el-form-item label="性别" prop="gender">
+              <el-radio-group :model-value="form.gender" @update:model-value="handleGenderChange">
+                <el-radio value="male">男</el-radio>
+                <el-radio value="female">女</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="年龄" prop="age">
+              <el-input-number
+                v-model="form.age"
+                class="form-field"
+                :min="0"
+                :max="150"
+                controls-position="right"
+                placeholder="请输入年龄"
+              />
+            </el-form-item>
+          </div>
 
-          <PatientVitalSignsForm v-model="form.vitalSigns" />
+          <template v-if="activeChannel === 'scene'">
+            <section class="field-section">
+              <h2 class="field-section__title">现场情况</h2>
+              <el-checkbox-group
+                :model-value="form.symptoms"
+                class="symptom-list"
+                @update:model-value="handleSymptomsChange"
+              >
+                <el-checkbox v-for="item in SYMPTOM_OPTIONS" :key="item" :value="item">
+                  {{ item }}
+                </el-checkbox>
+              </el-checkbox-group>
+            </section>
 
-          <section class="field-section">
-            <h2 class="field-section__title">情况补充</h2>
-            <el-input
-              v-model="form.note"
-              type="textarea"
-              :rows="5"
-              resize="none"
-              placeholder="病史、发病时间、已采取措施等"
-            />
-          </section>
+            <PatientVitalSignsForm v-model="form.vitalSigns" />
+
+            <section class="field-section">
+              <h2 class="field-section__title">情况补充</h2>
+              <el-input
+                v-model="form.note"
+                type="textarea"
+                :rows="5"
+                resize="none"
+                placeholder="病史、发病时间、已采取措施等"
+              />
+            </section>
+          </template>
         </el-form>
 
         <footer class="register-footer">
           <el-button size="large" @click="handleCancel">取消</el-button>
           <el-button size="large" :loading="draft.saving" @click="draft.save">暂存</el-button>
           <el-button type="primary" size="large" :loading="draft.syncing" @click="handleSubmit">
-            保存患者信息
+            {{ activeChannel === 'sync' ? '接入 120 患者' : '保存患者信息' }}
           </el-button>
         </footer>
       </div>
@@ -421,6 +487,10 @@ function handleCancel() {
 
 .register-form {
   margin-top: var(--spacing-xl);
+}
+
+.sync-tip {
+  margin-top: var(--spacing-lg);
 }
 
 .form-grid {

@@ -1,4 +1,7 @@
 import type {
+  OcrIdCardResult,
+  Push120Payload,
+  Push120Result,
   RegisterForm,
   SceneRegistrationPayload,
   SceneRegistrationResult,
@@ -12,8 +15,8 @@ import { formatDate } from '@/utils/format-date'
  * 患者登记演示数据。
  * 字段仅用于跑通页面，不能当作正式接口字段。
  */
-/** 语音演示数据；不含患者类型与临时编号，避免覆盖用户已选择的登记方式。 */
-const VOICE_DEMO: Omit<RegisterForm, 'patientType' | 'temporaryNo'> = {
+/** 语音演示数据；不含患者类型、临时编号与 120 推送字段，避免覆盖用户已选择的登记方式。 */
+const VOICE_DEMO: Omit<RegisterForm, 'patientType' | 'temporaryNo' | 'sourceId' | 'extTaskNo'> = {
   organizationName: '威远县人民医院',
   departmentName: '急诊科',
   name: '张伟',
@@ -32,12 +35,13 @@ const VOICE_DEMO: Omit<RegisterForm, 'patientType' | 'temporaryNo'> = {
   },
 }
 
-/** 证件识别演示结果（身份证：姓名 / 性别 / 年龄 / 电话）。 */
-const ID_DEMO: Pick<RegisterForm, 'name' | 'gender' | 'age' | 'phone'> = {
+/** 证件识别演示结果，结构与后端 OCR 接口一致。 */
+const ID_CARD_DEMO: OcrIdCardResult['ocrResult'] = {
   name: '陈志强',
-  gender: 'male',
-  age: 47,
-  phone: '13912345678',
+  gender: 'MALE',
+  idCardNo: '510***********1234',
+  address: '成都市武侯区人民南路三段 18 号',
+  birthDate: '1979-03-18',
 }
 
 /** 会诊邀请短信的演示参数，正式字段以短信服务接口文档为准。 */
@@ -84,10 +88,17 @@ export async function mockVoiceRecognize() {
   }
 }
 
-/** 证件识别：模拟 OCR 扫描后返回证件字段。 */
-export async function mockIdRecognize() {
+/** 证件识别：模拟 OCR 扫描，按后端响应结构返回证件字段。 */
+export async function mockIdCardOcr(imageUrl: string): Promise<OcrIdCardResult> {
   await mockDelay(1200)
-  return { ...ID_DEMO }
+  return {
+    id: '64001',
+    ocrType: 'ID_CARD',
+    imageUrl,
+    ocrResult: { ...ID_CARD_DEMO },
+    confidence: 96.5,
+    createdAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
+  }
 }
 
 /** 正式患者编号：演示环境用「日期 + 本机自增序号」保证当次会话内不重复。 */
@@ -173,6 +184,58 @@ export async function mockSceneRegistration(
       checkStatus: 'UNCHECKED',
     },
   }
+}
+
+/** 120 推送结果按来源记录号缓存，模拟服务端按 sourceId 幂等。 */
+const push120Results = new Map<string, Push120Result>()
+
+/**
+ * 120 患者推送登记 · POST /v1/registrations/120-push。
+ * 首次推送创建患者与登记单，重复推送返回已有结果（created=false）。
+ */
+export async function mockPush120Registration(payload: Push120Payload): Promise<Push120Result> {
+  await mockDelay(isMockOffline() ? 1200 : 400)
+  if (isMockOffline()) {
+    throw new Error('网络不可用，请检查网络后重试')
+  }
+
+  const existing = push120Results.get(payload.sourceId)
+  if (existing) {
+    return { ...existing, created: false }
+  }
+
+  const patientNo = nextFormalPatientNo()
+  const name = payload.name?.trim() || `120患者${payload.sourceId}`
+  const patientGender =
+    payload.gender === 'FEMALE' ? 'female' : payload.gender === 'MALE' ? 'male' : 'unknown'
+  const row = createRegisteredPatient({
+    patientNo,
+    name,
+    gender: patientGender,
+    age: payload.age ?? 0,
+    phone: '',
+    organizationName: '120 急救中心',
+    departmentName: '',
+    chiefComplaint: '待补充主诉',
+    symptoms: [],
+    note: payload.extTaskNo ? `120 任务号：${payload.extTaskNo}` : '',
+    vitalSigns: {},
+  })
+
+  const result: Push120Result = {
+    patientId: String(row.id + 50000),
+    patientNo,
+    registrationId: String(row.id + 60000),
+    registrationNo: `REG-${formatDate(new Date(), 'YYYYMMDD')}-${String(row.id).padStart(3, '0')}`,
+    source: 'EXT_120',
+    sourceSystem: '120',
+    sourceId: payload.sourceId,
+    created: true,
+    readOnly: true,
+    createdAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
+  }
+  push120Results.set(payload.sourceId, result)
+  return result
 }
 
 /** 演示环境只模拟发送结果，不会真实触达短信通道。 */
