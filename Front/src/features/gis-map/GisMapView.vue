@@ -17,7 +17,7 @@ import MonitorVehiclePanel from '@/features/gis-map/components/MonitorVehiclePan
 import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
-import { fetchEventList } from '@/shared/api/event-api'
+import { fetchEventList } from '@/shared/api/event-list-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'

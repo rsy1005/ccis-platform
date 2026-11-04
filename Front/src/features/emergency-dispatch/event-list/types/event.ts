@@ -58,3 +58,73 @@ export interface TreatmentPlan {
   accessTypes: string[]
   steps: TreatmentPlanStep[]
 }
+
+/** 事件详情状态 · GET /events/{id} */
+export type EventDetailStatus =
+  'ACCEPTED' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'CLOSED'
+
+export type EventDetailRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export type EventDetailTriageLevel = 'I' | 'II' | 'III' | 'IV'
+
+export type EventPatientGender = 'MALE' | 'FEMALE' | 'UNKNOWN'
+
+/** 事件绑定患者摘要，外部接入的临床数据只读 */
+export interface EventPatientSummary {
+  id: string
+  patientNo: string | null
+  name: string
+  gender: EventPatientGender | null
+  age: number | null
+  stage: string | null
+  sourceSystem: string | null
+  syncedAt: string | null
+  readOnly: boolean
+}
+
+/** 最新调度任务摘要 */
+export interface EventDispatchTaskSummary {
+  id: string
+  taskNo: string
+  extTaskNo: string | null
+  status: string
+  ambulanceId: string | null
+  dispatchedAt: string | null
+}
+
+/** 执行车辆最新定位 */
+export interface EventAmbulanceLocation {
+  longitude: number | null
+  latitude: number | null
+  locatedAt: string | null
+}
+
+/** 执行车辆摘要 */
+export interface EventAmbulanceSummary {
+  id: string
+  vehicleCode: string
+  plateNo: string
+  status: string
+  lastLocation: EventAmbulanceLocation
+}
+
+/** 事件详情 · GET /events/{id} */
+export interface EventDetail {
+  id: string
+  eventNo: string
+  status: EventDetailStatus
+  riskLevel: EventDetailRiskLevel
+  triageLevel: EventDetailTriageLevel
+  chiefComplaint: string
+  address: string
+  callTime: string | null
+  occurredAt: string | null
+  targetOrgId: string | null
+  targetDeptId: string | null
+  patientId: string | null
+  version: number
+  updatedAt: string | null
+  patient: EventPatientSummary | null
+  latestDispatchTask: EventDispatchTaskSummary | null
+  ambulance: EventAmbulanceSummary | null
+}
