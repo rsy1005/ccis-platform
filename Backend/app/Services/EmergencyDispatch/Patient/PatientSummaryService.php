@@ -26,6 +26,10 @@ class PatientSummaryService
     /** 每个信息块最大条数 */
     private const BLOCK_LIMIT = 5;
 
+    public function __construct(
+        private readonly PatientSummaryRecordBlocksService $recordBlocks
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -39,7 +43,7 @@ class PatientSummaryService
         $patient = PatPatient::query()->find($patientId);
 
         if ($patient === null) {
-            throw new BusinessException('患者不存在', ResponseCode::DATA_NOT_FOUND);
+            throw new BusinessException('患者不存在', ResponseCode::DATA_NOT_FOUND, null, ResponseCode::DATA_NOT_FOUND->httpStatus());
         }
 
         $chiefComplaint = ClinRecord::query()
@@ -121,6 +125,9 @@ class PatientSummaryService
                 'RISK' => $this->riskBlock($warnings),
                 'TODO' => $todo,
             ],
+            // 4.4.17 契约扩展：记录类子块（NEWS 历史/院前病历/病程/用药/护理），
+            // 聚合逻辑在 PatientSummaryRecordBlocksService，详见其类注释
+            ...$this->recordBlocks->build($patientId),
             'sources' => $this->sources($patientId),
             'generatedAt' => now()->format('Y-m-d H:i:s'),
         ];
