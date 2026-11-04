@@ -3,6 +3,7 @@ import type {
   CreatedDispatchTask,
   CreateDispatchTaskPayload,
   DispatchChannelState,
+  DispatchScreen,
   DispatchTask,
   DispatchTaskDetail,
   DispatchTaskNode,
@@ -14,6 +15,8 @@ import type {
   PushCase120,
   RealtimeDispatchSnapshot,
   RealtimeVehicle,
+  ScreenEventStatus,
+  ScreenVehicleStatus,
   VehicleTrackPoint,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { mockEventList } from '@/mocks/event-mock'
@@ -340,6 +343,69 @@ export async function mockRealtimeDispatchSnapshot(): Promise<RealtimeDispatchSn
   }
 }
 
+const SCREEN_VEHICLE_STATUS: Record<AmbulanceStatus, ScreenVehicleStatus> = {
+  standby: 'STANDBY',
+  dispatched: 'DISPATCHED',
+  on_scene: 'ON_SCENE',
+  returning: 'RETURNING',
+  offline: 'OFFLINE',
+  maintenance: 'MAINTENANCE',
+}
+
+const SCREEN_EVENT_STATUS: Record<AmbulanceStatus, ScreenEventStatus> = {
+  standby: 'ACCEPTED',
+  dispatched: 'DISPATCHED',
+  on_scene: 'ON_SCENE',
+  returning: 'TRANSPORTING',
+  offline: 'CLOSED',
+  maintenance: 'CLOSED',
+}
+
+/** 演示用：实时调度大屏轮询（GET /v1/dispatch/screen）。 */
+export async function mockDispatchScreen(): Promise<DispatchScreen> {
+  await mockDelay(120)
+  const vehicles = cloneVehicles()
+  const activeTasks = cloneTasks().filter(
+    (task) => task.status === 'dispatched' || task.status === 'on_scene',
+  )
+
+  return {
+    serverTime: minutesAgoText(0),
+    syncedAt: minutesAgoText(1),
+    syncStatus: 'OK',
+    kpis: {
+      inTransitCount: activeTasks.length,
+      availableVehicleCount: vehicles.filter((vehicle) => vehicle.status === 'standby').length,
+      pendingTaskCount: pendingDispatchTasks.length,
+    },
+    inTransitEvents: activeTasks.map((task) => {
+      const vehicle = vehicles.find((item) => item.id === task.vehicleId)
+      return {
+        eventId: String(task.id),
+        eventNo: task.taskNo,
+        status: SCREEN_EVENT_STATUS[task.status],
+        riskLevel: 'MEDIUM',
+        patientName: null,
+        address: task.address,
+        vehicleCode: vehicle?.vehicleCode ?? null,
+        plateNo: task.plateNo,
+        etaMinutes: 8,
+        lastLocatedAt: task.occurredAt,
+      }
+    }),
+    vehicles: vehicles.map((vehicle) => ({
+      vehicleId: String(vehicle.id),
+      vehicleCode: vehicle.vehicleCode,
+      plateNo: vehicle.plateNo,
+      status: SCREEN_VEHICLE_STATUS[vehicle.status],
+      online: vehicle.status !== 'offline',
+      longitude: vehicle.location?.lng ?? null,
+      latitude: vehicle.location?.lat ?? null,
+      locatedAt: vehicle.statusSince,
+    })),
+  }
+}
+
 /** 演示用：模拟 120 通道中断或恢复。 */
 export function mockSetDispatchChannelOnline(online: boolean) {
   channelOnline = online
@@ -434,6 +500,8 @@ const AMBULANCE_TASK_STATUS: Record<AmbulanceStatus, DispatchTaskStatusCode> = {
   dispatched: 'DISPATCHED',
   on_scene: 'ON_SCENE',
   returning: 'TRANSPORTING',
+  offline: 'PENDING',
+  maintenance: 'PENDING',
 }
 
 /** 演示用：调度任务详情（GET /v1/dispatch/tasks/{id}）。 */

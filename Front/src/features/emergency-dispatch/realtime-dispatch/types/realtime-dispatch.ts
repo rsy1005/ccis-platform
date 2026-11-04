@@ -104,6 +104,66 @@ export interface PendingDispatchTaskPage {
   list: PendingDispatchTask[]
 }
 
+/** 大屏轮询 · 救护车状态（与后端 AmbulanceStatus 一致）。 */
+export type ScreenVehicleStatus =
+  'STANDBY' | 'DISPATCHED' | 'ON_SCENE' | 'RETURNING' | 'OFFLINE' | 'MAINTENANCE'
+
+/** 大屏轮询 · 在途事件状态（与后端 EventStatus 一致）。 */
+export type ScreenEventStatus =
+  'ACCEPTED' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'CLOSED'
+
+/** 风险等级。 */
+export type ScreenRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW'
+
+/** 大屏顶部指标。 */
+export interface DispatchScreenKpis {
+  /** 在途事件数 */
+  inTransitCount: number
+  /** 可用救护车数 */
+  availableVehicleCount: number
+  /** 待派车任务数 */
+  pendingTaskCount: number
+}
+
+/** 大屏在途事件。 */
+export interface DispatchScreenEvent {
+  eventId: string
+  eventNo: string
+  status: ScreenEventStatus
+  riskLevel: ScreenRiskLevel | null
+  patientName: string | null
+  address: string | null
+  vehicleCode: string | null
+  plateNo: string | null
+  /** 预计到达剩余分钟数 */
+  etaMinutes: number | null
+  lastLocatedAt: string | null
+}
+
+/** 大屏救护车实时状态。 */
+export interface DispatchScreenVehicle {
+  vehicleId: string
+  vehicleCode: string
+  plateNo: string
+  status: ScreenVehicleStatus
+  online: boolean
+  longitude: number | null
+  latitude: number | null
+  locatedAt: string | null
+}
+
+/** 实时调度大屏轮询 · GET /v1/dispatch/screen。 */
+export interface DispatchScreen {
+  /** 服务端当前时间，用于大屏对时 */
+  serverTime: string
+  /** 与 120 系统最近同步时间 */
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+  kpis: DispatchScreenKpis
+  inTransitEvents: DispatchScreenEvent[]
+  vehicles: DispatchScreenVehicle[]
+}
+
 /** 调度任务创建 · POST /v1/dispatch/tasks 请求体；手工兜底 source 固定 MANUAL。 */
 export interface CreateDispatchTaskPayload {
   source?: 'MANUAL'

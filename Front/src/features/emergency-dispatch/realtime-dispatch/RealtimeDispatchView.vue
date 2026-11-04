@@ -26,13 +26,12 @@ import PendingDispatchTaskItem from '@/features/emergency-dispatch/realtime-disp
 import RealtimeMapPanel from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeMapPanel.vue'
 import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeTaskCard.vue'
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
-import {
-  mockRealtimeDispatchSnapshot,
-  mockSetDispatchChannelOnline,
-} from '@/mocks/realtime-dispatch-mock'
+import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
 import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
 import { fetchEventList } from '@/shared/api/event-api'
+import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
+import { isMockEnabled } from '@/utils/env'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
@@ -46,6 +45,8 @@ const STATUS_META: Record<AmbulanceStatus, StatusMeta> = {
   dispatched: { label: '出警中', tone: 'orange' },
   on_scene: { label: '现场处置', tone: 'red' },
   returning: { label: '返程途中', tone: 'blue' },
+  offline: { label: '离线', tone: 'gray' },
+  maintenance: { label: '维保', tone: 'gray' },
 }
 
 const ACTIVE_STATUSES: AmbulanceStatus[] = ['dispatched', 'on_scene']
@@ -102,6 +103,8 @@ const taskDetailVisible = ref(false)
 /** 详情弹窗按任务主键拉取 GET /v1/dispatch/tasks/{id}。 */
 const detailTaskId = ref<string | number | null>(null)
 const messageStore = useMessageCenterStore()
+/** 通道中断/恢复模拟按钮只在 mock 环境可用，真实数据由大屏同步状态驱动。 */
+const mockChannelDemoEnabled = isMockEnabled()
 
 // ---- 120 待派车任务：后端默认 EXT_120 + PENDING ----
 const pendingTasks = ref<PendingDispatchTask[]>([])
@@ -131,7 +134,7 @@ function notifyTimeoutOnce(list: RealtimeVehicle[]) {
 const { run: refreshSnapshot } = usePolling(
   async (signal) => {
     try {
-      const snapshot = await mockRealtimeDispatchSnapshot()
+      const snapshot = await fetchRealtimeDispatchSnapshot()
       if (signal.aborted) {
         return
       }
@@ -197,10 +200,9 @@ const activeTasks = computed(() =>
   tasks.value.filter((task) => ACTIVE_STATUSES.includes(task.status)),
 )
 
+/** 手动建单只能指派待命车辆；离线/维保/返程中的车辆不可派。 */
 const availableVehicles = computed(() =>
-  vehicles.value.filter(
-    (vehicle) => vehicle.status !== 'dispatched' && vehicle.status !== 'on_scene',
-  ),
+  vehicles.value.filter((vehicle) => vehicle.status === 'standby'),
 )
 
 function statusMeta(status: AmbulanceStatus) {
@@ -341,7 +343,12 @@ function handleSceneRegister() {
           <span class="channel-bar__text">
             {{ channel.online ? '120 通道正常，任务自动接入' : '120 通道中断，允许手动补录' }}
           </span>
-          <button type="button" class="channel-bar__toggle" @click="toggleChannelDemo">
+          <button
+            v-if="mockChannelDemoEnabled"
+            type="button"
+            class="channel-bar__toggle"
+            @click="toggleChannelDemo"
+          >
             {{ channel.online ? '模拟中断' : '模拟恢复' }}
           </button>
         </div>
