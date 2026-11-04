@@ -27,6 +27,7 @@ import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/co
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
 import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
+import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { isMockEnabled } from '@/utils/env'

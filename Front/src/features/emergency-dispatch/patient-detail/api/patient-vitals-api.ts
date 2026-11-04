@@ -53,7 +53,10 @@ export async function fetchPatientVitals(
   query: VitalSeriesQuery = {},
 ): Promise<VitalSeriesPage> {
   if (!isMockEnabled()) {
-    return httpGet<VitalSeriesPage>(`/v1/patients/${patientId}/vitals`, { params: query })
+    return httpGet<VitalSeriesPage>(`/v1/patients/${patientId}/vitals`, {
+      params: query,
+      silent: true,
+    })
   }
 
   const points = await mockVitalSignsSeries(patientId)
