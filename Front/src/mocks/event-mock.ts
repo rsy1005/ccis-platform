@@ -1,8 +1,12 @@
 import type {
+  EventDetail,
+  EventDetailRiskLevel,
+  EventDetailStatus,
   EventRow,
   EventStage,
   EventTimelineNode,
   EventUpdatePayload,
+  RiskLevel,
   TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import { mockDelay } from '@/mocks/mock-delay'
@@ -287,10 +291,84 @@ export async function mockEventList(): Promise<EventRow[]> {
   return events.map(clone)
 }
 
+const DETAIL_STATUS_BY_STAGE: Record<EventStage, EventDetailStatus> = {
+  received: 'ACCEPTED',
+  dispatched: 'DISPATCHED',
+  on_scene: 'ON_SCENE',
+  transferring: 'TRANSPORTING',
+  arrived: 'ARRIVED',
+}
+
+const DETAIL_RISK_BY_LEVEL: Record<RiskLevel, EventDetailRiskLevel> = {
+  high: 'HIGH',
+  medium: 'MEDIUM',
+  low: 'LOW',
+}
+
+/** 把列表演示数据补成详情接口口径，便于 mock 模式下展示完整字段。 */
+function toDetail(event: EventRow): EventDetail {
+  const status =
+    event.status === 'ongoing' ? DETAIL_STATUS_BY_STAGE[event.stage] : ('CLOSED' as const)
+  const patient = event.patientName
+    ? {
+        id: String(event.id + 50000),
+        patientNo: event.patientNo,
+        name: event.patientName,
+        gender: 'MALE' as const,
+        age: 40 + event.id,
+        stage: status,
+        sourceSystem: '120',
+        syncedAt: event.occurredAt,
+        readOnly: true,
+      }
+    : null
+  const dispatched = event.stage !== 'received'
+  return {
+    id: String(event.id),
+    eventNo: event.eventNo,
+    status,
+    riskLevel: DETAIL_RISK_BY_LEVEL[event.riskLevel],
+    triageLevel: event.triageLevel,
+    chiefComplaint: event.chiefComplaint,
+    address: event.address,
+    callTime: event.occurredAt,
+    occurredAt: event.occurredAt,
+    targetOrgId: null,
+    targetDeptId: null,
+    patientId: patient?.id ?? null,
+    version: 1,
+    updatedAt: event.occurredAt,
+    patient,
+    latestDispatchTask: dispatched
+      ? {
+          id: String(event.id + 70000),
+          taskNo: `TSK-${event.eventNo}`,
+          extTaskNo: `120-${event.eventNo}`,
+          status,
+          ambulanceId: '3101',
+          dispatchedAt: event.occurredAt,
+        }
+      : null,
+    ambulance: dispatched
+      ? {
+          id: '3101',
+          vehicleCode: 'AMB-003',
+          plateNo: '川A12345',
+          status: 'DISPATCHED',
+          lastLocation: {
+            longitude: 104.0658,
+            latitude: 30.6594,
+            locatedAt: event.occurredAt,
+          },
+        }
+      : null,
+  }
+}
+
 /** 事件详情（列表/详情分离：详情独立请求）。 */
-export async function mockEventDetail(id: number): Promise<EventRow> {
+export async function mockEventDetail(id: number): Promise<EventDetail> {
   await mockDelay(200)
-  return clone(findEvent(id))
+  return toDetail(findEvent(id))
 }
 
 /** 状态推进：按接警 → 出车 → 到场 → 转运 → 到院 顺序推进，写入只读时间线。 */

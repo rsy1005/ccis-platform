@@ -1,4 +1,5 @@
 import type {
+  EventDetail,
   EventRow,
   EventUpdatePayload,
   TreatmentPlan,
@@ -12,8 +13,10 @@ import {
   mockUpdateEvent,
   mockVoidEvent,
 } from '@/mocks/event-mock'
+import { isMockEnabled } from '@/utils/env'
+import { httpGet } from '@/utils/request'
 
-export type { EventRow, TreatmentPlan }
+export type { EventDetail, EventRow, TreatmentPlan }
 
 /** 事件列表演示环境统一使用本地 mock，不发起真实网络请求。 */
 
@@ -22,9 +25,12 @@ export function fetchEventList(): Promise<EventRow[]> {
   return mockEventList()
 }
 
-/** 事件详情 · GET /dispatch/events/{id} */
-export function fetchEventDetail(id: number): Promise<EventRow> {
-  return mockEventDetail(id)
+/** 事件详情 · GET /v1/events/{id}；mock 关闭时请求真实后端。 */
+export function fetchEventDetail(id: number | string): Promise<EventDetail> {
+  if (!isMockEnabled()) {
+    return httpGet<EventDetail>(`/v1/events/${id}`)
+  }
+  return mockEventDetail(Number(id))
 }
 
 /** 救治方案 · GET /dispatch/events/{id}/treatment-plan */
