@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { AmbulanceStatus } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
+import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   DispatchChannelState,
   DispatchSyncStatus,
   DispatchTask,
+  DispatchTaskStatusCode,
   ManualDispatchTaskForm,
   PendingDispatchTask,
   RealtimeVehicle,
   StatusTone,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { ElMessage } from 'element-plus'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDebounceFn } from '@/composables/useDebounce'
 import { usePolling } from '@/composables/usePolling'
@@ -20,19 +22,18 @@ import {
 } from '@/features/emergency-dispatch/dispatch-list/composables/useStatusTimeout'
 import DispatchTaskDetailDialog from '@/features/emergency-dispatch/realtime-dispatch/components/DispatchTaskDetailDialog.vue'
 import ManualTaskCreateDialog from '@/features/emergency-dispatch/realtime-dispatch/components/ManualTaskCreateDialog.vue'
+import PendingDispatchTaskItem from '@/features/emergency-dispatch/realtime-dispatch/components/PendingDispatchTaskItem.vue'
 import RealtimeMapPanel from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeMapPanel.vue'
 import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeTaskCard.vue'
-import RealtimeVehicleItem from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeVehicleItem.vue'
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
-import VehicleTrackDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleTrackDialog.vue'
-import {
-  mockCreateManualDispatchTask,
-  mockRealtimeDispatchSnapshot,
-  mockSetDispatchChannelOnline,
-} from '@/mocks/realtime-dispatch-mock'
-import { fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
+import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
+import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
+import { fetchEventList } from '@/shared/api/event-api'
+import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
+import { isMockEnabled } from '@/utils/env'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 interface StatusMeta {
   label: string
@@ -50,13 +51,23 @@ const STATUS_META: Record<AmbulanceStatus, StatusMeta> = {
 
 const ACTIVE_STATUSES: AmbulanceStatus[] = ['dispatched', 'on_scene']
 
-const STATUS_OPTIONS = (Object.keys(STATUS_META) as AmbulanceStatus[]).map((value) => ({
-  value,
-  label: STATUS_META[value].label,
-}))
+/** 后端调度任务状态（GET /v1/dispatch/tasks 默认返回 PENDING 待派车）。 */
+const TASK_STATUS_META: Record<DispatchTaskStatusCode, StatusMeta> = {
+  PENDING: { label: '待派车', tone: 'orange' },
+  DISPATCHED: { label: '已派车', tone: 'blue' },
+  ON_SCENE: { label: '已到场', tone: 'red' },
+  TRANSPORTING: { label: '转运中', tone: 'orange' },
+  ARRIVED: { label: '已到院', tone: 'blue' },
+  COMPLETED: { label: '已完成', tone: 'green' },
+  CANCELLED: { label: '已取消', tone: 'gray' },
+}
+
+const TASK_STATUS_OPTIONS = (Object.keys(TASK_STATUS_META) as DispatchTaskStatusCode[]).map(
+  (value) => ({ value, label: TASK_STATUS_META[value].label }),
+)
 
 /** 120 同步状态展示文案，FAIL 在接口侧已转换为 FAILED。 */
-const SYNC_STATUS_META: Record<
+const SYNC_META: Record<
   DispatchSyncStatus,
   { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }
 > = {
@@ -79,24 +90,27 @@ const loading = ref(true)
 const selectedId = ref<number | null>(null)
 const keyword = ref('')
 const appliedKeyword = ref('')
-const statusFilter = ref<AmbulanceStatus | ''>('')
+/** 默认使用后端默认状态 PENDING（待派车）。 */
+const statusFilter = ref<DispatchTaskStatusCode | ''>('PENDING')
 const gpsUpdatedAt = ref(formatDate(new Date(), 'HH:mm:ss'))
 const cabinVisible = ref(false)
 const cabinVehicle = ref<RealtimeVehicle | null>(null)
 const manualVisible = ref(false)
 const manualSubmitting = ref(false)
+/** 手动建单可选事件：仅未关闭/未作废的事件。 */
+const eventOptions = ref<EventRow[]>([])
 const taskDetailVisible = ref(false)
-const detailTask = ref<DispatchTask | null>(null)
-const trackVisible = ref(false)
-const trackVehicle = ref<RealtimeVehicle | null>(null)
+/** 详情弹窗按任务主键拉取 GET /v1/dispatch/tasks/{id}。 */
+const detailTaskId = ref<string | number | null>(null)
 const messageStore = useMessageCenterStore()
+/** 通道中断/恢复模拟按钮只在 mock 环境可用，真实数据由大屏同步状态驱动。 */
+const mockChannelDemoEnabled = isMockEnabled()
 
-// ---- 120 待派车任务：后端默认返回 EXT_120 + PENDING，按呼救时间升序 ----
+// ---- 120 待派车任务：后端默认 EXT_120 + PENDING ----
 const pendingTasks = ref<PendingDispatchTask[]>([])
 const pendingTotal = ref(0)
 const pendingLoading = ref(false)
 const pendingLoaded = ref(false)
-const pendingExpanded = ref(true)
 
 /** 已推送过超时消息的车辆 id，同一辆车只提醒一次。 */
 const notifiedTimeoutIds = ref<number[]>([])
@@ -120,7 +134,7 @@ function notifyTimeoutOnce(list: RealtimeVehicle[]) {
 const { run: refreshSnapshot } = usePolling(
   async (signal) => {
     try {
-      const snapshot = await mockRealtimeDispatchSnapshot()
+      const snapshot = await fetchRealtimeDispatchSnapshot()
       if (signal.aborted) {
         return
       }
@@ -144,14 +158,17 @@ const { run: refreshSnapshot } = usePolling(
   { interval: 3000 },
 )
 
-/** 待派车任务每 30 秒刷新；只有首次加载展示 loading，后续静默更新。 */
+/** 待派车任务每 30 秒轮询一次；首次加载展示 loading，后续静默更新。 */
 const { run: refreshPendingTasks } = usePolling(
   async (signal) => {
     if (!pendingLoaded.value) {
       pendingLoading.value = true
     }
     try {
-      const page = await fetchPendingDispatchTaskPage()
+      const page = await fetchPendingDispatchTaskPage({
+        status: statusFilter.value || undefined,
+        keyword: appliedKeyword.value || undefined,
+      })
       if (signal.aborted) {
         return
       }
@@ -167,6 +184,14 @@ const { run: refreshPendingTasks } = usePolling(
   { interval: 30000 },
 )
 
+watch(statusFilter, () => {
+  void refreshPendingTasks()
+})
+
+watch(appliedKeyword, () => {
+  void refreshPendingTasks()
+})
+
 const applyKeyword = useDebounceFn(() => {
   appliedKeyword.value = keyword.value.trim()
 }, 300)
@@ -175,33 +200,21 @@ const activeTasks = computed(() =>
   tasks.value.filter((task) => ACTIVE_STATUSES.includes(task.status)),
 )
 
+/** 手动建单只能指派待命车辆；离线/维保/返程中的车辆不可派。 */
 const availableVehicles = computed(() =>
-  vehicles.value.filter(
-    (vehicle) => vehicle.status !== 'dispatched' && vehicle.status !== 'on_scene',
-  ),
-)
-
-const filteredVehicles = computed(() =>
-  vehicles.value.filter((vehicle) => {
-    if (
-      appliedKeyword.value &&
-      !vehicle.plateNo.toLowerCase().includes(appliedKeyword.value.toLowerCase())
-    ) {
-      return false
-    }
-    if (statusFilter.value && vehicle.status !== statusFilter.value) {
-      return false
-    }
-    return true
-  }),
+  vehicles.value.filter((vehicle) => vehicle.status === 'standby'),
 )
 
 function statusMeta(status: AmbulanceStatus) {
   return STATUS_META[status]
 }
 
+function taskStatusMeta(status: DispatchTaskStatusCode) {
+  return TASK_STATUS_META[status]
+}
+
 function syncMeta(status: DispatchSyncStatus) {
-  return SYNC_STATUS_META[status]
+  return SYNC_META[status]
 }
 
 function selectVehicle(id: number) {
@@ -222,17 +235,14 @@ function handleViewCabin(vehicleId: number) {
 }
 
 function handleTaskDetail(task: DispatchTask) {
-  detailTask.value = task
+  detailTaskId.value = task.id
   taskDetailVisible.value = true
 }
 
-function handleVehicleTrack(vehicleId: number) {
-  const vehicle = vehicles.value.find((item) => item.id === vehicleId)
-  if (!vehicle) {
-    return
-  }
-  trackVehicle.value = vehicle
-  trackVisible.value = true
+/** 待派车任务只有接口返回的 id，详情由后端按主键补全。 */
+function handlePendingTaskDetail(task: PendingDispatchTask) {
+  detailTaskId.value = task.id
+  taskDetailVisible.value = true
 }
 
 function toggleChannelDemo() {
@@ -242,14 +252,34 @@ function toggleChannelDemo() {
   void refreshSnapshot()
 }
 
+/** 打开手动建单时拉取未关闭事件，作为任务的关联对象。 */
+async function loadEventOptions() {
+  try {
+    const list = await fetchEventList()
+    eventOptions.value = list.filter((event) => event.status === 'ongoing')
+  } catch (error) {
+    showActionError(error)
+  }
+}
+
+watch(manualVisible, (opened) => {
+  if (opened) {
+    void loadEventOptions()
+  }
+})
+
 async function handleManualCreate(form: ManualDispatchTaskForm) {
   manualSubmitting.value = true
   try {
-    const task = await mockCreateManualDispatchTask(form)
+    const task = await createDispatchTask({
+      source: 'MANUAL',
+      eventId: form.eventId,
+      ambulanceId: form.vehicleId,
+    })
     manualVisible.value = false
-    selectedId.value = task.vehicleId
+    selectedId.value = form.vehicleId
     ElMessage.success(`手动调度任务 ${task.taskNo} 已创建`)
-    await refreshSnapshot()
+    await Promise.all([refreshSnapshot(), refreshPendingTasks()])
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '手动建单失败')
   } finally {
@@ -313,61 +343,15 @@ function handleSceneRegister() {
           <span class="channel-bar__text">
             {{ channel.online ? '120 通道正常，任务自动接入' : '120 通道中断，允许手动补录' }}
           </span>
-          <button type="button" class="channel-bar__toggle" @click="toggleChannelDemo">
+          <button
+            v-if="mockChannelDemoEnabled"
+            type="button"
+            class="channel-bar__toggle"
+            @click="toggleChannelDemo"
+          >
             {{ channel.online ? '模拟中断' : '模拟恢复' }}
           </button>
         </div>
-
-        <section class="pending-queue">
-          <header class="pending-queue__head">
-            <button
-              type="button"
-              class="pending-queue__toggle"
-              :aria-expanded="pendingExpanded"
-              @click="pendingExpanded = !pendingExpanded"
-            >
-              <span class="pending-queue__caret" :class="{ 'is-open': pendingExpanded }">▶</span>
-              <span class="pending-queue__title">120 待派车任务</span>
-              <span class="count-badge">{{ pendingTotal }}</span>
-            </button>
-            <button
-              type="button"
-              class="pending-queue__refresh"
-              :disabled="pendingLoading"
-              @click="refreshPendingTasks"
-            >
-              {{ pendingLoading ? '刷新中…' : '刷新' }}
-            </button>
-          </header>
-
-          <div v-show="pendingExpanded" v-loading="pendingLoading" class="pending-queue__list">
-            <article v-for="task in pendingTasks" :key="task.id" class="pending-card">
-              <div class="pending-card__head">
-                <span class="pending-card__no">{{ task.taskNo }}</span>
-                <span class="pending-card__time">
-                  {{ formatDate(task.callTime, 'MM-DD HH:mm') }}
-                </span>
-              </div>
-              <p class="pending-card__address">{{ task.address || '地址待补充' }}</p>
-              <p class="pending-card__summary">{{ task.patientSummary || '患者信息待补充' }}</p>
-              <div class="pending-card__meta">
-                <span class="sync-tag" :class="`sync-tag--${syncMeta(task.syncStatus).tone}`">
-                  {{ syncMeta(task.syncStatus).label }}
-                </span>
-                <span class="pending-card__ext">
-                  {{ task.extTaskNo ? `120 任务号 ${task.extTaskNo}` : '无 120 任务号' }}
-                </span>
-              </div>
-            </article>
-
-            <el-empty
-              v-if="!pendingLoading && pendingTasks.length === 0"
-              class="pending-queue__empty"
-              description="暂无待派车任务"
-              :image-size="56"
-            />
-          </div>
-        </section>
 
         <div v-loading="loading" class="dispatch-list">
           <RealtimeTaskCard
@@ -399,26 +383,21 @@ function handleSceneRegister() {
 
       <aside class="realtime-page__monitor">
         <header class="column-head">
-          <h2 class="column-head__title">车辆监控</h2>
-          <span class="count-pill">{{ filteredVehicles.length }} 辆</span>
+          <h2 class="column-head__title">120 待派车任务</h2>
+          <span class="count-pill">{{ pendingTotal }} 条</span>
         </header>
 
         <div class="monitor-filter">
           <el-input
             v-model="keyword"
             class="monitor-filter__input"
-            placeholder="搜索车牌"
+            placeholder="搜索任务号 / 地址"
             clearable
             @input="applyKeyword"
           />
-          <el-select
-            v-model="statusFilter"
-            class="monitor-filter__select"
-            placeholder="全部状态"
-            clearable
-          >
+          <el-select v-model="statusFilter" class="monitor-filter__select" placeholder="任务状态">
             <el-option
-              v-for="item in STATUS_OPTIONS"
+              v-for="item in TASK_STATUS_OPTIONS"
               :key="item.value"
               :label="item.label"
               :value="item.value"
@@ -426,21 +405,22 @@ function handleSceneRegister() {
           </el-select>
         </div>
 
-        <div v-loading="loading" class="vehicle-list">
-          <RealtimeVehicleItem
-            v-for="vehicle in filteredVehicles"
-            :key="vehicle.id"
-            :vehicle="vehicle"
-            :status-label="statusMeta(vehicle.status).label"
-            :active="vehicle.id === selectedId"
-            @select="selectVehicle(vehicle.id)"
-            @track="handleVehicleTrack(vehicle.id)"
+        <div v-loading="pendingLoading" class="monitor-list">
+          <PendingDispatchTaskItem
+            v-for="task in pendingTasks"
+            :key="task.id"
+            :task="task"
+            :status-label="taskStatusMeta(task.status).label"
+            :status-tone="taskStatusMeta(task.status).tone"
+            :sync-label="syncMeta(task.syncStatus).label"
+            :sync-tone="syncMeta(task.syncStatus).tone"
+            @select="handlePendingTaskDetail(task)"
           />
 
           <el-empty
-            v-if="!loading && filteredVehicles.length === 0"
+            v-if="!pendingLoading && pendingTasks.length === 0"
             class="column-empty"
-            description="暂无匹配车辆"
+            description="暂无待派车任务"
             :image-size="64"
           />
         </div>
@@ -461,11 +441,11 @@ function handleSceneRegister() {
       @consult="handleCabinConsult"
     />
 
-    <DispatchTaskDetailDialog v-model="taskDetailVisible" :task="detailTask" />
-    <VehicleTrackDialog v-model="trackVisible" :vehicle="trackVehicle" />
+    <DispatchTaskDetailDialog v-model="taskDetailVisible" :task-id="detailTaskId" />
 
     <ManualTaskCreateDialog
       v-model="manualVisible"
+      :events="eventOptions"
       :vehicles="availableVehicles"
       :submitting="manualSubmitting"
       @submit="handleManualCreate"
@@ -584,166 +564,6 @@ function handleSceneRegister() {
   border-radius: 10px;
 }
 
-.pending-queue {
-  flex: none;
-  border-bottom: 1px solid var(--color-border-light);
-}
-
-.pending-queue__head {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: 0 16px 10px;
-}
-
-.pending-queue__toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.pending-queue__caret {
-  font-size: 9px;
-  color: var(--color-text-secondary);
-  transition: transform 0.18s ease;
-}
-
-.pending-queue__caret.is-open {
-  transform: rotate(90deg);
-}
-
-.pending-queue__title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.pending-queue__refresh {
-  flex: none;
-  padding: 0;
-  margin-left: auto;
-  font-size: var(--font-size-xs);
-  color: var(--color-secondary);
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.pending-queue__refresh:disabled {
-  color: var(--color-text-placeholder);
-  cursor: default;
-}
-
-.pending-queue__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 232px;
-  padding: 0 14px 12px;
-  overflow-y: auto;
-}
-
-.pending-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  background: var(--color-bg-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--border-radius-base);
-}
-
-.pending-card__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
-  min-width: 0;
-}
-
-.pending-card__no {
-  overflow: hidden;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pending-card__time {
-  flex: none;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-}
-
-.pending-card__address,
-.pending-card__summary {
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pending-card__summary {
-  color: var(--color-text);
-}
-
-.pending-card__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 2px;
-}
-
-.pending-card__ext {
-  overflow: hidden;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-placeholder);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sync-tag {
-  flex: none;
-  padding: 0 6px;
-  font-size: 11px;
-  line-height: 18px;
-  border-radius: 4px;
-}
-
-.sync-tag--ok {
-  color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 12%, transparent);
-}
-
-.sync-tag--warn {
-  color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
-}
-
-.sync-tag--danger {
-  color: var(--color-danger);
-  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
-}
-
-.sync-tag--muted {
-  color: var(--color-text-secondary);
-  background: var(--color-bg-active);
-}
-
-.pending-queue__empty {
-  padding: 8px 0;
-}
-
 .dispatch-list {
   display: flex;
   flex: 1;
@@ -781,7 +601,7 @@ function handleSceneRegister() {
   width: 100%;
 }
 
-.vehicle-list {
+.monitor-list {
   display: flex;
   flex: 1;
   flex-direction: column;
