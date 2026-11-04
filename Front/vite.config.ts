@@ -35,7 +35,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'https://notevenanything.nat100.top',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },
