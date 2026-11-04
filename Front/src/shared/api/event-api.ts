@@ -54,7 +54,7 @@ export function closeEvent(id: number): Promise<EventRow> {
   return mockCloseEvent(id)
 }
 
-/** 事件删除（作废软删除）· DELETE /v1/events/{id}；mock 关闭时请求真实后端。 */
+/** 事件删除（作废软删除）· DELETE /v1/events/{id}；*/
 export function voidEvent(id: number | string): Promise<EventDeleteResult> {
   if (!isMockEnabled()) {
     return httpDelete<EventDeleteResult>(`/v1/events/${id}`)
