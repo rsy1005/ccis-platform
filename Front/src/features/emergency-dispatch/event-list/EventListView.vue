@@ -117,7 +117,10 @@ function statusMeta(row: EventListItem) {
   return STATUS_META[row.status]
 }
 
-function triageMeta(row: EventListItem) {
+function triageMeta(row: EventListItem): Meta {
+  if (!row.triageLevel) {
+    return { label: '—', tone: 'gray' }
+  }
   return TRIAGE_META[row.triageLevel]
 }
 

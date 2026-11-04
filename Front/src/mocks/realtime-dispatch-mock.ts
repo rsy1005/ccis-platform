@@ -624,7 +624,7 @@ export async function mockCreateDispatchTask(
     throw new Error('该车辆正在出警中')
   }
 
-  const event = (await mockEventList()).find((item) => item.id === payload.eventId)
+  const event = (await mockEventList()).find((item) => String(item.id) === payload.eventId)
   if (!event) {
     throw new Error('关联急救事件不存在')
   }

@@ -7,6 +7,19 @@ export type TriageLevel = 'I' | 'II' | 'III'
 
 export type RiskLevel = 'high' | 'medium' | 'low'
 
+/** 接警建档来源，对应 POST /api/v1/events 的 source */
+export type EventSource = 'MANUAL' | 'EXT_120' | 'HIS' | 'EMR' | 'PREHOSPITAL'
+
+/** 患者类型，对应 POST /api/v1/events 的 patientType */
+export type PatientType = 'FORMAL' | 'TEMP'
+
+/** 接警建档请求体。三个字段都可选，弹窗未采集的字段不传。 */
+export interface EventCreatePayload {
+  source?: EventSource
+  patientId?: string
+  patientType?: PatientType
+}
+
 /** 只读时间线节点，来自事件详情字段 */
 export interface EventTimelineNode {
   stage: string
@@ -64,6 +77,21 @@ export type EventDetailStatus =
   'ACCEPTED' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'CLOSED'
 
 export type EventDetailRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW'
+
+/** 接警建档响应 data，字段与接口文档 §4.1.2 一致 */
+export interface EventCreated {
+  id: string
+  eventNo: string
+  status: EventDetailStatus
+  riskLevel: EventDetailRiskLevel
+  source: EventSource
+  patientId: string | null
+  patientType: PatientType | null
+  callTime: string
+  occurredAt: string
+  version: number
+  createdAt: string
+}
 
 export type EventDetailTriageLevel = 'I' | 'II' | 'III' | 'IV'
 
@@ -160,7 +188,7 @@ export interface EventListItem {
   eventNo: string
   status: EventListStatus
   riskLevel: EventListRiskLevel
-  triageLevel: EventListTriageLevel
+  triageLevel: EventListTriageLevel | null
   chiefComplaint: string
   callTime: string
   targetOrgId: string | null

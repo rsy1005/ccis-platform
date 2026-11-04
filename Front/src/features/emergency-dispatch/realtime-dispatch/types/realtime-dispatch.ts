@@ -51,9 +51,19 @@ export interface RealtimeDispatchSnapshot {
   channel: DispatchChannelState
 }
 
+/** 手动建单可选事件。字段来自事件列表，地址不在列表响应中。 */
+export interface ManualEventOption {
+  id: string
+  eventNo: string
+  patientName: string | null
+  chiefComplaint: string
+  address: string
+  occurredAt: string
+}
+
 /** 手动建单表单：任务由后端按事件生成，前端只需事件与指派车辆。 */
 export interface ManualDispatchTaskForm {
-  eventId: number
+  eventId: string
   vehicleId: number
 }
 
@@ -168,7 +178,7 @@ export interface DispatchScreen {
 export interface CreateDispatchTaskPayload {
   source?: 'MANUAL'
   /** 关联急救事件 ID */
-  eventId: number
+  eventId: string
   /** 指派救护车 ID */
   ambulanceId: number
 }
