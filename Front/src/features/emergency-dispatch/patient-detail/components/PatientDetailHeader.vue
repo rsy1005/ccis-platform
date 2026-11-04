@@ -46,6 +46,7 @@ const STAGE_META: Record<PatientStage, StageMeta> = {
 const GENDER_LABELS: Record<Gender, string> = {
   male: '男',
   female: '女',
+  unknown: '未知',
 }
 
 /** 关联后展示正式身份，本次救治数据仍沿用原临时记录。 */

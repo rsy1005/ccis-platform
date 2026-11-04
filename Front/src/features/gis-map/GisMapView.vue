@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
-import type { DispatchTask } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { DispatchScreenEvent } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import type { CollabNode } from '@/features/gis-map/types/gis-map'
 import type { BedOverview } from '@/shared/api/bed-overview-api'
 import type { GrassrootsMonitorOverview } from '@/shared/api/grassroots-monitor-api'
@@ -17,10 +17,10 @@ import MonitorVehiclePanel from '@/features/gis-map/components/MonitorVehiclePan
 import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
-import { fetchEventList } from '@/shared/api/event-api'
+import { fetchEventList } from '@/shared/api/event-list-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
-import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
+import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
 import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
 
@@ -58,7 +58,7 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
 
 // 监控大屏数据（复用各板块页面的数据源）
 const ambulances = ref<AmbulanceRow[]>([])
-const dispatchTasks = ref<DispatchTask[]>([])
+const dispatchEvents = ref<DispatchScreenEvent[]>([])
 const events = ref<EventRow[]>([])
 const bedOverview = ref<BedOverview | null>(null)
 const icuBeds = ref<IcuBedRow[]>([])
@@ -67,21 +67,20 @@ const grassroots = ref<GrassrootsMonitorOverview | null>(null)
 
 usePolling(
   async (signal) => {
-    const [ambulanceList, snapshot, eventList, beds, icu, warningRows, overview] =
-      await Promise.all([
-        fetchAmbulanceList(),
-        fetchRealtimeDispatchSnapshot(),
-        fetchEventList(),
-        fetchBedOverview(),
-        fetchIcuBeds(),
-        fetchWarningLedger(),
-        fetchGrassrootsMonitor(),
-      ])
+    const [ambulanceList, screen, eventList, beds, icu, warningRows, overview] = await Promise.all([
+      fetchAmbulanceList(),
+      fetchDispatchScreen(),
+      fetchEventList(),
+      fetchBedOverview(),
+      fetchIcuBeds(),
+      fetchWarningLedger(),
+      fetchGrassrootsMonitor(),
+    ])
     if (signal.aborted) {
       return
     }
     ambulances.value = ambulanceList
-    dispatchTasks.value = snapshot.tasks
+    dispatchEvents.value = screen.inTransitEvents
     events.value = eventList
     bedOverview.value = beds
     icuBeds.value = icu
@@ -124,10 +123,16 @@ const kpiClosed = computed(
 )
 
 const dispatchFeed = computed(() =>
-  dispatchTasks.value.map((task) => ({
-    key: task.id,
-    time: formatDate(task.occurredAt, 'HH:mm'),
-    text: `${task.source === 'external' ? '120信息同步' : '现场信息登记'}，${task.address}，主诉：${task.chiefComplaint}`,
+  dispatchEvents.value.map((event) => ({
+    key: event.eventId,
+    time: formatDate(event.lastLocatedAt, 'HH:mm'),
+    text: [
+      '120信息同步',
+      event.address ?? '',
+      event.patientName ? `患者：${event.patientName}` : '',
+    ]
+      .filter(Boolean)
+      .join('，'),
   })),
 )
 

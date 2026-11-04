@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Bed;
 
+use App\Enums\DeviceStatus;
 use App\Models\Bed;
 use App\Models\DevDevice;
 use App\Models\OrgDepartment;
@@ -182,13 +183,14 @@ class BedDeviceTest extends TestCase
     {
         $bed = $this->createBed();
         $this->createDevice($bed, ['status' => DevDevice::STATUS_BOUND]);
-        $this->createDevice($bed, ['status' => 'UNBOUND']);
+        // 权威库 dev_device.status 枚举：IDLE / BOUND / IN_USE / MAINTENANCE（无 UNBOUND）
+        $this->createDevice($bed, ['status' => DeviceStatus::IDLE]);
 
-        $response = $this->getJson(self::ENDPOINT."/{$bed->id}/devices?status=UNBOUND");
+        $response = $this->getJson(self::ENDPOINT."/{$bed->id}/devices?status=".DeviceStatus::IDLE->value);
 
         $response->assertOk()
             ->assertJsonPath('data.total', 1)
-            ->assertJsonPath('data.list.0.status', 'UNBOUND');
+            ->assertJsonPath('data.list.0.status', DeviceStatus::IDLE->value);
     }
 
     public function test_按type过滤(): void

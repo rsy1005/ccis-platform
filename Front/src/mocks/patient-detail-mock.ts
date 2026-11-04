@@ -11,7 +11,10 @@ import type {
   PatientScore,
   PatientVitalSigns,
   PendingItem,
-  PrehospitalRecord,
+  PrehospitalRecordDetail,
+  PrehospitalRecordListItem,
+  PrehospitalRecordPage,
+  PrehospitalRecordQuery,
   ReferralRecord,
   TreatmentRecord,
   VitalSignsPoint,
@@ -279,55 +282,121 @@ export async function mockPatientDetail(id: number): Promise<PatientDetail> {
 
 /** ---------- 院前病历 ---------- */
 
-const prehospitalRecords: Record<number, PrehospitalRecord[]> = {
-  1: [
-    {
-      id: 1,
-      eventNo: 'EVT-20261018-01',
-      plateNo: '川K1201',
-      crewNames: ['陈志强', '刘伟', '王芳'],
-      attendedAt: '2026-10-18T19:05:00',
-      scene: '威远县严陵镇人民路 32 号家中',
-      chiefComplaint: '突发胸痛、大汗 1 小时',
-      presentIllness:
-        '患者 1 小时前静息状态下突发心前区压榨样疼痛，向左肩放射，伴大汗、恶心，家属呼叫 120 求助。',
-      pastHistory: '高血压病史 8 年，2 型糖尿病 5 年，长期口服降压、降糖药物。',
-      physicalExam:
-        '神志清楚，急性痛苦面容，双肺呼吸音清，心律齐，心音低钝，未闻及杂音，腹软，双下肢无水肿。',
-      sceneVitals: 'BP 152/94 mmHg · HR 102 次/分 · RR 22 次/分 · SpO₂ 94% · T 36.6℃',
-      treatment: '就地吸氧 5 L/min，建立静脉通道，舌下含服硝酸甘油，心电监护下转运。',
-      handoverAt: '2026-10-18T19:52:00',
-      destination: '威远县人民医院急诊科',
-      handoverDoctor: '张建国',
+const prehospitalRecords: PrehospitalRecordListItem[] = [
+  {
+    id: '1',
+    recordNo: 'EMR-PRE-20261018-001',
+    recordType: '院前急救病历',
+    patientId: '1',
+    patientName: '小鑫',
+    patientType: 'FORMAL',
+    eventId: '1',
+    formProgress: 'SUBMITTED',
+    submitStatus: 'SUBMITTED',
+    chiefComplaint: '突发胸痛、大汗 1 小时',
+    occurredAt: '2026-10-18 19:05:00',
+  },
+  {
+    id: '2',
+    recordNo: 'EMR-PRE-20261018-002',
+    recordType: '转运病历',
+    patientId: '1',
+    patientName: '小鑫',
+    patientType: 'FORMAL',
+    eventId: '1',
+    formProgress: 'IN_PROGRESS',
+    submitStatus: 'PENDING',
+    chiefComplaint: '拟诊急性冠脉综合征，申请转上级医院',
+    occurredAt: '2026-10-18 21:05:00',
+  },
+]
+
+const prehospitalDetails: Record<string, PrehospitalRecordDetail> = {
+  '1': {
+    ...prehospitalRecords[0],
+    symptomGroup: ['胸痛', '大汗', '恶心'],
+    historyGroup: ['高血压', '2 型糖尿病'],
+    examGroup: ['神志清楚', '双肺呼吸音清', '心律齐', '心音低钝', '双下肢无水肿'],
+    treatmentGroup: ['吸氧 5 L/min', '建立静脉通道', '舌下含服硝酸甘油', '心电监护'],
+    course:
+      '患者 1 小时前静息状态下突发心前区压榨样疼痛，向左肩放射，伴大汗、恶心。就地吸氧、建立静脉通道并心电监护后转运，途中生命体征平稳。',
+    vitalSigns: {
+      measuredAt: '2026-10-18 19:18:00',
+      hr: 102,
+      rr: 22,
+      spo2: 94,
+      temp: 36.6,
+      sbp: 152,
+      dbp: 94,
+      oxygenTherapy: true,
     },
-    {
-      id: 2,
-      eventNo: 'EVT-20261018-01',
-      plateNo: '川K1201',
-      crewNames: ['陈志强', '刘伟', '王芳'],
-      attendedAt: '2026-10-18T21:05:00',
-      scene: '威远县人民医院急诊科',
-      chiefComplaint: '拟诊急性冠脉综合征，申请转上级医院',
-      presentIllness:
-        '心电图提示 II、III、aVF 导联 ST 段抬高，心肌损伤标志物升高，拟诊急性下壁心肌梗死，需转华西医院行介入治疗。',
-      pastHistory: '同首次接诊记录。',
-      physicalExam: '神志清楚，半卧位，双肺未闻及干湿啰音，心律齐，剑突下无压痛。',
-      sceneVitals: 'BP 138/86 mmHg · HR 96 次/分 · RR 20 次/分 · SpO₂ 96% · T 36.8℃',
-      treatment: '继续心电监护，静脉泵入硝酸甘油，与家属沟通病情并签字后转运。',
-      handoverAt: '2026-10-18T22:10:00',
-      destination: '四川大学华西医院',
-      handoverDoctor: '李明华',
+    newsScore: {
+      id: '1',
+      totalScore: 7,
+      riskLevel: 'HIGH',
+      calculatedAt: '2026-10-18 19:20:00',
     },
-  ],
+  },
+  '2': {
+    ...prehospitalRecords[1],
+    symptomGroup: ['胸闷'],
+    historyGroup: ['冠心病', '高血压'],
+    examGroup: ['半卧位', '心律齐', '剑突下无压痛'],
+    treatmentGroup: ['持续心电监护', '静脉泵入硝酸甘油', '转运前家属沟通'],
+    course:
+      '心电图提示 II、III、aVF 导联 ST 段抬高，心肌损伤标志物升高，拟诊急性下壁心肌梗死，转上级医院行介入治疗。',
+    vitalSigns: {
+      measuredAt: '2026-10-18 21:12:00',
+      hr: 96,
+      rr: 20,
+      spo2: 96,
+      temp: 36.8,
+      sbp: 138,
+      dbp: 86,
+      oxygenTherapy: false,
+    },
+    newsScore: {
+      id: '2',
+      totalScore: 5,
+      riskLevel: 'MEDIUM',
+      calculatedAt: '2026-10-18 21:15:00',
+    },
+  },
 }
 
-export async function mockPrehospitalRecords(id: number): Promise<PrehospitalRecord[]> {
+export async function mockPrehospitalRecordPage(
+  query: PrehospitalRecordQuery = {},
+): Promise<PrehospitalRecordPage> {
   await mockDelay(280)
-  const records = prehospitalRecords[id]
-  if (records) {
-    return records.map((row) => ({ ...row, crewNames: [...row.crewNames] }))
+  const pageNum = query.pageNum ?? 1
+  const pageSize = query.pageSize ?? 20
+  const rows = prehospitalRecords.filter(
+    (row) => query.patientId === undefined || row.patientId === String(query.patientId),
+  )
+  const start = (pageNum - 1) * pageSize
+  return {
+    pageNum,
+    pageSize,
+    total: rows.length,
+    list: rows.slice(start, start + pageSize).map((row) => ({ ...row })),
   }
-  return []
+}
+
+export async function mockPrehospitalRecordDetail(
+  id: string | number,
+): Promise<PrehospitalRecordDetail> {
+  await mockDelay(200)
+  const detail = prehospitalDetails[String(id)]
+  if (!detail) {
+    throw new Error('院前病历不存在')
+  }
+  return {
+    ...detail,
+    symptomGroup: [...detail.symptomGroup],
+    historyGroup: [...detail.historyGroup],
+    examGroup: [...detail.examGroup],
+    treatmentGroup: [...detail.treatmentGroup],
+  }
 }
 
 /** ---------- 体征时序 ---------- */

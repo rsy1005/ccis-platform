@@ -11,6 +11,7 @@ export default defineConfig({
     {
       name: 'app-version-manifest',
       apply: 'build',
+
       generateBundle() {
         this.emitFile({
           type: 'asset',
@@ -32,7 +33,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: 'https://notevenanything.nat100.top',
         changeOrigin: true,
       },
     },

@@ -4,10 +4,13 @@ import { applySession, clearSession } from '@/app/session'
 import {
   BED_STATUS,
   BED_TYPE,
+  CLINICAL_RECORD_TYPE,
+  CLINICAL_REVIEW_STATUS,
   DEVICE_RETURN_STATE,
   DEVICE_STATUS,
   dictToOptions,
   EMERGENCY_LEVEL,
+  EXEC_STATUS,
   HANDOVER_CLINICAL_TAG,
   HANDOVER_EVENT_TYPE,
   HANDOVER_SHEET_STATUS,
@@ -16,6 +19,8 @@ import {
   HOSPITAL_LIST,
   ICU_BED_STATUS,
   INSTITUTION_TYPE,
+  MEDICATION_ROUTE,
+  NURSING_LEVEL,
   ORDER_STATUS,
   PATIENT_SEVERITY,
   RECEIVE_CONSULT_STATUS,
@@ -48,6 +53,11 @@ export function setupDictionaries() {
   dictStore.setLocal('patient_severity', dictToOptions(PATIENT_SEVERITY))
   dictStore.setLocal('handover_event_type', dictToOptions(HANDOVER_EVENT_TYPE))
   dictStore.setLocal('handover_clinical_tag', dictToOptions(HANDOVER_CLINICAL_TAG))
+  dictStore.setLocal('clinical_record_type', dictToOptions(CLINICAL_RECORD_TYPE))
+  dictStore.setLocal('clinical_review_status', dictToOptions(CLINICAL_REVIEW_STATUS))
+  dictStore.setLocal('exec_status', dictToOptions(EXEC_STATUS))
+  dictStore.setLocal('medication_route', dictToOptions(MEDICATION_ROUTE))
+  dictStore.setLocal('nursing_level', dictToOptions(NURSING_LEVEL))
 }
 
 export async function restoreSession() {

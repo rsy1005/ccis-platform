@@ -1,10 +1,24 @@
 <?php
 
 use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Consultation\ConsultationCancelController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationCoordinationController;
+use App\Http\Controllers\Api\Consultation\ConsultationDoctorQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverHandleController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationJoinLinkController;
+use App\Http\Controllers\Api\Consultation\ConsultationOpinionCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationParticipantCommandController;
+use App\Http\Controllers\Api\Consultation\ConsultationParticipantQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
+use App\Http\Controllers\Api\Consultation\VehicleConsultationStatusController;
+use App\Http\Controllers\Api\DutyQueue\DutyQueueController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
 use App\Http\Controllers\Bed\BedDetailQueryController;
@@ -13,6 +27,12 @@ use App\Http\Controllers\Bed\BedListQueryController;
 use App\Http\Controllers\Bed\BedQueryController;
 use App\Http\Controllers\Bed\BedReservedQueryController;
 use App\Http\Controllers\Bed\BedSummaryQueryController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorIcuAlertsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
+use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskCommandController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchTaskQueryController;
@@ -20,13 +40,23 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventCommandController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
+use App\Http\Controllers\EmergencyDispatch\Patient\IdentityLinkController;
+use App\Http\Controllers\EmergencyDispatch\Patient\OcrController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\Message\MessageQueryController;
+use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Vehicle\VehicleQueryController;
+use App\Http\Controllers\Warning\WarningActionController;
+use App\Http\Controllers\Warning\WarningQueryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -101,7 +131,11 @@ Route::prefix('v1')->group(function () {
     | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
     |
     | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
-    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束。
+    |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束 /
+    |         4.3.8 取消 / 4.3.9 入会链接 / 4.3.10 参与人列表 / 4.3.11 追加参与人 /
+    |         4.3.12 过程意见列表 / 4.3.13 提交过程意见 /
+    |         4.3.18 会诊队列统计 / 4.3.19 可呼医生名录 / 4.3.20 车辆会诊状态 /
+    |         4.3.21 会诊转交 / 4.3.22 接受转交 / 4.3.23 拒绝承接 / 4.3.24 转交记录查询。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
@@ -110,6 +144,12 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.2 发起远程会诊
         Route::post('/consultations', [ConsultationCommandController::class, 'store']);
+
+        // 4.3.18 会诊队列统计（静态路径必须先于 /consultations/{id} 注册）
+        Route::get('/consultations/stats', [ConsultationStatsController::class, 'show']);
+
+        // 4.3.19 可呼医生名录（静态路径必须先于 /consultations/{id} 注册）
+        Route::get('/consultations/doctors', [ConsultationDoctorQueryController::class, 'index']);
 
         // 4.3.3 会诊单详情查询（路径参数非数字直接 404，不进 Service 做二次判断）
         Route::get('/consultations/{id}', [ConsultationQueryController::class, 'show'])->whereNumber('id');
@@ -125,6 +165,56 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.7 结束会诊
         Route::post('/consultations/{id}/finish', [ConsultationFinishController::class, 'finish'])->whereNumber('id');
+
+        // 4.3.8 取消会诊
+        Route::post('/consultations/{id}/cancel', [ConsultationCancelController::class, 'cancel'])->whereNumber('id');
+
+        // 4.3.9 获取入会链接
+        Route::get('/consultations/{id}/join-link', [ConsultationJoinLinkController::class, 'show'])->whereNumber('id');
+
+        // 4.3.10 会诊参与人列表
+        Route::get('/consultations/{id}/participants', [ConsultationParticipantQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.11 追加会诊参与人
+        Route::post('/consultations/{id}/participants', [ConsultationParticipantCommandController::class, 'store'])->whereNumber('id');
+
+        // 4.3.12 过程意见列表
+        Route::get('/consultations/{id}/opinions', [ConsultationOpinionQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.13 提交过程意见
+        Route::post('/consultations/{id}/opinions', [ConsultationOpinionCommandController::class, 'store'])->whereNumber('id');
+
+        // 4.3.20 车辆会诊状态查询
+        Route::get('/vehicles/{vehicleId}/consultation-status', [VehicleConsultationStatusController::class, 'show'])->whereNumber('vehicleId');
+
+        // 4.3.21 会诊转交
+        Route::post('/consultations/{id}/handover', [ConsultationHandoverController::class, 'store'])->whereNumber('id');
+
+        // 4.3.22 接受转交
+        Route::post('/consultations/{id}/handover/accept', [ConsultationHandoverHandleController::class, 'accept'])->whereNumber('id');
+
+        // 4.3.23 拒绝承接
+        Route::post('/consultations/{id}/handover/reject', [ConsultationHandoverHandleController::class, 'reject'])->whereNumber('id');
+
+        // 4.3.24 转交记录查询
+        Route::get('/consultations/{id}/handovers', [ConsultationHandoverQueryController::class, 'index'])->whereNumber('id');
+
+        // 4.3.25 请求协调
+        Route::post('/consultations/{id}/coordination', [ConsultationCoordinationController::class, 'store'])->whereNumber('id');
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | 值班队列（接口文档 01 §4.3）
+    |--------------------------------------------------------------------------
+    |
+    | 值班队列承载「机构、科室、值班时段、当班人员、兜底值班医生」配置，
+    | 供待接单路由、超时提醒与兜底展示使用。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.3.26 值班队列查询
+        Route::get('/duty-queues', [DutyQueueController::class, 'index']);
     });
 
     /*
@@ -173,6 +263,75 @@ Route::prefix('v1')->group(function () {
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
 
+        /*
+        |----------------------------------------------------------------------
+        | 患者登记（接口文档 01 §4.4）
+        |----------------------------------------------------------------------
+        |
+        | 44 列表 / 45 现场建档 / 46 修改 / 47 证件 OCR / 48 120 推送登记 /
+        | 49、50 院前病历 / 51 体征时序 / 54、55 NEWS / 56 病历子记录 /
+        | 57 用药 / 58 护理 / 59 临时编号预取 / 60 统一摘要 /
+        | 61~64 身份关联；52、53 为内部接口，注册在 routes/internal.php。
+        | 静态路由（/patients/temp-no 等）先于参数路由注册。
+        |
+        */
+        // 4.4.1 患者列表查询
+        Route::get('/patients', [PatientQueryController::class, 'index']);
+
+        // 4.4.16 临时编号预取（静态路由，先于 /patients/{id} 注册）
+        Route::post('/patients/temp-no', [PatientCommandController::class, 'tempNo']);
+
+        // 4.4.3 患者信息修改
+        Route::put('/patients/{id}', [PatientCommandController::class, 'update'])->whereNumber('id');
+
+        // 4.4.2 现场登记建档
+        Route::post('/registrations', [RegistrationCommandController::class, 'store']);
+
+        // 4.4.5 120 患者推送登记
+        Route::post('/registrations/120-push', [RegistrationCommandController::class, 'push120']);
+
+        // 4.4.4 证件 OCR 识别
+        Route::post('/ocr/id-card', [OcrController::class, 'idCard']);
+
+        // 4.4.6 院前病历列表查询
+        Route::get('/prehospital-records', [PrehospitalRecordQueryController::class, 'index']);
+
+        // 4.4.7 院前病历详情查询
+        Route::get('/prehospital-records/{id}', [PrehospitalRecordQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.4.8 体征时序查询
+        Route::get('/patients/{patientId}/vitals', [PatientQueryController::class, 'vitals'])->whereNumber('patientId');
+
+        // 4.4.11 获取最新 NEWS 评分
+        Route::get('/patients/{patientId}/news/latest', [PatientQueryController::class, 'newsLatest'])->whereNumber('patientId');
+
+        // 4.4.12 NEWS 评分历史查询
+        Route::get('/patients/{patientId}/news/history', [PatientQueryController::class, 'newsHistory'])->whereNumber('patientId');
+
+        // 4.4.13 病历子记录查询
+        Route::get('/patients/{patientId}/clinical-records', [PatientQueryController::class, 'clinicalRecords'])->whereNumber('patientId');
+
+        // 4.4.14 用药记录列表
+        Route::get('/patients/{patientId}/medication-records', [PatientQueryController::class, 'medicationRecords'])->whereNumber('patientId');
+
+        // 4.4.15 护理记录列表
+        Route::get('/patients/{patientId}/nursing-records', [PatientQueryController::class, 'nursingRecords'])->whereNumber('patientId');
+
+        // 4.4.17 患者统一情况摘要
+        Route::get('/patients/{patientId}/summary', [PatientQueryController::class, 'summary'])->whereNumber('patientId');
+
+        // 4.4.18 正式档案候选查询
+        Route::get('/patients/{patientId}/identity-candidates', [PatientQueryController::class, 'identityCandidates'])->whereNumber('patientId');
+
+        // 4.4.19 确认身份关联
+        Route::post('/patients/{patientId}/identity-link', [IdentityLinkController::class, 'store'])->whereNumber('patientId');
+
+        // 4.4.20 关联记录查询
+        Route::get('/patients/{patientId}/identity-links', [PatientQueryController::class, 'identityLinks'])->whereNumber('patientId');
+
+        // 4.4.21 更正关联
+        Route::post('/patients/{patientId}/identity-links/{linkId}/correct', [IdentityLinkController::class, 'correct'])->whereNumber('patientId', 'linkId');
+
         // ========== 人员管理 ==========
         // 4.3.1 医务人员列表
         Route::get('/users', [UserQueryController::class, 'index']);
@@ -206,15 +365,70 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | 床旁设备 / 院内早期预警 / 统一消息（接口文档 02）
+    | 床旁设备 / 院内早期预警 / 统一消息 / 科室监控（接口文档 02）
     |----------------------------------------------------------------------
     |
-    | 按开发手册 6.1 体量要求拆分到 routes/modules/，各模块自带前缀与鉴权。
+    | 固定路径必须先于 {id} 注册，否则会被 {id} 吞掉。
     |
     */
-    require __DIR__.'/modules/device.php';
-    require __DIR__.'/modules/warning.php';
-    require __DIR__.'/modules/message.php';
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('warnings')->group(function () {
+        // 4.1.2 获取预警处置台账
+        Route::get('/', [WarningQueryController::class, 'index']);
+
+        // 4.1.1 获取预警总览
+        Route::get('/overview', [WarningQueryController::class, 'overview']);
+
+        // 4.1.5 获取重点关注患者列表
+        Route::get('/focus-patients', [WarningQueryController::class, 'focusPatients']);
+
+        // 4.1.3 获取预警详情；{id} 限制数字，非数字走路由 404
+        Route::get('/{id}', [WarningQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.1.4 预警处置动作
+        Route::post('/{id}/actions', [WarningActionController::class, 'store'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 统一消息（接口文档 02 §4.1.6 — §4.1.9）
+    |----------------------------------------------------------------------
+    |
+    | 固定路径必须先于 /{id}/read 注册。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('messages')->group(function () {
+        // 4.1.6 获取消息列表
+        Route::get('/', [MessageQueryController::class, 'index']);
+
+        // 4.1.9 获取未读消息数
+        Route::get('/unread-count', [MessageQueryController::class, 'unreadCount']);
+
+        // 4.1.8 消息全部已读
+        Route::put('/read-all', [MessageReadController::class, 'readAll']);
+
+        // 4.1.7 消息单条已读
+        Route::put('/{id}/read', [MessageReadController::class, 'read'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 床旁设备（接口文档 02 §4.4）
+    |----------------------------------------------------------------------
+    |
+    | 只读镜像：不提供新增 / 编辑 / 删除 / 绑定 / 解绑。
+    | 静态路径 type-options 必须先于 {id} 注册，否则会被 {id} 吞掉。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('devices')->group(function () {
+        // 4.4.1 获取设备列表
+        Route::get('/', [DeviceQueryController::class, 'index']);
+
+        // 4.4.3 获取设备类型选项
+        Route::get('/type-options', [DeviceQueryController::class, 'typeOptions']);
+
+        // 4.4.2 获取设备详情
+        Route::get('/{id}', [DeviceQueryController::class, 'show'])->whereNumber('id');
+    });
 
     /*
     |----------------------------------------------------------------------
@@ -253,5 +467,58 @@ Route::prefix('v1')->group(function () {
         // 非数字 ID 走参数错误（422/10001）而非路由级 404
         // —— 参数路由统一放最后，避免通配吞掉上面的静态路径
         Route::get('/beds/{id}/devices', [BedDeviceQueryController::class, 'devices']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 车辆监控（接口文档 01 §4.5）
+    |----------------------------------------------------------------------
+    |
+    | 台账、排班、轨迹、车载设备均为只读；写入走 /internal/v1（routes/internal.php）。
+    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
+    | 页面级权限暂缓（agent.md 第二节「RBAC 暂缓」口径一致）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.5.1 车辆台账列表查询
+        Route::get('/vehicles', [VehicleQueryController::class, 'list']);
+
+        // 4.5.2 车辆详情查询；非数字 ID 走路由 404，避免 pgsql bigint 类型转换 500
+        Route::get('/vehicles/{id}', [VehicleQueryController::class, 'detail'])->whereNumber('id');
+
+        // 4.5.3 班组排班查询
+        Route::get('/vehicles/{id}/shifts', [VehicleQueryController::class, 'shifts'])->whereNumber('id');
+
+        // 4.5.4 车辆轨迹查询回放
+        Route::get('/vehicles/{id}/track', [VehicleQueryController::class, 'track'])->whereNumber('id');
+
+        // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
+        Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 科室监控（接口文档 02 §4.2）
+    |----------------------------------------------------------------------
+    |
+    | 院内科室运行维度：总览、分类预警统计、科室运行概况，
+    | 均为只读聚合，鉴权沿用 auth:api + account.enabled（RBAC 暂缓）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('department-monitor')->group(function () {
+        // 4.2.1 获取科室监控总览
+        Route::get('/summary', [DepartmentMonitorSummaryController::class, 'summary']);
+
+        // 4.2.2 获取分类预警统计
+        Route::get('/alert-categories', [DepartmentMonitorAlertCategoriesController::class, 'index']);
+
+        // 4.2.3 获取科室运行概况
+        Route::get('/departments', [DepartmentMonitorDepartmentsController::class, 'index']);
+
+        // 4.2.4 获取 ICU 预警筛查列表
+        Route::get('/icu-alerts', [DepartmentMonitorIcuAlertsController::class, 'index']);
+
+        // 4.2.5 获取待预测与干预记录
+        Route::get('/interventions', [DepartmentMonitorInterventionsController::class, 'index']);
     });
 });

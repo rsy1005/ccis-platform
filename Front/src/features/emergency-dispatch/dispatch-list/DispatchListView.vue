@@ -5,12 +5,14 @@ import type {
   AmbulanceStatus,
 } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import { computed, onMounted, ref } from 'vue'
+import { fetchVehiclePage } from '@/features/emergency-dispatch/dispatch-list/api/vehicle-ledger-api'
 import AmbulanceDetailDrawer from '@/features/emergency-dispatch/dispatch-list/components/AmbulanceDetailDrawer.vue'
 import {
   evaluateStatusTimeout,
   statusTimeoutText,
 } from '@/features/emergency-dispatch/dispatch-list/composables/useStatusTimeout'
-import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
+import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 type StatusTone = 'orange' | 'red' | 'blue' | 'gray'
 
@@ -24,24 +26,38 @@ const STATUS_META: Record<AmbulanceStatus, StatusMeta> = {
   dispatched: { label: '出警中', tone: 'orange' },
   on_scene: { label: '现场处置', tone: 'red' },
   returning: { label: '返程途中', tone: 'blue' },
+  offline: { label: '离线', tone: 'gray' },
+  maintenance: { label: '维保', tone: 'gray' },
 }
 
-const STATUS_FILTERS = [
+type StatusFilter = AmbulanceStatus | 'all'
+
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: '全部' },
-  ...Object.entries(STATUS_META).map(([value, meta]) => ({ value, label: meta.label })),
+  ...(Object.keys(STATUS_META) as AmbulanceStatus[]).map((value) => ({
+    value,
+    label: STATUS_META[value].label,
+  })),
 ]
 
-const activeStatus = ref('all')
+const activeStatus = ref<StatusFilter>('all')
 const loading = ref(false)
 const ambulances = ref<AmbulanceRow[]>([])
+const pageNum = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
 const detailVisible = ref(false)
 const detailId = ref<number | null>(null)
 
-const filteredRows = computed(() =>
-  activeStatus.value === 'all'
-    ? ambulances.value
-    : ambulances.value.filter((row) => row.status === activeStatus.value),
-)
+/** 同步失败时提示数据截止时间（接口 4.5.1 业务规则）。 */
+const syncHint = computed(() => {
+  const failed = ambulances.value.find((row) => row.syncStatus === 'FAILED')
+  if (!failed) {
+    return ''
+  }
+  const at = formatDate(failed.syncedAt, 'MM-DD HH:mm')
+  return at ? `数据同步于 ${at}` : '数据同步失败'
+})
 
 /** 行 id -> 超时判定结果，随列表刷新时重算（无独立定时器）。 */
 const timeoutMap = computed(() => {
@@ -68,8 +84,13 @@ function taskText(row: AmbulanceRow) {
   return row.taskNo ?? '—'
 }
 
-function selectStatus(value: string) {
+function selectStatus(value: StatusFilter) {
+  if (activeStatus.value === value) {
+    return
+  }
   activeStatus.value = value
+  pageNum.value = 1
+  void refresh()
 }
 
 function handleDetail(row: AmbulanceRow) {
@@ -77,13 +98,29 @@ function handleDetail(row: AmbulanceRow) {
   detailVisible.value = true
 }
 
+function handlePageChange(page: number) {
+  pageNum.value = page
+  void refresh()
+}
+
+function handlePageSizeChange(size: number) {
+  pageSize.value = size
+  pageNum.value = 1
+  void refresh()
+}
+
 async function refresh() {
-  if (loading.value) {
-    return
-  }
   loading.value = true
   try {
-    ambulances.value = await fetchAmbulanceList()
+    const page = await fetchVehiclePage({
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+      status: activeStatus.value,
+    })
+    ambulances.value = page.list
+    total.value = page.total
+  } catch (error) {
+    showActionError(error)
   } finally {
     loading.value = false
   }
@@ -94,7 +131,10 @@ async function refresh() {
   <section class="feature-page dispatch-page">
     <header class="dispatch-page__head">
       <h1 class="dispatch-page__title">当天出警车辆台账</h1>
-      <span class="dispatch-page__count">共 {{ filteredRows.length }} 辆</span>
+      <div class="dispatch-page__meta">
+        <span v-if="syncHint" class="dispatch-page__sync">{{ syncHint }}</span>
+        <span class="dispatch-page__count">共 {{ total }} 辆</span>
+      </div>
     </header>
 
     <div class="dispatch-page__filter">
@@ -115,7 +155,7 @@ async function refresh() {
     </div>
 
     <div v-loading="loading" class="dispatch-page__table">
-      <el-table :data="filteredRows" row-key="id" empty-text="暂无车辆">
+      <el-table :data="ambulances" row-key="id" empty-text="暂无车辆">
         <el-table-column label="车牌" min-width="140">
           <template #default="{ row }">
             <span class="plate__number">{{ row.plateNo }}</span>
@@ -123,7 +163,11 @@ async function refresh() {
         </el-table-column>
         <el-table-column prop="vehicleCode" label="编号" min-width="120" />
         <el-table-column prop="organizationName" label="所属单位" min-width="200" />
-        <el-table-column prop="hospitalName" label="绑定医院" min-width="200" />
+        <el-table-column label="车辆类型" min-width="110">
+          <template #default="{ row }">
+            {{ row.vehicleType || '—' }}
+          </template>
+        </el-table-column>
         <el-table-column label="随车班组" min-width="160">
           <template #default="{ row }">
             {{ crewText(row) }}
@@ -154,6 +198,19 @@ async function refresh() {
       </el-table>
     </div>
 
+    <div class="dispatch-page__pager">
+      <el-pagination
+        :current-page="pageNum"
+        :page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        background
+        @current-change="handlePageChange"
+        @size-change="handlePageSizeChange"
+      />
+    </div>
+
     <AmbulanceDetailDrawer v-model="detailVisible" :vehicle-id="detailId" />
   </section>
 </template>
@@ -182,10 +239,28 @@ async function refresh() {
   color: var(--color-text-secondary);
 }
 
+.dispatch-page__meta {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--spacing-md);
+}
+
+.dispatch-page__sync {
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+}
+
 .dispatch-page__count {
   flex: none;
   font-size: var(--font-size-base);
   color: var(--color-text-secondary);
+}
+
+.dispatch-page__pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--spacing-md) 0 var(--spacing-sm);
 }
 
 .dispatch-page__filter {

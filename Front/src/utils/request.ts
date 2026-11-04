@@ -196,6 +196,21 @@ export function getFieldErrors(error: unknown) {
   return mapFieldErrors(data?.errors)
 }
 
+/** 读取接口错误提示：silent 请求由调用方自行决定如何展示。 */
+export function getErrorMessage(error: unknown, fallback = '系统异常，请联系管理员。') {
+  if (error instanceof ApiError) {
+    return error.message
+  }
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { msg?: string } | undefined
+    return publicMessage(data?.msg, fallback)
+  }
+  if (error instanceof Error && error.message && error.message.length <= 80) {
+    return error.message
+  }
+  return fallback
+}
+
 export function showActionError(error: unknown) {
   if (axios.isAxiosError(error) || error instanceof ApiError) {
     return

@@ -40,6 +40,7 @@ const emit = defineEmits<{
 const GENDER_TEXT: Record<Gender, string> = {
   male: '男',
   female: '女',
+  unknown: '未知',
 }
 
 const STAGE_META: Record<PatientStage, StageMeta> = {

@@ -1,155 +1,139 @@
 <script setup lang="ts">
 import type {
-  EventRow,
-  EventStage,
-  EventStatus,
-  RiskLevel,
-  TriageLevel,
+  EventListItem,
+  EventListQuery,
+  EventListRiskLevel,
+  EventListStats,
+  EventListStatus,
+  EventListTriageLevel,
+  EventStatusAction,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
-import { useDebounceFn } from '@/composables/useDebounce'
+import { ref } from 'vue'
+import { useTable } from '@/composables/useTable'
+import { closeEvent } from '@/features/emergency-dispatch/event-list/api/event-close-api'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
 import EventDetailDrawer from '@/features/emergency-dispatch/event-list/components/EventDetailDrawer.vue'
-import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
-import { advanceEventStage, closeEvent, fetchEventList, voidEvent } from '@/shared/api/event-api'
+import { advanceEventStatus, fetchEventListPage, voidEvent } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
+type ActionKind = 'advance' | 'close' | 'void'
 
 interface Meta {
   label: string
   tone: Tone
 }
 
-const TRIAGE_META: Record<TriageLevel, Meta> = {
+const STATUS_META: Record<EventListStatus, Meta> = {
+  ACCEPTED: { label: '已接警', tone: 'blue' },
+  DISPATCHED: { label: '已出车', tone: 'orange' },
+  ON_SCENE: { label: '已到场', tone: 'orange' },
+  TRANSPORTING: { label: '转运中', tone: 'blue' },
+  ARRIVED: { label: '已到院', tone: 'green' },
+  CLOSED: { label: '已关闭', tone: 'gray' },
+}
+
+const TRIAGE_META: Record<EventListTriageLevel, Meta> = {
   I: { label: 'Ⅰ级', tone: 'red' },
   II: { label: 'Ⅱ级', tone: 'red' },
   III: { label: 'Ⅲ级', tone: 'blue' },
+  IV: { label: 'Ⅳ级', tone: 'green' },
 }
 
-const STAGE_META: Record<EventStage, Meta> = {
-  received: { label: '接警', tone: 'blue' },
-  dispatched: { label: '出车', tone: 'orange' },
-  on_scene: { label: '到场', tone: 'orange' },
-  transferring: { label: '转运', tone: 'blue' },
-  arrived: { label: '到院', tone: 'green' },
+const RISK_META: Record<EventListRiskLevel, Meta> = {
+  HIGH: { label: '高风险', tone: 'red' },
+  MEDIUM: { label: '中风险', tone: 'orange' },
+  LOW: { label: '低风险', tone: 'blue' },
 }
 
-const RISK_META: Record<RiskLevel, Meta> = {
-  high: { label: '高风险', tone: 'red' },
-  medium: { label: '中风险', tone: 'orange' },
-  low: { label: '低风险', tone: 'blue' },
-}
-
-const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
-  ongoing: '进行中',
-  closed: '已关闭',
-  voided: '已作废',
-}
-
-const TRIAGE_OPTIONS = Object.entries(TRIAGE_META).map(([value, meta]) => ({
+const STATUS_OPTIONS = (Object.keys(STATUS_META) as EventListStatus[]).map((value) => ({
   value,
-  label: meta.label,
+  label: STATUS_META[value].label,
 }))
 
-const STAGE_OPTIONS = Object.entries(STAGE_META).map(([value, meta]) => ({
+const RISK_OPTIONS = (Object.keys(RISK_META) as EventListRiskLevel[]).map((value) => ({
   value,
-  label: meta.label,
-}))
-
-const RISK_OPTIONS = Object.entries(RISK_META).map(([value, meta]) => ({
-  value,
-  label: meta.label,
+  label: RISK_META[value].label,
 }))
 
 const PROGRESS_STEPS = ['接警', '出车', '到场', '转运', '到院']
 
-const STAGE_STEP: Record<EventStage, number> = {
-  received: 0,
-  dispatched: 1,
-  on_scene: 2,
-  transferring: 3,
-  arrived: 4,
+const STATUS_STEP: Record<EventListStatus, number> = {
+  ACCEPTED: 0,
+  DISPATCHED: 1,
+  ON_SCENE: 2,
+  TRANSPORTING: 3,
+  ARRIVED: 4,
+  CLOSED: 4,
 }
 
-const query = ref({ keyword: '', triage: '', stage: '', risk: '' })
-const appliedKeyword = ref('')
-const events = ref<EventRow[]>([])
-const loading = ref(false)
+/** 当前状态对应的下一个推进动作；已到院后由「关闭」按钮收尾 */
+const NEXT_ACTION: Record<EventListStatus, EventStatusAction | null> = {
+  ACCEPTED: 'DISPATCH',
+  DISPATCHED: 'ARRIVE_SCENE',
+  ON_SCENE: 'START_TRANSPORT',
+  TRANSPORTING: 'ARRIVE_HOSPITAL',
+  ARRIVED: null,
+  CLOSED: null,
+}
+
+const stats = ref<EventListStats>({
+  inProgressCount: 0,
+  pendingDispatchCount: 0,
+  closedTodayCount: 0,
+})
 const updatedAt = ref(formatDate(new Date(), 'YYYY-MM-DD HH:mm'))
 const createVisible = ref(false)
 const detailVisible = ref(false)
-const editVisible = ref(false)
-const currentRow = ref<EventRow | null>(null)
-const detailId = ref<number | null>(null)
+const detailId = ref<string | null>(null)
+const busy = ref<{ id: string; kind: ActionKind } | null>(null)
 
-const applyKeyword = useDebounceFn(() => {
-  appliedKeyword.value = query.value.keyword.trim()
-}, 300)
-
-const filteredRows = computed(() =>
-  events.value.filter((row) => {
-    if (appliedKeyword.value && !row.eventNo.includes(appliedKeyword.value)) {
-      return false
-    }
-    if (query.value.triage && row.triageLevel !== query.value.triage) {
-      return false
-    }
-    if (query.value.stage && row.stage !== query.value.stage) {
-      return false
-    }
-    if (query.value.risk && row.riskLevel !== query.value.risk) {
-      return false
-    }
-    return true
-  }),
-)
-
-const ongoingCount = computed(
-  () => filteredRows.value.filter((row) => row.status === 'ongoing').length,
-)
-
-onMounted(() => {
-  void load()
+const {
+  loading,
+  list,
+  query,
+  pageNum,
+  pageSize,
+  total,
+  search,
+  searchDebounced,
+  reset,
+  refresh,
+  handlePageChange,
+  handlePageSizeChange,
+} = useTable<EventListItem, EventListQuery>({
+  defaultQuery: { keyword: '', status: '', riskLevel: '' },
+  fetchFn: async (params) => {
+    const page = await fetchEventListPage(params)
+    stats.value = page.stats
+    updatedAt.value = formatDate(new Date(), 'YYYY-MM-DD HH:mm')
+    return page
+  },
 })
 
-async function load() {
-  if (loading.value) {
-    return
-  }
-  loading.value = true
-  try {
-    events.value = await fetchEventList()
-    updatedAt.value = formatDate(new Date(), 'YYYY-MM-DD HH:mm')
-  } finally {
-    loading.value = false
-  }
+function statusMeta(row: EventListItem) {
+  return STATUS_META[row.status]
 }
 
-function resetQuery() {
-  query.value = { keyword: '', triage: '', stage: '', risk: '' }
-  appliedKeyword.value = ''
-}
-
-function triageMeta(row: EventRow) {
+function triageMeta(row: EventListItem): Meta {
+  if (!row.triageLevel) {
+    return { label: '—', tone: 'gray' }
+  }
   return TRIAGE_META[row.triageLevel]
 }
 
-function stageMeta(row: EventRow) {
-  return STAGE_META[row.stage]
-}
-
-function riskMeta(row: EventRow) {
+function riskMeta(row: EventListItem) {
   return RISK_META[row.riskLevel]
 }
 
-function stageIndex(row: EventRow) {
-  return STAGE_STEP[row.stage]
+function stageIndex(row: EventListItem) {
+  return STATUS_STEP[row.status]
 }
 
-function statusLabel(status: EventStatus) {
-  return EVENT_STATUS_LABELS[status]
+function nextAction(row: EventListItem) {
+  return NEXT_ACTION[row.status]
 }
 
 function dateText(value: string) {
@@ -166,45 +150,67 @@ function handleCreate() {
 
 async function handleCreated() {
   ElMessage.success('新增急救事件成功（演示）')
-  await load()
+  await refresh()
 }
 
-function handleDetail(row: EventRow) {
+function handleDetail(row: EventListItem) {
   detailId.value = row.id
   detailVisible.value = true
 }
 
-function handleEdit(row: EventRow) {
-  currentRow.value = row
-  editVisible.value = true
-}
-
-async function handleUpdated() {
-  await load()
-}
-
-async function handleAdvance(row: EventRow) {
-  await advanceEventStage(row.id)
-  ElMessage.success('状态已推进（演示）')
-  await load()
-}
-
-async function handleClose(row: EventRow) {
+async function handleAdvance(row: EventListItem) {
+  const action = NEXT_ACTION[row.status]
+  if (!action || busy.value) {
+    return
+  }
+  busy.value = { id: row.id, kind: 'advance' }
   try {
-    await ElMessageBox.confirm(`确认关闭事件「${row.eventNo}」？关闭后不再接受推进。`, '关闭事件', {
-      confirmButtonText: '确认关闭',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await advanceEventStatus(row.id, action)
+    ElMessage.success('状态推进成功')
+    await refresh()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    busy.value = null
+  }
+}
+
+async function handleClose(row: EventListItem) {
+  if (busy.value) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认关闭事件「${row.eventNo}」？关闭后不再允许状态推进。`,
+      '关闭事件',
+      {
+        confirmButtonText: '确认关闭',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
   } catch {
     return
   }
-  await closeEvent(row.id)
-  ElMessage.success('事件已关闭（演示）')
-  await load()
+  if (busy.value) {
+    return
+  }
+  busy.value = { id: row.id, kind: 'close' }
+  try {
+    await closeEvent(row.id)
+    ElMessage.success('关闭成功')
+    await refresh()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    busy.value = null
+  }
 }
 
-async function handleVoid(row: EventRow) {
+async function handleVoid(row: EventListItem) {
+  if (busy.value) {
+    return
+  }
   try {
     await ElMessageBox.confirm(
       `确认作废事件「${row.eventNo}」？作废后保留痕迹，不再参与推进。`,
@@ -214,9 +220,19 @@ async function handleVoid(row: EventRow) {
   } catch {
     return
   }
-  await voidEvent(row.id)
-  ElMessage.success('事件已作废（演示）')
-  await load()
+  if (busy.value) {
+    return
+  }
+  busy.value = { id: row.id, kind: 'void' }
+  try {
+    await voidEvent(row.id)
+    ElMessage.success('事件已作废')
+    await refresh()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    busy.value = null
+  }
 }
 </script>
 
@@ -225,7 +241,9 @@ async function handleVoid(row: EventRow) {
     <header class="event-page__head">
       <h1 class="event-page__title">事件列表</h1>
       <span class="event-page__summary">
-        共 {{ filteredRows.length }} 条 · 本页进行中 {{ ongoingCount }} · 更新 {{ updatedAt }}
+        共 {{ total }} 条 · 进行中 {{ stats.inProgressCount }} · 待派车
+        {{ stats.pendingDispatchCount }} · 今日已关闭 {{ stats.closedTodayCount }} · 更新
+        {{ updatedAt }}
       </span>
     </header>
 
@@ -234,27 +252,31 @@ async function handleVoid(row: EventRow) {
         <el-input
           v-model="query.keyword"
           class="event-filter__input"
-          placeholder="事件编号"
+          placeholder="主诉关键字"
           clearable
-          @input="applyKeyword"
+          @input="searchDebounced"
         />
-        <el-select v-model="query.triage" class="event-filter__select" placeholder="分诊" clearable>
+        <el-select
+          v-model="query.status"
+          class="event-filter__select"
+          placeholder="事件状态"
+          clearable
+          @change="search"
+        >
           <el-option
-            v-for="item in TRIAGE_OPTIONS"
+            v-for="item in STATUS_OPTIONS"
             :key="item.value"
             :label="item.label"
             :value="item.value"
           />
         </el-select>
-        <el-select v-model="query.stage" class="event-filter__select" placeholder="阶段" clearable>
-          <el-option
-            v-for="item in STAGE_OPTIONS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
-          />
-        </el-select>
-        <el-select v-model="query.risk" class="event-filter__select" placeholder="风险" clearable>
+        <el-select
+          v-model="query.riskLevel"
+          class="event-filter__select"
+          placeholder="风险"
+          clearable
+          @change="search"
+        >
           <el-option
             v-for="item in RISK_OPTIONS"
             :key="item.value"
@@ -262,47 +284,30 @@ async function handleVoid(row: EventRow) {
             :value="item.value"
           />
         </el-select>
-        <el-button link type="info" @click="resetQuery"> 重置 </el-button>
       </div>
       <div class="event-filter__actions">
-        <el-button :loading="loading" @click="load"> 刷新 </el-button>
+        <el-button type="info" @click="reset"> 重置 </el-button>
+        <el-button :loading="loading" @click="refresh"> 刷新 </el-button>
         <el-button type="primary" @click="handleCreate"> 新增急救事件 </el-button>
       </div>
     </div>
 
     <div v-loading="loading" class="event-page__table">
-      <el-table :data="filteredRows" row-key="id" border empty-text="暂无事件">
+      <el-table :data="list" row-key="id" border empty-text="暂无事件">
         <el-table-column label="事件编号" min-width="115">
           <template #default="{ row }">
             <div class="event-no">
               <span class="event-no__code">{{ row.eventNo }}</span>
-              <span class="event-no__status">{{ statusLabel(row.status) }}</span>
+              <span class="event-no__status">{{ statusMeta(row).label }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="主诉/拟诊" min-width="100">
-          <template #default="{ row }">
-            <div class="cell-stack">
-              <span>{{ row.chiefComplaint }}</span>
-              <span v-if="row.provisionalDiagnosis" class="cell-stack__sub">
-                {{ row.provisionalDiagnosis }}
-              </span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="address" label="现场地址" min-width="105" />
-        <el-table-column prop="organizationName" label="受理机构" min-width="105" />
+        <el-table-column prop="chiefComplaint" label="主诉" min-width="140" />
+        <el-table-column prop="targetOrgName" label="目标机构" min-width="130" />
         <el-table-column label="分诊" width="76">
           <template #default="{ row }">
             <span class="pill" :class="`pill--${triageMeta(row).tone}`">
               {{ triageMeta(row).label }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="阶段" width="82">
-          <template #default="{ row }">
-            <span class="pill pill--dot" :class="`pill--${stageMeta(row).tone}`">
-              {{ stageMeta(row).label }}
             </span>
           </template>
         </el-table-column>
@@ -313,28 +318,21 @@ async function handleVoid(row: EventRow) {
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="发生时间" width="96">
+        <el-table-column label="呼叫时间" width="96">
           <template #default="{ row }">
             <div class="datetime">
-              <span>{{ dateText(row.occurredAt) }}</span>
-              <span>{{ timeText(row.occurredAt) }}</span>
+              <span>{{ dateText(row.callTime) }}</span>
+              <span>{{ timeText(row.callTime) }}</span>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="预计到院" width="96">
-          <template #default="{ row }">
-            <div v-if="row.expectedArrivalAt" class="datetime">
-              <span>{{ dateText(row.expectedArrivalAt) }}</span>
-              <span>{{ timeText(row.expectedArrivalAt) }}</span>
-            </div>
-            <span v-else class="is-empty">—</span>
           </template>
         </el-table-column>
         <el-table-column label="患者" min-width="120">
           <template #default="{ row }">
-            <div v-if="row.patientName" class="cell-stack">
-              <span>{{ row.patientName }}</span>
-              <span v-if="row.patientNo" class="cell-stack__sub">{{ row.patientNo }}</span>
+            <div v-if="row.patient" class="cell-stack">
+              <span>{{ row.patient.name }}</span>
+              <span v-if="row.patient.patientNo" class="cell-stack__sub">
+                {{ row.patient.patientNo }}
+              </span>
             </div>
             <span v-else class="is-empty">—</span>
           </template>
@@ -356,38 +354,38 @@ async function handleVoid(row: EventRow) {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="340" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button link type="primary" @click="handleDetail(row)"> 详情 </el-button>
+              <el-button link type="primary" :disabled="busy !== null" @click="handleDetail(row)">
+                详情
+              </el-button>
               <el-button
-                v-if="row.status === 'ongoing' && row.stage !== 'arrived'"
+                v-if="nextAction(row)"
                 link
                 type="primary"
+                :loading="busy?.id === row.id && busy?.kind === 'advance'"
+                :disabled="busy !== null"
                 @click="handleAdvance(row)"
               >
                 推进
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing'"
-                link
-                type="primary"
-                @click="handleEdit(row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                v-if="row.status === 'ongoing'"
+                v-if="row.status !== 'CLOSED'"
                 link
                 type="warning"
+                :loading="busy?.id === row.id && busy?.kind === 'close'"
+                :disabled="busy !== null"
                 @click="handleClose(row)"
               >
                 关闭
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing'"
+                v-if="row.status !== 'CLOSED'"
                 link
                 type="danger"
+                :loading="busy?.id === row.id && busy?.kind === 'void'"
+                :disabled="busy !== null"
                 @click="handleVoid(row)"
               >
                 作废
@@ -396,11 +394,23 @@ async function handleVoid(row: EventRow) {
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="event-page__pager">
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="total"
+          :current-page="pageNum"
+          :page-size="pageSize"
+          :page-sizes="[10, 20, 50]"
+          @current-change="handlePageChange"
+          @size-change="handlePageSizeChange"
+        />
+      </div>
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleCreated" />
     <EventDetailDrawer v-model="detailVisible" :event-id="detailId" />
-    <EventEditDialog v-model="editVisible" :row="currentRow" @updated="handleUpdated" />
   </section>
 </template>
 
@@ -492,6 +502,12 @@ async function handleVoid(row: EventRow) {
   padding: 0 12px;
   line-height: 1.5;
   word-break: break-word;
+}
+
+.event-page__pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--spacing-md) var(--spacing-lg);
 }
 
 .event-no {

@@ -117,11 +117,132 @@ class GuzzleRoomClient implements RoomClientInterface
     }
 
     /**
+     * 房间探活（GET /api/rooms/{sessionId}）。
+     *
+     * 404 显式标记 notFound，供调用方按同一 consultNo 重建；
+     * 其余非 200 视为服务不可用。
+     */
+    public function getRoom(string $sessionId): array
+    {
+        $baseUrl = rtrim((string) config('services.teleconsultation.base_url', ''), '/');
+
+        if ($baseUrl === '' || (string) config('services.teleconsultation.service_token', '') === '') {
+            return $this->probeFailure('会诊室服务未配置');
+        }
+
+        Log::channel('api')->info('调会诊室探活房间', ['session_id' => $sessionId]);
+
+        try {
+            $response = Http::connectTimeout($this->connectTimeout())
+                ->timeout($this->timeout())
+                ->withHeaders($this->headers())
+                ->get($baseUrl.'/api/rooms/'.urlencode($sessionId));
+        } catch (Throwable $e) {
+            Log::channel('exception')->error('会诊室探活调用异常', [
+                'session_id' => $sessionId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return $this->probeFailure('会诊室连接失败：'.$e->getMessage());
+        }
+
+        if ($response->status() === 404) {
+            return [
+                'ok' => false,
+                'notFound' => true,
+                'data' => [],
+                'error' => '房间不存在',
+            ];
+        }
+
+        if ($response->status() !== 200) {
+            Log::channel('api')->warning('会诊室探活返回非 200', [
+                'session_id' => $sessionId,
+                'http_status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
+            return $this->probeFailure('会诊室返回 HTTP '.$response->status());
+        }
+
+        return [
+            'ok' => true,
+            'notFound' => false,
+            'data' => $response->json() ?? [],
+            'error' => null,
+        ];
+    }
+
+    /**
+     * 现签入会链接（POST /api/rooms/{sessionId}/join-link）。
+     *
+     * 只转调会诊室签发；成功时 data 为会诊室原始响应（joinUrl / expireAt / role）。
+     */
+    public function createJoinLink(string $sessionId, string $userId, string $role, string $name): array
+    {
+        $baseUrl = rtrim((string) config('services.teleconsultation.base_url', ''), '/');
+
+        if ($baseUrl === '' || (string) config('services.teleconsultation.service_token', '') === '') {
+            return $this->failure('会诊室服务未配置', null);
+        }
+
+        Log::channel('api')->info('调会诊室现签入会链接', [
+            'session_id' => $sessionId,
+            'user_id' => $userId,
+            'role' => $role,
+        ]);
+
+        try {
+            $response = Http::connectTimeout($this->connectTimeout())
+                ->timeout($this->timeout())
+                ->withHeaders($this->headers())
+                ->post($baseUrl.'/api/rooms/'.urlencode($sessionId).'/join-link', [
+                    'userId' => $userId,
+                    'role' => $role,
+                    'name' => $name,
+                ]);
+        } catch (Throwable $e) {
+            Log::channel('exception')->error('会诊室现签入会链接调用异常', [
+                'session_id' => $sessionId,
+                'user_id' => $userId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return $this->failure('会诊室连接失败：'.$e->getMessage(), null);
+        }
+
+        if ($response->status() !== 200) {
+            Log::channel('api')->warning('会诊室现签入会链接返回非 200', [
+                'session_id' => $sessionId,
+                'user_id' => $userId,
+                'http_status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
+            return $this->failure('会诊室返回 HTTP '.$response->status(), null);
+        }
+
+        return [
+            'ok' => true,
+            'data' => $response->json() ?? [],
+            'error' => null,
+        ];
+    }
+
+    /**
      * @return array{ok: bool, data: array<string, mixed>, error: ?string}
      */
     private function failure(string $error, ?array $data): array
     {
         return ['ok' => false, 'data' => $data ?? [], 'error' => $error];
+    }
+
+    /**
+     * @return array{ok: bool, notFound: bool, data: array<string, mixed>, error: ?string}
+     */
+    private function probeFailure(string $error): array
+    {
+        return ['ok' => false, 'notFound' => false, 'data' => [], 'error' => $error];
     }
 
     /**

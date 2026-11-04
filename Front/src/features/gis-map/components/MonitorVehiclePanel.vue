@@ -15,6 +15,8 @@ const STATUS_LABEL: Record<AmbulanceStatus, string> = {
   dispatched: '出警中',
   on_scene: '现场处置',
   returning: '返程途中',
+  offline: '离线',
+  maintenance: '维保',
 }
 
 const buckets = computed(() => [
@@ -29,7 +31,9 @@ const buckets = computed(() => [
   },
   {
     label: '不能调用',
-    count: props.vehicles.filter((v) => v.status === 'returning').length,
+    count: props.vehicles.filter(
+      (v) => v.status === 'returning' || v.status === 'offline' || v.status === 'maintenance',
+    ).length,
   },
 ])
 
