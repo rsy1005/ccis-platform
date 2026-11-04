@@ -18,7 +18,41 @@ use App\Models\EmsDispatchTask;
 class AmbulanceAvailabilityService
 {
     /**
-     * 自动挑选一辆可用救护车（出警处理使用）。
+     * 指派指定车辆前校验可用性（调度任务创建使用）。
+     */
+    public function assertAssignable(int|string $ambulanceId): EmsAmbulance
+    {
+        $ambulance = EmsAmbulance::query()
+            ->lockForUpdate()
+            ->find($ambulanceId);
+
+        if ($ambulance === null) {
+            throw new BusinessException('救护车不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
+        }
+
+        if (! $ambulance->online || $ambulance->status !== AmbulanceStatus::STANDBY->value) {
+            throw new BusinessException(
+                '救护车不在线或非待命状态',
+                ResponseCode::BUSINESS_STATE_FORBIDDEN,
+                null,
+                409
+            );
+        }
+
+        if (in_array((string) $ambulance->id, $this->occupiedAmbulanceIds(), true)) {
+            throw new BusinessException(
+                '救护车已有进行中任务',
+                ResponseCode::BUSINESS_STATE_FORBIDDEN,
+                null,
+                409
+            );
+        }
+
+        return $ambulance;
+    }
+
+    /**
+     * 自动挑选一辆可用救护车（一键出警使用）。
      */
     public function findForDispatch(): EmsAmbulance
     {
@@ -31,31 +65,7 @@ class AmbulanceAvailabilityService
             ->first();
 
         if ($ambulance === null) {
-            throw new BusinessException('暂无可用救护车', ResponseCode::BUSINESS_STATE_FORBIDDEN);
-        }
-
-        return $ambulance;
-    }
-
-    /**
-     * 指派指定车辆前校验可用性（调度任务创建使用）。
-     */
-    public function assertAssignable(int|string $ambulanceId): EmsAmbulance
-    {
-        $ambulance = EmsAmbulance::query()
-            ->lockForUpdate()
-            ->find($ambulanceId);
-
-        if ($ambulance === null) {
-            throw new BusinessException('救护车不存在', ResponseCode::DATA_NOT_FOUND);
-        }
-
-        if (! $ambulance->online || $ambulance->status !== AmbulanceStatus::STANDBY->value) {
-            throw new BusinessException('救护车不在线或非待命状态', ResponseCode::BUSINESS_STATE_FORBIDDEN);
-        }
-
-        if (in_array((string) $ambulance->id, $this->occupiedAmbulanceIds(), true)) {
-            throw new BusinessException('救护车已有进行中任务', ResponseCode::BUSINESS_STATE_FORBIDDEN);
+            throw new BusinessException('暂无可用救护车', ResponseCode::BUSINESS_STATE_FORBIDDEN, null, 409);
         }
 
         return $ambulance;

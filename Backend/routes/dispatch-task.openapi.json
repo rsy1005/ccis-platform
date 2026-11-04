@@ -1,0 +1,488 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "调度任务创建 / 新增急救事件",
+    "version": "1.0.0",
+    "description": "对应调度任务创建（接口文档 06 §4.2.2）与手动新增急救事件（§4.3.1）。\n\n调度任务创建一次完成「建事件 → 建任务 → 写任务节点 → 事件推进 → 时间线/审计」，全程单事务：任一步失败整体回滚，不会留下孤立事件。\n\n原「一键出警」接口 POST /api/v1/events/{id}/dispatch 保留可用（自动挑选可用车辆，适用于已接警事件的一键出警）；需要指定车辆或挂接已有任务时请使用本文件的 POST /dispatch/tasks（传 eventId）。\n\n统一响应结构：{ code, msg, data, success, trace_id }，成功 code=0。\n鉴权：Authorization: Bearer <JWT>。"
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "业务接口 Base URL"
+    }
+  ],
+  "tags": [
+    {
+      "name": "实时报警",
+      "description": "调度任务创建（120 待派车派车 / 手动派车）"
+    },
+    {
+      "name": "急救事件",
+      "description": "急救事件手动新增（只报事件不派车）"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/dispatch/tasks": {
+      "post": {
+        "tags": ["实时报警"],
+        "summary": "4.2.2 调度任务创建",
+        "description": "指派救护车并把急救事件一并落库（调度中心自动建档）。\n\n分支规则：\n1. 传 eventId：挂接已有事件，不再新建、不改事件业务字段；事件已关闭或当前状态不允许出警返回 409 40002。\n2. 不传 eventId、传 extTaskNo 且该任务已存在：按派车处理，复用任务；已派车或已完成返回 409 40002。\n3. 不传 eventId 且无同 120 任务号：自动新建事件（source 跟随任务来源），eventCreated=true。\n\n成功时任务状态固定 DISPATCHED，dispatchedAt 为派车时间；同一事件已有进行中任务时返回 409 40002。仅自动新建事件时写「事件创建」时间线，所有分支都写「已出车」。",
+        "operationId": "createDispatchTask",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateDispatchTaskRequest" },
+              "examples": {
+                "dispatchExistingEvent": {
+                  "summary": "挂接已有事件派车",
+                  "value": {
+                    "source": "MANUAL",
+                    "ambulanceId": 13,
+                    "eventId": 2
+                  }
+                },
+                "autoCreateEvent": {
+                  "summary": "自动建事件并派车",
+                  "value": {
+                    "source": "MANUAL",
+                    "ambulanceId": 14,
+                    "extTaskNo": "120-20261104001",
+                    "chiefComplaint": "车祸外伤",
+                    "address": "人民路与建设街交叉口",
+                    "occurredAt": "2026-11-04 10:00:00",
+                    "targetOrgId": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Result" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/DispatchTaskCreated" }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "创建成功",
+                  "data": {
+                    "id": "1",
+                    "taskNo": "TSK202611041531328202",
+                    "source": "MANUAL",
+                    "extTaskNo": null,
+                    "status": "DISPATCHED",
+                    "ambulanceId": "13",
+                    "eventId": "2",
+                    "eventNo": "EVT202611041531124980",
+                    "eventStatus": "DISPATCHED",
+                    "eventCreated": false,
+                    "dispatchedAt": "2026-11-04 15:31:34",
+                    "syncStatus": "NONE",
+                    "createdAt": "2026-11-04 15:31:32"
+                  },
+                  "success": true,
+                  "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "关联事件不存在或救护车不存在",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Result" },
+                "examples": {
+                  "eventNotFound": {
+                    "summary": "急救事件不存在",
+                    "value": {
+                      "code": 30001,
+                      "msg": "急救事件不存在",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  },
+                  "ambulanceNotFound": {
+                    "summary": "救护车不存在",
+                    "value": {
+                      "code": 30001,
+                      "msg": "救护车不存在",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "业务状态冲突",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Result" },
+                "examples": {
+                  "ambulanceUnavailable": {
+                    "summary": "车辆不在线 / 非待命 / 已有进行中任务",
+                    "value": {
+                      "code": 40002,
+                      "msg": "救护车不在线或非待命状态",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  },
+                  "taskAlreadyDispatched": {
+                    "summary": "同 120 任务号已派车",
+                    "value": {
+                      "code": 40002,
+                      "msg": "该 120 任务号已派车或已完成，不能重复派车",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  },
+                  "eventActiveTask": {
+                    "summary": "事件已有进行中任务",
+                    "value": {
+                      "code": 40002,
+                      "msg": "该事件已有进行中的调度任务，不能重复派车",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  },
+                  "eventClosed": {
+                    "summary": "事件已关闭",
+                    "value": {
+                      "code": 40002,
+                      "msg": "事件已关闭，无法创建调度任务",
+                      "data": null,
+                      "success": false,
+                      "trace_id": "2f5cc1cb-6fa2-452d-9f6e-693e0867410a"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ParamInvalid" }
+        }
+      }
+    },
+    "/events/manual": {
+      "post": {
+        "tags": ["急救事件"],
+        "summary": "4.3.1 新增急救事件（手动创建）",
+        "description": "用于「只报事件不派车」：只创建事件，初始状态 ACCEPTED，不建调度任务。\n\nsource 固定 MANUAL，callTime 为空（事发时间取 occurredAt），时间线只写「事件创建」。120 任务号已登记返回 409 30003；事发时间晚于当前时间返回 422 10005。",
+        "operationId": "createManualEvent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateManualEventRequest" },
+              "example": {
+                "extTaskNo": "120-20261104002",
+                "riskLevel": "HIGH",
+                "chiefComplaint": "胸痛 30 分钟",
+                "address": "幸福小区 3 号楼",
+                "targetOrgId": 1,
+                "occurredAt": "2026-11-03 18:00:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/Result" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/ManualEventCreated" }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "创建成功",
+                  "data": {
+                    "id": "2",
+                    "eventNo": "EVT202611041531124980",
+                    "status": "ACCEPTED",
+                    "source": "MANUAL",
+                    "extTaskNo": "120-20261104002",
+                    "riskLevel": "HIGH",
+                    "chiefComplaint": "胸痛 30 分钟",
+                    "address": "幸福小区 3 号楼",
+                    "targetOrgId": "1",
+                    "targetOrgName": "示例医院",
+                    "occurredAt": "2026-11-03 18:00:00",
+                    "callTime": null,
+                    "patientId": null,
+                    "version": 0,
+                    "createdAt": "2026-11-04 15:31:12"
+                  },
+                  "success": true,
+                  "trace_id": "cee80117-91df-4c47-a1a9-4d199e909e2a"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": {
+            "description": "120 任务号已登记",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Result" },
+                "example": {
+                  "code": 30003,
+                  "msg": "120 任务号 120-20261104002 已登记，请勿重复创建事件",
+                  "data": null,
+                  "success": false,
+                  "trace_id": "f786a8c1-5f61-45b8-9282-dd495c64e0c9"
+                }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/ParamInvalid" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "未登录或令牌失效",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Result" },
+            "example": {
+              "code": 20001,
+              "msg": "未登录",
+              "data": null,
+              "success": false,
+              "trace_id": "cee80117-91df-4c47-a1a9-4d199e909e2a"
+            }
+          }
+        }
+      },
+      "ParamInvalid": {
+        "description": "参数校验失败（10001 结构校验 / 10005 业务参数不合法）",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Result" },
+            "examples": {
+              "missingField": {
+                "summary": "条件必填字段缺失",
+                "value": {
+                  "code": 10001,
+                  "msg": "自动创建事件时，120 任务号不能为空",
+                  "data": null,
+                  "success": false,
+                  "trace_id": "4bdc1494-d1b2-4492-9c20-35f1c23bc732"
+                }
+              },
+              "futureOccurredAt": {
+                "summary": "事发时间晚于当前时间",
+                "value": {
+                  "code": 10005,
+                  "msg": "事发时间不得晚于当前时间",
+                  "data": null,
+                  "success": false,
+                  "trace_id": "022858bb-5739-48eb-b64c-69e255f1ab3a"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Result": {
+        "type": "object",
+        "description": "统一响应结构",
+        "properties": {
+          "code": { "type": "integer", "description": "业务响应码，0 表示成功", "example": 0 },
+          "msg": { "type": "string", "description": "提示信息", "example": "创建成功" },
+          "data": { "description": "业务数据，失败时为 null", "nullable": true },
+          "success": { "type": "boolean", "description": "是否成功", "example": true },
+          "trace_id": { "type": "string", "description": "链路追踪号" }
+        },
+        "required": ["code", "msg", "success", "trace_id"]
+      },
+      "CreateDispatchTaskRequest": {
+        "type": "object",
+        "description": "调度任务创建参数；不传 eventId 时 extTaskNo、chiefComplaint、address、occurredAt 均为条件必填",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "任务来源，默认 MANUAL",
+            "enum": ["EXT_120", "MANUAL"],
+            "example": "MANUAL"
+          },
+          "ambulanceId": {
+            "type": "integer",
+            "description": "指派救护车 ID（必填，需在线且待命、无进行中任务）",
+            "minimum": 1,
+            "example": 13
+          },
+          "eventId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "关联已有急救事件 ID；传入时不新建事件、不覆盖事件业务字段",
+            "example": 2
+          },
+          "extTaskNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "120 任务号；不传 eventId 时必填。已存在且未派车时复用任务",
+            "example": "120-20261104001"
+          },
+          "chiefComplaint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "主诉；不传 eventId 时必填",
+            "example": "车祸外伤"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "接车地址；不传 eventId 时必填",
+            "example": "人民路与建设街交叉口"
+          },
+          "occurredAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "事发时间，格式 YYYY-MM-DD HH:MM:SS；不传 eventId 时必填",
+            "example": "2026-11-04 10:00:00"
+          },
+          "targetOrgId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "送往医院 ID",
+            "example": 1
+          }
+        },
+        "required": ["ambulanceId"]
+      },
+      "DispatchTaskCreated": {
+        "type": "object",
+        "description": "调度任务创建结果",
+        "properties": {
+          "id": { "type": "string", "description": "调度任务 ID", "example": "1" },
+          "taskNo": { "type": "string", "description": "任务号", "example": "TSK202611041531328202" },
+          "source": {
+            "type": "string",
+            "description": "任务来源",
+            "enum": ["EXT_120", "MANUAL"],
+            "example": "MANUAL"
+          },
+          "extTaskNo": { "type": "string", "nullable": true, "description": "120 任务号", "example": "120-20261104001" },
+          "status": {
+            "type": "string",
+            "description": "任务状态，创建成功后固定 DISPATCHED",
+            "enum": ["PENDING", "DISPATCHED", "ON_SCENE", "TRANSPORTING", "ARRIVED", "COMPLETED", "CANCELLED"],
+            "example": "DISPATCHED"
+          },
+          "ambulanceId": { "type": "string", "nullable": true, "description": "指派救护车 ID", "example": "13" },
+          "eventId": { "type": "string", "description": "急救事件 ID", "example": "2" },
+          "eventNo": { "type": "string", "description": "事件号", "example": "EVT202611041531124980" },
+          "eventStatus": {
+            "type": "string",
+            "description": "事件状态，创建成功后固定 DISPATCHED",
+            "enum": ["ACCEPTED", "DISPATCHED", "ON_SCENE", "TRANSPORTING", "ARRIVED", "CLOSED"],
+            "example": "DISPATCHED"
+          },
+          "eventCreated": { "type": "boolean", "description": "是否由本次请求自动新建事件", "example": false },
+          "dispatchedAt": { "type": "string", "nullable": true, "description": "派车时间，格式 YYYY-MM-DD HH:MM:SS", "example": "2026-11-04 15:31:34" },
+          "syncStatus": {
+            "type": "string",
+            "description": "外部同步状态（库内 FAIL 对外展示 FAILED）",
+            "enum": ["NONE", "OK", "FAILED", "STALE"],
+            "example": "NONE"
+          },
+          "createdAt": { "type": "string", "description": "任务创建时间", "example": "2026-11-04 15:31:32" }
+        },
+        "required": ["id", "taskNo", "source", "status", "eventId", "eventNo", "eventStatus", "eventCreated", "syncStatus"]
+      },
+      "CreateManualEventRequest": {
+        "type": "object",
+        "properties": {
+          "extTaskNo": { "type": "string", "maxLength": 64, "description": "120 任务号（必填，重复登记返回 409）", "example": "120-20261104002" },
+          "riskLevel": {
+            "type": "string",
+            "description": "风险等级",
+            "enum": ["HIGH", "MEDIUM", "LOW"],
+            "example": "HIGH"
+          },
+          "chiefComplaint": { "type": "string", "maxLength": 500, "description": "主诉", "example": "胸痛 30 分钟" },
+          "address": { "type": "string", "nullable": true, "maxLength": 255, "description": "接车地址", "example": "幸福小区 3 号楼" },
+          "targetOrgId": { "type": "integer", "nullable": true, "description": "送往医院 ID", "example": 1 },
+          "occurredAt": { "type": "string", "description": "事发时间，格式 YYYY-MM-DD HH:MM:SS，不得晚于当前时间", "example": "2026-11-03 18:00:00" }
+        },
+        "required": ["extTaskNo", "riskLevel", "chiefComplaint", "occurredAt"]
+      },
+      "ManualEventCreated": {
+        "type": "object",
+        "description": "手动新增事件结果",
+        "properties": {
+          "id": { "type": "string", "description": "事件 ID", "example": "2" },
+          "eventNo": { "type": "string", "description": "事件号", "example": "EVT202611041531124980" },
+          "status": {
+            "type": "string",
+            "description": "事件状态，固定 ACCEPTED",
+            "enum": ["ACCEPTED", "DISPATCHED", "ON_SCENE", "TRANSPORTING", "ARRIVED", "CLOSED"],
+            "example": "ACCEPTED"
+          },
+          "source": { "type": "string", "description": "事件来源，固定 MANUAL", "enum": ["EXT_120", "MANUAL", "HIS"], "example": "MANUAL" },
+          "extTaskNo": { "type": "string", "description": "120 任务号", "example": "120-20261104002" },
+          "riskLevel": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "description": "风险等级", "example": "HIGH" },
+          "chiefComplaint": { "type": "string", "description": "主诉", "example": "胸痛 30 分钟" },
+          "address": { "type": "string", "nullable": true, "description": "接车地址", "example": "幸福小区 3 号楼" },
+          "targetOrgId": { "type": "string", "nullable": true, "description": "送往医院 ID", "example": "1" },
+          "targetOrgName": { "type": "string", "nullable": true, "description": "送往医院名称", "example": "示例医院" },
+          "occurredAt": { "type": "string", "description": "事发时间", "example": "2026-11-03 18:00:00" },
+          "callTime": { "type": "string", "nullable": true, "description": "呼叫时间，手动新增时为空", "example": null },
+          "patientId": { "type": "string", "nullable": true, "description": "关联患者 ID，手动新增时为空", "example": null },
+          "version": { "type": "integer", "description": "乐观锁版本号，初始 0", "example": 0 },
+          "createdAt": { "type": "string", "description": "创建时间", "example": "2026-11-04 15:31:12" }
+        },
+        "required": ["id", "eventNo", "status", "source", "extTaskNo", "riskLevel", "chiefComplaint", "occurredAt", "version"]
+      }
+    }
+  }
+}
