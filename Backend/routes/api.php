@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\Consultation\ConsultationCancelController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationDoctorQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverHandleController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationJoinLinkController;
 use App\Http\Controllers\Api\Consultation\ConsultationOpinionCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
@@ -123,7 +126,8 @@ Route::prefix('v1')->group(function () {
     |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束 /
     |         4.3.8 取消 / 4.3.9 入会链接 / 4.3.10 参与人列表 / 4.3.11 追加参与人 /
     |         4.3.12 过程意见列表 / 4.3.13 提交过程意见 /
-    |         4.3.18 会诊队列统计 / 4.3.19 可呼医生名录 / 4.3.20 车辆会诊状态。
+    |         4.3.18 会诊队列统计 / 4.3.19 可呼医生名录 / 4.3.20 车辆会诊状态 /
+    |         4.3.21 会诊转交 / 4.3.22 接受转交 / 4.3.23 拒绝承接 / 4.3.24 转交记录查询。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
@@ -174,6 +178,18 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.20 车辆会诊状态查询
         Route::get('/vehicles/{vehicleId}/consultation-status', [VehicleConsultationStatusController::class, 'show'])->whereNumber('vehicleId');
+
+        // 4.3.21 会诊转交
+        Route::post('/consultations/{id}/handover', [ConsultationHandoverController::class, 'store'])->whereNumber('id');
+
+        // 4.3.22 接受转交
+        Route::post('/consultations/{id}/handover/accept', [ConsultationHandoverHandleController::class, 'accept'])->whereNumber('id');
+
+        // 4.3.23 拒绝承接
+        Route::post('/consultations/{id}/handover/reject', [ConsultationHandoverHandleController::class, 'reject'])->whereNumber('id');
+
+        // 4.3.24 转交记录查询
+        Route::get('/consultations/{id}/handovers', [ConsultationHandoverQueryController::class, 'index'])->whereNumber('id');
     });
 
     /*
