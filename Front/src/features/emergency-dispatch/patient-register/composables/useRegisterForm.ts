@@ -60,6 +60,8 @@ export function useRegisterForm() {
     vitalSigns: {},
     patientType: 'named',
     temporaryNo: '',
+    sourceId: '',
+    extTaskNo: '',
   })
 
   const voiceLoading = ref(false)

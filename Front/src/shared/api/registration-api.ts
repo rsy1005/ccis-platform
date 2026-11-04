@@ -1,13 +1,15 @@
 import type {
+  Push120Payload,
+  Push120Result,
   RegisterForm,
   SceneRegistrationPayload,
   SceneRegistrationResult,
 } from '@/features/emergency-dispatch/patient-register/types/registration'
-import { mockSceneRegistration } from '@/mocks/patient-register-mock'
+import { mockPush120Registration, mockSceneRegistration } from '@/mocks/patient-register-mock'
 import { isMockEnabled } from '@/utils/env'
 import { httpPost } from '@/utils/request'
 
-export type { SceneRegistrationPayload, SceneRegistrationResult }
+export type { Push120Payload, Push120Result, SceneRegistrationPayload, SceneRegistrationResult }
 
 /**
  * 现场登记建档 · POST /v1/registrations。
@@ -21,4 +23,15 @@ export function registerScenePatient(
     return httpPost<SceneRegistrationResult>('/v1/registrations', payload)
   }
   return mockSceneRegistration(payload, demoForm)
+}
+
+/**
+ * 120 患者推送登记 · POST /v1/registrations/120-push。
+ * 按来源记录号 sourceId 幂等，重复推送返回已有结果（created=false）。
+ */
+export function push120Registration(payload: Push120Payload): Promise<Push120Result> {
+  if (!isMockEnabled()) {
+    return httpPost<Push120Result>('/v1/registrations/120-push', payload)
+  }
+  return mockPush120Registration(payload)
 }

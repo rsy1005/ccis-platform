@@ -36,6 +36,10 @@ export interface RegisterForm {
   patientType: RegisterPatientType
   /** 临时患者编号，仅 patientType 为 temporary 时有值，由系统生成。 */
   temporaryNo: string
+  /** 120 来源记录号，仅 120 同步接入渠道使用（幂等键）。 */
+  sourceId: string
+  /** 120 任务号，仅 120 同步接入渠道使用。 */
+  extTaskNo: string
 }
 
 export interface ChannelOption {
@@ -149,4 +153,31 @@ export interface SceneRegistrationResult {
   registration: SceneRegistration
   /** 回传的临时编号已被占用，服务端已重新生成 */
   tempNoReassigned?: boolean
+}
+
+/** 120 患者推送登记 · POST /v1/registrations/120-push 请求体（字段白名单） */
+export interface Push120Payload {
+  /** 120 来源记录号，幂等键 */
+  sourceId: string
+  /** 120 任务号 */
+  extTaskNo?: string
+  name?: string
+  gender?: SceneGender
+  age?: number
+}
+
+/** 120 患者推送登记 · POST /v1/registrations/120-push 响应 */
+export interface Push120Result {
+  patientId: string
+  patientNo: string
+  registrationId: string
+  registrationNo: string
+  source: 'EXT_120'
+  sourceSystem: '120'
+  sourceId: string
+  /** 是否为本次新建；重复推送返回已有结果时为 false */
+  created: boolean
+  /** 120 来源数据只读 */
+  readOnly: boolean
+  createdAt: string | null
 }
