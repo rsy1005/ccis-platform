@@ -9,19 +9,17 @@ import type {
   EventStatusAction,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useTable } from '@/composables/useTable'
-import { useDebounceFn } from '@/composables/useDebounce'
 import { closeEvent } from '@/features/emergency-dispatch/event-list/api/event-close-api'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
 import EventDetailDrawer from '@/features/emergency-dispatch/event-list/components/EventDetailDrawer.vue'
-import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
-import { advanceEventStage, voidEvent ,advanceEventStatus, fetchEventListPage} from '@/shared/api/event-api'
-import { fetchEventList } from '@/shared/api/event-list-api'
+import { advanceEventStatus, fetchEventListPage, voidEvent } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
+type ActionKind = 'advance' | 'close' | 'void'
 
 interface Meta {
   label: string
@@ -71,13 +69,13 @@ const STATUS_STEP: Record<EventListStatus, number> = {
   CLOSED: 4,
 }
 
-/** 当前状态对应的下一个推进动作，CLOSED 为终态 */
+/** 当前状态对应的下一个推进动作；已到院后由「关闭」按钮收尾 */
 const NEXT_ACTION: Record<EventListStatus, EventStatusAction | null> = {
   ACCEPTED: 'DISPATCH',
   DISPATCHED: 'ARRIVE_SCENE',
   ON_SCENE: 'START_TRANSPORT',
   TRANSPORTING: 'ARRIVE_HOSPITAL',
-  ARRIVED: 'CLOSE',
+  ARRIVED: null,
   CLOSED: null,
 }
 
@@ -88,7 +86,9 @@ const stats = ref<EventListStats>({
 })
 const updatedAt = ref(formatDate(new Date(), 'YYYY-MM-DD HH:mm'))
 const createVisible = ref(false)
-const advancingId = ref<string | null>(null)
+const detailVisible = ref(false)
+const detailId = ref<string | null>(null)
+const busy = ref<{ id: string; kind: ActionKind } | null>(null)
 
 const {
   loading,
@@ -150,23 +150,17 @@ async function handleCreated() {
   await refresh()
 }
 
+function handleDetail(row: EventListItem) {
+  detailId.value = row.id
+  detailVisible.value = true
+}
+
 async function handleAdvance(row: EventListItem) {
   const action = NEXT_ACTION[row.status]
-  if (!action || advancingId.value !== null) {
+  if (!action || busy.value) {
     return
   }
-  if (action === 'CLOSE') {
-    try {
-      await ElMessageBox.confirm(
-        `确认关闭事件「${row.eventNo}」？关闭后不再允许状态推进。`,
-        '关闭事件',
-        { confirmButtonText: '确认关闭', cancelButtonText: '取消', type: 'warning' },
-      )
-    } catch {
-      return
-    }
-  }
-  advancingId.value = row.id
+  busy.value = { id: row.id, kind: 'advance' }
   try {
     await advanceEventStatus(row.id, action)
     ElMessage.success('状态推进成功')
@@ -174,14 +168,67 @@ async function handleAdvance(row: EventListItem) {
   } catch (error) {
     showActionError(error)
   } finally {
-    advancingId.value = null
+    busy.value = null
   }
+}
+
+async function handleClose(row: EventListItem) {
+  if (busy.value) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认关闭事件「${row.eventNo}」？关闭后不再允许状态推进。`,
+      '关闭事件',
+      {
+        confirmButtonText: '确认关闭',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+  if (busy.value) {
+    return
+  }
+  busy.value = { id: row.id, kind: 'close' }
+  try {
+    await closeEvent(row.id)
+    ElMessage.success('关闭成功')
+    await refresh()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    busy.value = null
+  }
+}
+
+async function handleVoid(row: EventListItem) {
+  if (busy.value) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认作废事件「${row.eventNo}」？作废后保留痕迹，不再参与推进。`,
+      '作废事件',
+      { confirmButtonText: '作废', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  if (busy.value) {
+    return
+  }
+  busy.value = { id: row.id, kind: 'void' }
   try {
     await voidEvent(row.id)
     ElMessage.success('事件已作废')
-    await load()
+    await refresh()
   } catch (error) {
     showActionError(error)
+  } finally {
+    busy.value = null
   }
 }
 </script>
@@ -252,20 +299,12 @@ async function handleAdvance(row: EventListItem) {
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="chiefComplaint" label="主诉/拟诊" min-width="140" />
-        <el-table-column prop="address" label="现场地址" min-width="105" />
-        <el-table-column prop="targetOrgName" label="受理机构" min-width="130" />
+        <el-table-column prop="chiefComplaint" label="主诉" min-width="140" />
+        <el-table-column prop="targetOrgName" label="目标机构" min-width="130" />
         <el-table-column label="分诊" width="76">
           <template #default="{ row }">
             <span class="pill" :class="`pill--${triageMeta(row).tone}`">
               {{ triageMeta(row).label }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="阶段" width="82">
-          <template #default="{ row }">
-            <span class="pill pill--dot" :class="`pill--${stageMeta(row).tone}`">
-              {{ stageMeta(row).label }}
             </span>
           </template>
         </el-table-column>
@@ -276,7 +315,7 @@ async function handleAdvance(row: EventListItem) {
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="发生时间" width="96">
+        <el-table-column label="呼叫时间" width="96">
           <template #default="{ row }">
             <div class="datetime">
               <span>{{ dateText(row.callTime) }}</span>
@@ -284,20 +323,13 @@ async function handleAdvance(row: EventListItem) {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="预计到院" width="96">
-          <template #default="{ row }">
-            <div v-if="row.expectedArrivalAt" class="datetime">
-              <span>{{ dateText(row.expectedArrivalAt) }}</span>
-              <span>{{ timeText(row.expectedArrivalAt) }}</span>
-            </div>
-            <span v-else class="is-empty">—</span>
-          </template>
-        </el-table-column>
         <el-table-column label="患者" min-width="120">
           <template #default="{ row }">
-            <div v-if="row.patientName" class="cell-stack">
-              <span>{{ row.patientName }}</span>
-              <span v-if="row.patientNo" class="cell-stack__sub">{{ row.patientNo }}</span>
+            <div v-if="row.patient" class="cell-stack">
+              <span>{{ row.patient.name }}</span>
+              <span v-if="row.patient.patientNo" class="cell-stack__sub">
+                {{ row.patient.patientNo }}
+              </span>
             </div>
             <span v-else class="is-empty">—</span>
           </template>
@@ -319,38 +351,38 @@ async function handleAdvance(row: EventListItem) {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="340" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button link type="primary" @click="handleDetail(row)"> 详情 </el-button>
+              <el-button link type="primary" :disabled="busy !== null" @click="handleDetail(row)">
+                详情
+              </el-button>
               <el-button
-                v-if="row.status === 'ongoing' && row.stage !== 'arrived'"
+                v-if="nextAction(row)"
                 link
                 type="primary"
+                :loading="busy?.id === row.id && busy?.kind === 'advance'"
+                :disabled="busy !== null"
                 @click="handleAdvance(row)"
               >
                 推进
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing' || row.status === 'draft'"
-                link
-                type="primary"
-                @click="handleEdit(row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                v-if="row.status === 'ongoing'"
+                v-if="row.status !== 'CLOSED'"
                 link
                 type="warning"
+                :loading="busy?.id === row.id && busy?.kind === 'close'"
+                :disabled="busy !== null"
                 @click="handleClose(row)"
               >
                 关闭
               </el-button>
               <el-button
-                v-if="row.status === 'ongoing' || row.status === 'draft'"
+                v-if="row.status !== 'CLOSED'"
                 link
                 type="danger"
+                :loading="busy?.id === row.id && busy?.kind === 'void'"
+                :disabled="busy !== null"
                 @click="handleVoid(row)"
               >
                 作废
@@ -376,7 +408,6 @@ async function handleAdvance(row: EventListItem) {
 
     <EventCreateDialog v-model="createVisible" @created="handleCreated" />
     <EventDetailDrawer v-model="detailVisible" :event-id="detailId" />
-    <EventEditDialog v-model="editVisible" :row="currentRow" @updated="handleUpdated" />
   </section>
 </template>
 
@@ -600,6 +631,16 @@ async function handleAdvance(row: EventListItem) {
 
 .progress-line.is-done {
   background: var(--color-secondary);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-sm);
+}
+
+.row-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .is-empty {

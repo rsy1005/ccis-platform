@@ -134,3 +134,76 @@ export interface EventDetail {
   latestDispatchTask: EventDispatchTaskSummary | null
   ambulance: EventAmbulanceSummary | null
 }
+
+/** 4.1.1 急救事件列表查询：事件状态（与详情状态同枚举） */
+export type EventListStatus = EventDetailStatus
+
+/** 4.1.1 急救事件列表查询：风险等级 */
+export type EventListRiskLevel = EventDetailRiskLevel
+
+/** 4.1.1 急救事件列表查询：预检分级 */
+export type EventListTriageLevel = EventDetailTriageLevel
+
+/** 4.1.1 急救事件列表查询：绑定患者摘要 */
+export interface EventListPatientSummary {
+  id: string
+  patientNo: string
+  name: string
+  gender: EventPatientGender
+  age: number
+  stage: EventListStatus
+}
+
+/** 4.1.1 急救事件列表查询：列表项 */
+export interface EventListItem {
+  id: string
+  eventNo: string
+  status: EventListStatus
+  riskLevel: EventListRiskLevel
+  triageLevel: EventListTriageLevel
+  chiefComplaint: string
+  callTime: string
+  targetOrgId: string | null
+  targetOrgName: string | null
+  patient: EventListPatientSummary | null
+}
+
+/** 4.1.1 急救事件列表查询：统计随列表返回 */
+export interface EventListStats {
+  inProgressCount: number
+  pendingDispatchCount: number
+  closedTodayCount: number
+}
+
+/** 4.1.1 急救事件列表查询：响应 data */
+export interface EventListPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  stats: EventListStats
+  list: EventListItem[]
+}
+
+/** 4.1.1 急救事件列表查询：请求筛选条件 */
+export interface EventListQuery {
+  riskLevel?: EventListRiskLevel | ''
+  status?: EventListStatus | ''
+  targetOrgId?: string
+  taskNo?: string
+  keyword?: string
+}
+
+/** 4.1.4 事件状态推进：动作枚举 */
+export type EventStatusAction =
+  'ACCEPT' | 'DISPATCH' | 'ARRIVE_SCENE' | 'START_TRANSPORT' | 'ARRIVE_HOSPITAL' | 'CLOSE'
+
+/** 4.1.4 事件状态推进：响应 data */
+export interface EventStatusAdvanceResult {
+  id: string
+  eventNo: string
+  action: EventStatusAction
+  status: EventListStatus
+  dispatchedAt: string | null
+  version: number
+  updatedAt: string | null
+}

@@ -1,8 +1,8 @@
 import type {
-  EventListPage,
-  EventListQuery,
   EventDeleteResult,
   EventDetail,
+  EventListPage,
+  EventListQuery,
   EventRow,
   EventStatusAction,
   EventStatusAdvanceResult,
@@ -19,9 +19,35 @@ import {
   mockVoidEvent,
 } from '@/mocks/event-mock'
 import { isMockEnabled } from '@/utils/env'
-import { httpDelete, httpGet } from '@/utils/request'
+import { httpDelete, httpGet, httpPost } from '@/utils/request'
 
 export type { EventDeleteResult, EventDetail, EventRow, TreatmentPlan }
+
+/** 事件列表 · GET /api/v1/events（接口文档 4.1.1） */
+export function fetchEventListPage(params: EventListQuery & PageQuery): Promise<EventListPage> {
+  const keyword = params.keyword?.trim()
+  return httpGet<EventListPage>('/v1/events', {
+    params: {
+      pageNum: params.pageNum,
+      pageSize: params.pageSize,
+      ...(params.riskLevel ? { riskLevel: params.riskLevel } : {}),
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.targetOrgId ? { targetOrgId: params.targetOrgId } : {}),
+      ...(params.taskNo ? { taskNo: params.taskNo } : {}),
+      ...(keyword ? { keyword } : {}),
+    },
+  })
+}
+
+/** 事件状态推进 · POST /api/v1/events/{id}/status（接口文档 4.1.4） */
+export function advanceEventStatus(
+  id: string,
+  action: EventStatusAction,
+): Promise<EventStatusAdvanceResult> {
+  return httpPost<EventStatusAdvanceResult>(`/v1/events/${encodeURIComponent(id)}/status`, {
+    action,
+  })
+}
 
 /** 事件详情 · GET /v1/events/{id}；mock 关闭时请求真实后端。 */
 export function fetchEventDetail(id: number | string): Promise<EventDetail> {
