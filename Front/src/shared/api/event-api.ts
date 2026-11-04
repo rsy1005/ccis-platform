@@ -7,6 +7,7 @@ import type {
 } from '@/features/emergency-dispatch/event-list/types/event'
 import {
   mockAdvanceEventStage,
+  mockCloseEvent,
   mockEventDetail,
   mockEventTreatmentPlan,
   mockUpdateEvent,
@@ -45,7 +46,7 @@ export function closeEvent(id: number): Promise<EventRow> {
   return mockCloseEvent(id)
 }
 
-/** 事件删除（作废软删除）· DELETE /v1/events/{id}；*/
+/** 事件删除（作废软删除）· DELETE /v1/events/{id}； */
 export function voidEvent(id: number | string): Promise<EventDeleteResult> {
   if (!isMockEnabled()) {
     return httpDelete<EventDeleteResult>(`/v1/events/${id}`)

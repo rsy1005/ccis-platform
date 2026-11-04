@@ -8,6 +8,12 @@ import type {
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { fetchNewsHistory, toNewsRecords } from '@/features/emergency-dispatch/patient-detail/api/patient-news-api'
+import {
+  fetchPatientVitals,
+  toLatestVitalSigns,
+  toVitalSignsPoints,
+} from '@/features/emergency-dispatch/patient-detail/api/patient-vitals-api'
 import ConsultationOpinionPanel from '@/features/emergency-dispatch/patient-detail/components/ConsultationOpinionPanel.vue'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
 import ExaminationRecordPanel from '@/features/emergency-dispatch/patient-detail/components/ExaminationRecordPanel.vue'
@@ -24,11 +30,8 @@ import { usePatientOverview } from '@/features/emergency-dispatch/patient-detail
 import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/composables/use-patient-summary'
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
 import {
-  mockNewsHistory,
   mockPatientDetail,
-  mockPatientVitalSigns,
   mockPrehospitalRecords,
-  mockVitalSignsSeries,
 } from '@/mocks/patient-detail-mock'
 import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
 import PageBack from '@/shared/ui/PageBack.vue'
@@ -53,7 +56,6 @@ const detail = ref<PatientDetail | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 const vitalSigns = ref<PatientVitalSigns | null>(null)
-const vitalLoading = ref(false)
 const prehospitalRecords = ref<PrehospitalRecord[]>([])
 const prehospitalLoading = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
@@ -97,7 +99,6 @@ async function load() {
     loadFailed.value = true
     return
   }
-  void loadVitalSigns(id)
   void loadPrehospitalRecords(id)
   void loadVitalSeries(id)
   void loadNewsHistory(id)
@@ -110,17 +111,6 @@ async function load() {
     loadFailed.value = true
   } finally {
     loading.value = false
-  }
-}
-
-async function loadVitalSigns(id: number) {
-  vitalLoading.value = true
-  try {
-    vitalSigns.value = await mockPatientVitalSigns(id)
-  } catch {
-    vitalSigns.value = null
-  } finally {
-    vitalLoading.value = false
   }
 }
 
@@ -138,9 +128,12 @@ async function loadPrehospitalRecords(id: number) {
 async function loadVitalSeries(id: number) {
   vitalSeriesLoading.value = true
   try {
-    vitalSeries.value = await mockVitalSignsSeries(id)
+    const page = await fetchPatientVitals(id, { maxPoints: 200, pageNum: 1, pageSize: 200 })
+    vitalSeries.value = toVitalSignsPoints(page)
+    vitalSigns.value = toLatestVitalSigns(page)
   } catch {
     vitalSeries.value = []
+    vitalSigns.value = null
   } finally {
     vitalSeriesLoading.value = false
   }
@@ -149,7 +142,8 @@ async function loadVitalSeries(id: number) {
 async function loadNewsHistory(id: number) {
   newsLoading.value = true
   try {
-    newsHistory.value = await mockNewsHistory(id)
+    const page = await fetchNewsHistory(id, { pageNum: 1, pageSize: 100 })
+    newsHistory.value = toNewsRecords(page)
   } catch {
     newsHistory.value = []
   } finally {
@@ -194,7 +188,7 @@ function locateSummaryTab(tab: string) {
         <el-tab-pane label="概览" name="overview">
           <section class="detail-section">
             <h2 class="detail-section__title">生命体征</h2>
-            <PatientVitalSignsPanel :vital-signs="vitalSigns" :loading="vitalLoading" />
+            <PatientVitalSignsPanel :vital-signs="vitalSigns" :loading="vitalSeriesLoading" />
           </section>
 
           <section class="detail-section">
