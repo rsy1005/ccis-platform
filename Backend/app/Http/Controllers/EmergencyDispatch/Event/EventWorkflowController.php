@@ -11,7 +11,7 @@ use App\Support\Result;
 use Illuminate\Http\JsonResponse;
 
 /**
- * 急救事件流转接口：状态推进、关闭、出警处理。
+ * 急救事件流转接口：状态推进、关闭、一键出警。
  */
 class EventWorkflowController extends Controller
 {

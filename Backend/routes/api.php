@@ -231,6 +231,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/events', [EventQueryController::class, 'index']);
         // 接警建档
         Route::post('/events', [EventCommandController::class, 'store']);
+        // 新增急救事件（手动创建，只报事件不派车）
+        Route::post('/events/manual', [EventCommandController::class, 'storeManual']);
         // 事件详情
         Route::get('/events/{id}', [EventQueryController::class, 'show']);
         // 状态推进
