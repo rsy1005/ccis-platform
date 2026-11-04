@@ -27,12 +27,14 @@ class CstConsultationHandover extends Model
         'status',
         'reject_reason',
         'created_by',
+        'created_at',
         'handled_by',
         'handled_at',
         'expires_at',
     ];
 
     protected $casts = [
+        'created_at' => 'datetime',
         'handled_at' => 'datetime',
         'expires_at' => 'datetime',
     ];

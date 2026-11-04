@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\Consultation\ConsultationCancelController;
 use App\Http\Controllers\Api\Consultation\ConsultationCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationDoctorQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationFinishController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverHandleController;
+use App\Http\Controllers\Api\Consultation\ConsultationHandoverQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationJoinLinkController;
 use App\Http\Controllers\Api\Consultation\ConsultationOpinionCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
@@ -169,6 +172,18 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.20 车辆会诊状态查询
         Route::get('/vehicles/{vehicleId}/consultation-status', [VehicleConsultationStatusController::class, 'show'])->whereNumber('vehicleId');
+
+        // 4.3.21 会诊转交
+        Route::post('/consultations/{id}/handover', [ConsultationHandoverController::class, 'store'])->whereNumber('id');
+
+        // 4.3.22 接受转交
+        Route::post('/consultations/{id}/handover/accept', [ConsultationHandoverHandleController::class, 'accept'])->whereNumber('id');
+
+        // 4.3.23 拒绝承接
+        Route::post('/consultations/{id}/handover/reject', [ConsultationHandoverHandleController::class, 'reject'])->whereNumber('id');
+
+        // 4.3.24 转交记录查询
+        Route::get('/consultations/{id}/handovers', [ConsultationHandoverQueryController::class, 'index'])->whereNumber('id');
     });
 
     /*
