@@ -12,10 +12,22 @@ import {
   mockUpdateEvent,
   mockVoidEvent,
 } from '@/mocks/event-mock'
+import { isMockEnabled } from '@/utils/env'
+import { httpPost } from '@/utils/request'
 
 export type { EventRow, TreatmentPlan }
 
-/** 事件列表演示环境统一使用本地 mock，不发起真实网络请求。 */
+/** 事件关闭响应 · 字段与接口文档 4.1.8 一致 */
+export interface EventCloseResult {
+  id: string
+  eventNo: string
+  status: 'CLOSED'
+  closedAt: string
+  version: number
+  updatedAt: string
+}
+
+/** 事件关闭已对接真实接口，其余事件接口在演示环境仍使用本地 mock。 */
 
 /** 事件列表 · GET /dispatch/events */
 export function fetchEventList(): Promise<EventRow[]> {
@@ -42,9 +54,22 @@ export function updateEvent(id: number, payload: EventUpdatePayload): Promise<Ev
   return mockUpdateEvent(id, payload)
 }
 
-/** 关闭事件 · POST /dispatch/events/{id}/close */
-export function closeEvent(id: number): Promise<EventRow> {
-  return mockCloseEvent(id)
+/** 关闭事件 · POST /api/v1/events/{id}/close */
+export async function closeEvent(id: number): Promise<EventCloseResult> {
+  if (!isMockEnabled()) {
+    return httpPost<EventCloseResult>(`/v1/events/${id}/close`)
+  }
+
+  const row = await mockCloseEvent(id)
+  const closedAt = row.timeline.at(-1)?.occurredAt ?? new Date().toISOString()
+  return {
+    id: String(row.id),
+    eventNo: row.eventNo,
+    status: 'CLOSED',
+    closedAt,
+    version: 0,
+    updatedAt: closedAt,
+  }
 }
 
 /** 作废事件 · POST /dispatch/events/{id}/void */
