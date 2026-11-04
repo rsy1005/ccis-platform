@@ -1,0 +1,245 @@
+<?php
+
+namespace App\Services\Consultation;
+
+use App\Enums\ResponseCode;
+use App\Exceptions\BusinessException;
+use App\Models\CstConsultation;
+use App\Models\SysDutyQueue;
+use App\Models\User;
+use App\Services\Consultation\Room\RoomClientInterface;
+use Illuminate\Support\Carbon;
+use Throwable;
+
+/**
+ * 获取入会链接（接口文档 4.3.9）。
+ *
+ * 编排顺序：判定目标人员与入会角色 → 探活房间（404 按同一 consultNo 重建）
+ * → 转调会诊室现签逐人链接。主系统不自行签 token，链接不落库。
+ *
+ * 房间字段由会诊室直写 cst_consultation，本类只读；重建房间后
+ * 本次响应直接使用会诊室返回的 sessionId，不依赖本地回读时机。
+ */
+class ConsultationJoinLinkService
+{
+    private const ROLE_OWNER = 'OWNER';
+
+    private const ROLE_GUEST = 'GUEST';
+
+    private const RTC_DEFAULT = 'NOT_CONNECTED';
+
+    public function __construct(
+        private readonly RoomClientInterface $roomClient,
+    ) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function link(int $id, ?int $targetUserId, User $operator): array
+    {
+        $consultation = CstConsultation::query()->find($id);
+
+        if ($consultation === null) {
+            throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
+        }
+
+        $target = $this->resolveTarget($targetUserId, $operator);
+
+        if ((int) $target->id !== (int) $operator->id) {
+            $this->assertMaySpecifyOther($consultation, $operator);
+        }
+
+        $role = $this->roleFor($consultation, $target);
+        $room = $this->ensureSession($consultation, $operator);
+
+        $link = $this->roomClient->createJoinLink(
+            $room['sessionId'],
+            (string) $target->id,
+            $role,
+            (string) $target->name
+        );
+
+        $joinUrl = $link['data']['joinUrl'] ?? null;
+
+        if (($link['ok'] ?? false) !== true || ! is_string($joinUrl) || $joinUrl === '') {
+            throw new BusinessException(
+                '会诊室入会链接签发失败，请稍后重试',
+                ResponseCode::THIRD_PARTY_TIMEOUT,
+                null,
+                503
+            );
+        }
+
+        return [
+            'consultationId' => (string) $consultation->id,
+            'joinUrl' => $joinUrl,
+            'expireAt' => $this->expireAt($link['data']['expireAt'] ?? null),
+            'role' => $role,
+            'rtcStatus' => $room['rtcStatus'],
+        ];
+    }
+
+    /**
+     * 目标人员：未指定时取当前登录用户。
+     */
+    private function resolveTarget(?int $targetUserId, User $operator): User
+    {
+        if ($targetUserId === null || $targetUserId === (int) $operator->id) {
+            return $operator;
+        }
+
+        $target = User::query()->select(['id', 'name'])->find($targetUserId);
+
+        if ($target === null) {
+            throw new BusinessException('目标人员不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
+        }
+
+        return $target;
+    }
+
+    /**
+     * 仅房主（申请人 / 接诊医生）或值班队列管理员可指定他人取链接。
+     */
+    private function assertMaySpecifyOther(CstConsultation $consultation, User $operator): void
+    {
+        $ownerIds = array_filter([
+            $consultation->applicant_id,
+            $consultation->accepted_doctor_id,
+            $consultation->assignee_id,
+        ]);
+
+        if (in_array((int) $operator->id, array_map('intval', $ownerIds), true)) {
+            return;
+        }
+
+        $queue = $consultation->queue_id === null
+            ? null
+            : SysDutyQueue::query()->find($consultation->queue_id);
+
+        $adminIds = $queue?->admin_user_ids ?? [];
+
+        if (in_array((int) $operator->id, array_map('intval', $adminIds), true)) {
+            return;
+        }
+
+        throw new BusinessException(
+            '仅房主或队列管理员可为他人获取入会链接',
+            ResponseCode::FORBIDDEN,
+            null,
+            403
+        );
+    }
+
+    /**
+     * 入会角色：申请人 / 接诊医生为房主，其余受邀人为受邀专家。
+     */
+    private function roleFor(CstConsultation $consultation, User $target): string
+    {
+        $ownerIds = array_map('intval', array_filter([
+            $consultation->applicant_id,
+            $consultation->accepted_doctor_id,
+            $consultation->assignee_id,
+        ]));
+
+        return in_array((int) $target->id, $ownerIds, true) ? self::ROLE_OWNER : self::ROLE_GUEST;
+    }
+
+    /**
+     * 探活房间；本地无房间号或探活 404 时，按同一 consultNo 重建。
+     *
+     * @return array{sessionId: string, rtcStatus: string}
+     */
+    private function ensureSession(CstConsultation $consultation, User $operator): array
+    {
+        $sessionId = $consultation->rtc_session_id;
+
+        if ($sessionId !== null && $sessionId !== '') {
+            $probe = $this->roomClient->getRoom($sessionId);
+
+            if (($probe['ok'] ?? false) === true) {
+                return [
+                    'sessionId' => $sessionId,
+                    'rtcStatus' => $this->rtcStatus($probe['data'] ?? [], $consultation->rtc_status),
+                ];
+            }
+
+            if (($probe['notFound'] ?? false) !== true) {
+                throw new BusinessException(
+                    '会诊室服务不可用，请稍后重试',
+                    ResponseCode::THIRD_PARTY_TIMEOUT,
+                    null,
+                    503
+                );
+            }
+        }
+
+        return $this->recreateRoom($consultation, $operator);
+    }
+
+    /**
+     * 按同一 consultNo 重建房间（会诊室按 consultNo 幂等复用）。
+     *
+     * @return array{sessionId: string, rtcStatus: string}
+     */
+    private function recreateRoom(CstConsultation $consultation, User $operator): array
+    {
+        $owner = $consultation->applicant_id === null
+            ? $operator
+            : (User::query()->select(['id', 'name'])->find($consultation->applicant_id) ?? $operator);
+
+        $room = $this->roomClient->createRoom(
+            (string) $consultation->consult_no,
+            (string) $owner->id,
+            (string) $owner->name,
+            (string) $consultation->title
+        );
+
+        $sessionId = $room['data']['sessionId'] ?? null;
+
+        if (($room['ok'] ?? false) !== true || ! is_string($sessionId) || $sessionId === '') {
+            throw new BusinessException(
+                '会诊室房间不可用且重建失败，请稍后重试',
+                ResponseCode::THIRD_PARTY_TIMEOUT,
+                null,
+                503
+            );
+        }
+
+        return [
+            'sessionId' => $sessionId,
+            'rtcStatus' => $this->rtcStatus($room['data'] ?? [], $consultation->rtc_status),
+        ];
+    }
+
+    /**
+     * 房间状态：优先取会诊室响应，其次取本地只读字段，最后兜底未连接。
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function rtcStatus(array $data, ?string $fallback): string
+    {
+        $status = $data['rtcStatus'] ?? $data['state'] ?? null;
+
+        if (is_string($status) && $status !== '') {
+            return $status;
+        }
+
+        return $fallback ?? self::RTC_DEFAULT;
+    }
+
+    /**
+     * 会诊室返回 ISO-8601，接口统一输出 Y-m-d H:i:s；无法解析时原样返回。
+     */
+    private function expireAt(mixed $value): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->format('Y-m-d H:i:s');
+        } catch (Throwable) {
+            return $value;
+        }
+    }
+}

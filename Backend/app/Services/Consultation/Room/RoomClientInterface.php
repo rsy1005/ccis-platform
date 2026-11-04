@@ -28,4 +28,24 @@ interface RoomClientInterface
      * @return array{ok: bool, data: array<string, mixed>, error: ?string}
      */
     public function deleteRoom(string $sessionId): array;
+
+    /**
+     * 房间探活与状态查询（GET /api/rooms/{sessionId}）。
+     *
+     * 房间不存在时 notFound=true（HTTP 404），调用方据此按同一 consultNo 重建；
+     * 连接失败等其余异常 notFound=false，由调用方决定降级。
+     *
+     * @return array{ok: bool, notFound: bool, data: array<string, mixed>, error: ?string}
+     */
+    public function getRoom(string $sessionId): array;
+
+    /**
+     * 现签逐人入会链接（POST /api/rooms/{sessionId}/join-link）。
+     *
+     * 主系统不自行签 token、不持有 HMAC 密钥；链接只随本次响应返回，不落库。
+     *
+     * @param  string  $role  OWNER 房主 / GUEST 受邀人
+     * @return array{ok: bool, data: array<string, mixed>, error: ?string}
+     */
+    public function createJoinLink(string $sessionId, string $userId, string $role, string $name): array;
 }
