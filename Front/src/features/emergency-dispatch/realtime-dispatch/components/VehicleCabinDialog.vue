@@ -7,8 +7,9 @@ import type {
 import { VideoCamera } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
-import { fetchVehicleDevices } from '@/shared/api/ambulance-api'
+import { fetchVehicleDevices } from '@/features/emergency-dispatch/realtime-dispatch/api/vehicle-devices-api'
 import { fetchEventTreatmentPlan } from '@/shared/api/event-api'
+import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
@@ -23,6 +24,8 @@ const emit = defineEmits<{
 
 /** 车载设备类型文案 */
 const DEVICE_TYPE_LABELS: Record<string, string> = {
+  GPS: '定位终端',
+  CAMERA: '摄像头',
   CAMERA_PTZ: '云台摄像头',
   CAMERA_IP: '网络摄像头',
   CAMERA_TERMINAL: '终端摄像头',
@@ -177,14 +180,20 @@ function handleConsult() {
         <section class="side-block">
           <h3 class="side-block__title">车载设备</h3>
           <dl v-if="devices.length" class="info-list">
-            <div v-for="device in devices" :key="device.name" class="info-row">
-              <dt>{{ device.name }}</dt>
+            <div v-for="device in devices" :key="device.id" class="info-row">
+              <dt :title="device.deviceCode">{{ device.name }}</dt>
               <dd>
                 <span class="device-type">{{
                   DEVICE_TYPE_LABELS[device.type] ?? device.type
                 }}</span>
                 <span class="device-status" :class="device.online ? 'is-online' : 'is-offline'">
                   {{ device.online ? '在线' : '离线' }}
+                </span>
+                <span v-if="device.syncStatus === 'FAILED'" class="device-sync-failed">
+                  同步失败
+                </span>
+                <span v-if="!device.online && device.lastOnlineAt" class="device-last-online">
+                  最近在线 {{ formatDate(device.lastOnlineAt, 'MM-DD HH:mm') }}
                 </span>
               </dd>
             </div>
@@ -463,6 +472,18 @@ function handleConsult() {
 }
 
 .device-status.is-offline {
+  color: var(--color-text-placeholder);
+}
+
+.device-sync-failed {
+  margin-left: 6px;
+  font-size: var(--font-size-xs);
+  color: var(--color-danger);
+}
+
+.device-last-online {
+  margin-left: 6px;
+  font-size: var(--font-size-xs);
   color: var(--color-text-placeholder);
 }
 

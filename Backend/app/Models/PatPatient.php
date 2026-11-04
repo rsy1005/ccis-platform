@@ -30,12 +30,14 @@ class PatPatient extends Model
 
     protected $fillable = [
         'patient_no',
+        'temp_no',
         'hip_profile_id',
         'hip_patient_id',
         'medical_record_no',
         'name',
         'patient_type',
         'identity_status',
+        'linked_patient_id',
         'gender',
         'gender_code',
         'marital_status_code',
@@ -47,7 +49,6 @@ class PatPatient extends Model
         'id_card_no',
         'id_card_last4',
         'phone',
-        'id_card_no',
         'address',
         'contact_name',
         'contact_phone',
@@ -74,6 +75,7 @@ class PatPatient extends Model
         'age' => 'integer',
         'org_id' => 'integer',
         'dept_id' => 'integer',
+        'linked_patient_id' => 'integer',
         'version' => 'integer',
         'focus' => 'boolean',
     ];

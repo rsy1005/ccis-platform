@@ -1,10 +1,5 @@
 export type AmbulanceStatus =
-  | 'standby'
-  | 'dispatched'
-  | 'on_scene'
-  | 'returning'
-  | 'offline'
-  | 'maintenance'
+  'standby' | 'dispatched' | 'on_scene' | 'returning' | 'offline' | 'maintenance'
 
 export interface AmbulanceRow {
   id: number

@@ -95,26 +95,87 @@ export interface NewsRecord {
   note: string
 }
 
-/** 院前病历（演示数据）。 */
-export interface PrehospitalRecord {
-  id: number
-  eventNo: string
-  plateNo: string
-  crewNames: string[]
-  /** 接诊时间 */
-  attendedAt: string
-  scene: string
-  chiefComplaint: string
-  presentIllness: string
-  pastHistory: string
-  physicalExam: string
-  /** 现场生命体征摘要 */
-  sceneVitals: string
-  treatment: string
-  /** 交接时间 */
-  handoverAt: string
-  destination: string
-  handoverDoctor: string
+/** 院前病历表单进度（clin_record.form_progress）。 */
+export type RecordFormProgress = 'DRAFT' | 'IN_PROGRESS' | 'SUBMITTED'
+
+/** 院前病历列表项 · GET /v1/prehospital-records。 */
+export interface PrehospitalRecordListItem {
+  /** 后端病历 ID，按字符串返回 */
+  id: string
+  recordNo: string
+  recordType: string
+  patientId: string
+  patientName: string | null
+  patientType: string | null
+  eventId: string | null
+  formProgress: RecordFormProgress
+  submitStatus: string
+  chiefComplaint: string | null
+  occurredAt: string | null
+}
+
+/** 院前病历列表查询参数。 */
+export interface PrehospitalRecordQuery {
+  patientId?: string | number
+  eventId?: string | number
+  formProgress?: RecordFormProgress
+  submitStatus?: string
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 院前病历列表分页结果。 */
+export interface PrehospitalRecordPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  list: PrehospitalRecordListItem[]
+}
+
+/** 院前病历详情附带的最新体征。 */
+export interface PrehospitalVitalSigns {
+  measuredAt: string | null
+  hr: number | null
+  rr: number | null
+  spo2: number | null
+  temp: number | null
+  sbp: number | null
+  dbp: number | null
+  oxygenTherapy: boolean | null
+}
+
+/** 院前病历详情附带的最新 NEWS 评分。 */
+export interface PrehospitalNewsScore {
+  id: string
+  totalScore: number
+  riskLevel: string | null
+  calculatedAt: string | null
+}
+
+/** 院前病历详情 · GET /v1/prehospital-records/{id}；病历只读。 */
+export interface PrehospitalRecordDetail {
+  id: string
+  recordNo: string
+  recordType: string
+  patientId: string
+  patientName: string | null
+  patientType: string | null
+  eventId: string | null
+  formProgress: RecordFormProgress
+  submitStatus: string
+  chiefComplaint: string | null
+  /** 症状多选 */
+  symptomGroup: string[]
+  /** 既往史多选 */
+  historyGroup: string[]
+  /** 体格检查多选 */
+  examGroup: string[]
+  /** 处置措施多选 */
+  treatmentGroup: string[]
+  /** 诊疗经过 */
+  course: string | null
+  vitalSigns: PrehospitalVitalSigns | null
+  newsScore: PrehospitalNewsScore | null
 }
 
 export interface PatientDetail {

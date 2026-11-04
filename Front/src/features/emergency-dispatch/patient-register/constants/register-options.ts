@@ -50,3 +50,8 @@ export const REGISTER_RULES: FormRules<RegisterForm> = {
   name: [requiredText('请输入患者姓名')],
   phone: [optionalMobileRule],
 }
+
+/** 120 同步接入校验：来源记录号是接口幂等键，必填；姓名、性别、年龄按接口可空。 */
+export const SYNC_REGISTER_RULES: FormRules<RegisterForm> = {
+  sourceId: [requiredText('请输入 120 来源记录号')],
+}

@@ -2,7 +2,7 @@
 import type {
   PatientDetail,
   PatientVitalSigns,
-  PrehospitalRecord,
+  PrehospitalRecordListItem,
   VitalSignsPoint,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed, onMounted, ref } from 'vue'
@@ -32,9 +32,11 @@ import { usePatientSummary } from '@/features/emergency-dispatch/patient-detail/
 import { getUnitTemplate } from '@/features/handover-center/constants/handover-templates'
 import {
   mockPatientDetail,
-  mockPrehospitalRecords,
+  mockPatientVitalSigns,
+  mockVitalSignsSeries,
 } from '@/mocks/patient-detail-mock'
 import { findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
+import { fetchPrehospitalRecordPage } from '@/shared/api/prehospital-record-api'
 import PageBack from '@/shared/ui/PageBack.vue'
 import { usePermissionStore } from '@/stores/permission-store'
 import { formatDate } from '@/utils/format-date'
@@ -57,7 +59,8 @@ const detail = ref<PatientDetail | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 const vitalSigns = ref<PatientVitalSigns | null>(null)
-const prehospitalRecords = ref<PrehospitalRecord[]>([])
+const vitalLoading = ref(false)
+const prehospitalRecords = ref<PrehospitalRecordListItem[]>([])
 const prehospitalLoading = ref(false)
 const vitalSeries = ref<VitalSignsPoint[]>([])
 const vitalSeriesLoading = ref(false)
@@ -134,7 +137,8 @@ async function load() {
 async function loadPrehospitalRecords(id: number) {
   prehospitalLoading.value = true
   try {
-    prehospitalRecords.value = await mockPrehospitalRecords(id)
+    const page = await fetchPrehospitalRecordPage({ patientId: id })
+    prehospitalRecords.value = page.list
   } catch {
     prehospitalRecords.value = []
   } finally {

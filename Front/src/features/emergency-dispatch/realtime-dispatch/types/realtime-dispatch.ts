@@ -51,12 +51,178 @@ export interface RealtimeDispatchSnapshot {
   channel: DispatchChannelState
 }
 
+/** 手动建单表单：任务由后端按事件生成，前端只需事件与指派车辆。 */
 export interface ManualDispatchTaskForm {
-  taskNo: string
+  eventId: number
   vehicleId: number
-  chiefComplaint: string
+}
+
+/** 调度任务状态（与后端 DispatchTaskStatus 一致）。 */
+export type DispatchTaskStatusCode =
+  'PENDING' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'COMPLETED' | 'CANCELLED'
+
+/** 任务来源编码（与后端 EventSource 一致）。 */
+export type DispatchTaskSourceCode = 'EXT_120' | 'MANUAL'
+
+/** 外部同步状态；后端 FAIL 统一对外返回 FAILED。 */
+export type DispatchSyncStatus = 'NONE' | 'OK' | 'FAILED' | 'STALE'
+
+/** 120 待派车任务 · GET /v1/dispatch/tasks 列表项。 */
+export interface PendingDispatchTask {
+  /** 后端任务 ID，按字符串返回 */
+  id: string
+  taskNo: string
+  extTaskNo: string | null
+  status: DispatchTaskStatusCode
+  /** 呼救时间 */
+  callTime: string | null
   address: string
-  occurredAt: string
+  /** 姓名，性别，年龄，主诉（可为空） */
+  patientSummary: string | null
+  source: DispatchTaskSourceCode
+  /** 最近同步时间 */
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+}
+
+/** 120 待派车任务查询参数；不传时后端默认 EXT_120 + PENDING。 */
+export interface PendingDispatchTaskQuery {
+  source?: DispatchTaskSourceCode
+  status?: DispatchTaskStatusCode
+  orgId?: number
+  /** 任务号或地址模糊匹配 */
+  keyword?: string
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 120 待派车任务分页结果。 */
+export interface PendingDispatchTaskPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  list: PendingDispatchTask[]
+}
+
+/** 大屏轮询 · 救护车状态（与后端 AmbulanceStatus 一致）。 */
+export type ScreenVehicleStatus =
+  'STANDBY' | 'DISPATCHED' | 'ON_SCENE' | 'RETURNING' | 'OFFLINE' | 'MAINTENANCE'
+
+/** 大屏轮询 · 在途事件状态（与后端 EventStatus 一致）。 */
+export type ScreenEventStatus =
+  'ACCEPTED' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'CLOSED'
+
+/** 风险等级。 */
+export type ScreenRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW'
+
+/** 大屏顶部指标。 */
+export interface DispatchScreenKpis {
+  /** 在途事件数 */
+  inTransitCount: number
+  /** 可用救护车数 */
+  availableVehicleCount: number
+  /** 待派车任务数 */
+  pendingTaskCount: number
+}
+
+/** 大屏在途事件。 */
+export interface DispatchScreenEvent {
+  eventId: string
+  eventNo: string
+  status: ScreenEventStatus
+  riskLevel: ScreenRiskLevel | null
+  patientName: string | null
+  address: string | null
+  vehicleCode: string | null
+  plateNo: string | null
+  /** 预计到达剩余分钟数 */
+  etaMinutes: number | null
+  lastLocatedAt: string | null
+}
+
+/** 大屏救护车实时状态。 */
+export interface DispatchScreenVehicle {
+  vehicleId: string
+  vehicleCode: string
+  plateNo: string
+  status: ScreenVehicleStatus
+  online: boolean
+  longitude: number | null
+  latitude: number | null
+  locatedAt: string | null
+}
+
+/** 实时调度大屏轮询 · GET /v1/dispatch/screen。 */
+export interface DispatchScreen {
+  /** 服务端当前时间，用于大屏对时 */
+  serverTime: string
+  /** 与 120 系统最近同步时间 */
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+  kpis: DispatchScreenKpis
+  inTransitEvents: DispatchScreenEvent[]
+  vehicles: DispatchScreenVehicle[]
+}
+
+/** 调度任务创建 · POST /v1/dispatch/tasks 请求体；手工兜底 source 固定 MANUAL。 */
+export interface CreateDispatchTaskPayload {
+  source?: 'MANUAL'
+  /** 关联急救事件 ID */
+  eventId: number
+  /** 指派救护车 ID */
+  ambulanceId: number
+}
+
+/** 调度任务创建 · POST /v1/dispatch/tasks 返回。 */
+export interface CreatedDispatchTask {
+  id: string
+  taskNo: string
+  source: DispatchTaskSourceCode
+  eventId: string
+  ambulanceId: string
+  status: DispatchTaskStatusCode
+  syncStatus: DispatchSyncStatus
+  createdAt: string | null
+}
+
+/** 调度任务节点编码（ems_dispatch_node.node）。 */
+export type DispatchTaskNodeCode =
+  'ACCEPT' | 'DISPATCH' | 'ARRIVE_SCENE' | 'START_TRANSPORT' | 'ARRIVE_HOSPITAL' | 'COMPLETE'
+
+/** 调度任务节点时间。 */
+export interface DispatchTaskNode {
+  node: DispatchTaskNodeCode
+  occurredAt: string | null
+  operatorName: string | null
+}
+
+/** 调度任务执行人员。 */
+export interface DispatchTaskCrewMember {
+  name: string
+  role: string | null
+}
+
+/** 调度任务详情 · GET /v1/dispatch/tasks/{id}。 */
+export interface DispatchTaskDetail {
+  id: string
+  taskNo: string
+  extTaskNo: string | null
+  source: DispatchTaskSourceCode
+  status: DispatchTaskStatusCode
+  /** 当前状态中文名，由后端按状态枚举返回 */
+  currentStatusName: string
+  eventId: string | null
+  eventNo: string | null
+  ambulanceId: string | null
+  vehicleCode: string | null
+  plateNo: string | null
+  callTime: string | null
+  address: string | null
+  dispatcherName: string | null
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+  nodes: DispatchTaskNode[]
+  crew: DispatchTaskCrewMember[]
 }
 
 export interface VitalSign {
@@ -81,8 +247,16 @@ export interface VehicleTrackPoint {
   time: string
 }
 
+/** 车载设备 · 接口文档 4.5.6 */
 export interface VehicleDevice {
+  id: string
+  deviceCode: string
   name: string
   type: string
   online: boolean
+  /** 视频流地址（短时效），非视频设备为 null */
+  streamUrl: string | null
+  streamExpireAt: string | null
+  lastOnlineAt: string | null
+  syncStatus: 'OK' | 'FAILED'
 }
