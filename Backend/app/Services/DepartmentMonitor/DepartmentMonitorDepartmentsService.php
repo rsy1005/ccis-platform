@@ -27,14 +27,19 @@ use Illuminate\Support\Collection;
  */
 class DepartmentMonitorDepartmentsService
 {
+    public function __construct(
+        private readonly DepartmentMonitorScopeResolver $scopeResolver,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
     public function handle(DepartmentMonitorDepartmentsRequest $request): array
     {
+        $scope = $this->scopeResolver->resolve($request->input('orgId'), null);
         $pagination = $request->paginationData();
 
-        $paginator = $this->departmentQuery($request)
+        $paginator = $this->departmentQuery($request, $scope)
             ->paginate($pagination['pageSize'], ['*'], 'pageNum', $pagination['pageNum']);
 
         $result = PageResult::from($paginator);
@@ -44,16 +49,11 @@ class DepartmentMonitorDepartmentsService
     }
 
     /**
-     * 科室查询：启用科室 + orgId + 关键字（名称/编码）。
+     * 科室查询：统一作用域（启用、未软删、机构存在）+ 关键字（名称/编码）。
      */
-    private function departmentQuery(DepartmentMonitorDepartmentsRequest $request): Builder
+    private function departmentQuery(DepartmentMonitorDepartmentsRequest $request, DepartmentMonitorScope $scope): Builder
     {
-        $query = OrgDepartment::query()->where('status', 'ENABLED');
-
-        $orgId = $request->input('orgId');
-        if ($orgId !== null) {
-            $query->where('org_id', $orgId);
-        }
+        $query = $scope->departmentQuery();
 
         $pattern = LikePattern::contains($request->keyword());
         if ($pattern !== null) {
