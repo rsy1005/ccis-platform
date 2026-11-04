@@ -1,15 +1,37 @@
 <script setup lang="ts">
-import type { PrehospitalRecord } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
+import type {
+  PrehospitalRecordDetail,
+  PrehospitalRecordListItem,
+  RecordFormProgress,
+} from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import { computed, ref, watch } from 'vue'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
+import { fetchPrehospitalRecordDetail } from '@/shared/api/prehospital-record-api'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
-  records: PrehospitalRecord[]
+  records: PrehospitalRecordListItem[]
   loading: boolean
 }>()
 
-const selectedId = ref<number | null>(null)
+const PROGRESS_LABEL: Record<RecordFormProgress, string> = {
+  DRAFT: '草稿',
+  IN_PROGRESS: '填写中',
+  SUBMITTED: '已提交',
+}
+
+const RISK_LABEL: Record<string, string> = {
+  HIGH: '高风险',
+  MEDIUM: '中风险',
+  LOW: '低风险',
+}
+
+const selectedId = ref<string | null>(null)
+const detail = ref<PrehospitalRecordDetail | null>(null)
+const detailLoading = ref(false)
+/** 选中项快速切换时丢弃过期响应。 */
+let requestSeq = 0
 
 watch(
   () => props.records,
@@ -19,16 +41,95 @@ watch(
   { immediate: true },
 )
 
-const selected = computed(
+watch(selectedId, (id) => {
+  void loadDetail(id)
+})
+
+async function loadDetail(id: string | null) {
+  if (id === null) {
+    detail.value = null
+    return
+  }
+  const seq = ++requestSeq
+  detailLoading.value = true
+  detail.value = null
+  try {
+    const record = await fetchPrehospitalRecordDetail(id)
+    if (seq !== requestSeq) {
+      return
+    }
+    detail.value = record
+  } catch (error) {
+    if (seq !== requestSeq) {
+      return
+    }
+    detail.value = null
+    showActionError(error)
+  } finally {
+    if (seq === requestSeq) {
+      detailLoading.value = false
+    }
+  }
+}
+
+const selectedCard = computed(
   () => props.records.find((record) => record.id === selectedId.value) ?? null,
 )
 
-function select(record: PrehospitalRecord) {
+function select(record: PrehospitalRecordListItem) {
   selectedId.value = record.id
 }
 
-function dateTimeText(value: string) {
-  return formatDate(value, 'MM-DD HH:mm')
+function dateTimeText(value: string | null) {
+  return formatDate(value, 'MM-DD HH:mm') || '—'
+}
+
+function fullTimeText(value: string | null) {
+  return formatDate(value, 'YYYY-MM-DD HH:mm') || '—'
+}
+
+function text(value: string | null) {
+  return value || '—'
+}
+
+function groupText(items: string[]) {
+  return items.length > 0 ? items.join(' / ') : '—'
+}
+
+function vitalText() {
+  const vital = detail.value?.vitalSigns
+  if (!vital) {
+    return '—'
+  }
+  const parts: string[] = []
+  if (vital.temp !== null) {
+    parts.push(`T ${vital.temp}℃`)
+  }
+  if (vital.hr !== null) {
+    parts.push(`HR ${vital.hr} 次/分`)
+  }
+  if (vital.rr !== null) {
+    parts.push(`RR ${vital.rr} 次/分`)
+  }
+  if (vital.sbp !== null && vital.dbp !== null) {
+    parts.push(`BP ${vital.sbp}/${vital.dbp} mmHg`)
+  }
+  if (vital.spo2 !== null) {
+    parts.push(`SpO₂ ${vital.spo2}%`)
+  }
+  if (vital.oxygenTherapy !== null) {
+    parts.push(`吸氧：${vital.oxygenTherapy ? '是' : '否'}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : '—'
+}
+
+function newsText() {
+  const news = detail.value?.newsScore
+  if (!news) {
+    return '—'
+  }
+  const risk = news.riskLevel ? (RISK_LABEL[news.riskLevel] ?? news.riskLevel) : '—'
+  return `${news.totalScore} 分 · ${risk}`
 }
 </script>
 
@@ -45,77 +146,82 @@ function dateTimeText(value: string) {
             :class="{ 'is-active': record.id === selectedId }"
             @click="select(record)"
           >
-            <span class="record-card__time">{{ dateTimeText(record.attendedAt) }}</span>
-            <span class="record-card__complaint">{{ record.chiefComplaint }}</span>
+            <span class="record-card__time">{{ dateTimeText(record.occurredAt) }}</span>
+            <span class="record-card__complaint">{{ text(record.chiefComplaint) }}</span>
             <span class="record-card__meta">
-              {{ record.plateNo }} · 送至 {{ record.destination }}
+              {{ record.recordNo }} · {{ PROGRESS_LABEL[record.formProgress] }}
             </span>
           </button>
         </aside>
 
-        <article v-if="selected" class="record-detail">
+        <article v-if="selectedCard" v-loading="detailLoading" class="record-detail">
           <header class="record-detail__head">
-            <h3 class="record-detail__title">{{ selected.chiefComplaint }}</h3>
+            <h3 class="record-detail__title">{{ text(selectedCard.chiefComplaint) }}</h3>
             <dl class="record-detail__meta">
               <div>
+                <dt>病历编号</dt>
+                <dd>{{ text(selectedCard.recordNo) }}</dd>
+              </div>
+              <div>
+                <dt>病历类型</dt>
+                <dd>{{ text(selectedCard.recordType) }}</dd>
+              </div>
+              <div>
                 <dt>关联事件</dt>
-                <dd>{{ selected.eventNo }}</dd>
+                <dd>{{ text(selectedCard.eventId) }}</dd>
               </div>
               <div>
-                <dt>出车车辆</dt>
-                <dd>{{ selected.plateNo }}</dd>
-              </div>
-              <div>
-                <dt>随车人员</dt>
-                <dd>{{ selected.crewNames.join(' / ') }}</dd>
+                <dt>提交状态</dt>
+                <dd>{{ text(selectedCard.submitStatus) }}</dd>
               </div>
             </dl>
           </header>
 
           <dl class="record-detail__fields">
             <div class="field">
-              <dt>接诊时间</dt>
-              <dd>{{ formatDate(selected.attendedAt, 'YYYY-MM-DD HH:mm') }}</dd>
+              <dt>记录时间</dt>
+              <dd>{{ fullTimeText(selectedCard.occurredAt) }}</dd>
             </div>
             <div class="field">
-              <dt>事发地点</dt>
-              <dd>{{ selected.scene }}</dd>
+              <dt>表单进度</dt>
+              <dd>{{ PROGRESS_LABEL[selectedCard.formProgress] }}</dd>
             </div>
             <div class="field field--full">
               <dt>主诉</dt>
-              <dd>{{ selected.chiefComplaint }}</dd>
+              <dd>{{ text(detail?.chiefComplaint ?? selectedCard.chiefComplaint) }}</dd>
             </div>
             <div class="field field--full">
-              <dt>现病史</dt>
-              <dd>{{ selected.presentIllness }}</dd>
+              <dt>症状</dt>
+              <dd>{{ groupText(detail?.symptomGroup ?? []) }}</dd>
             </div>
             <div class="field field--full">
               <dt>既往史</dt>
-              <dd>{{ selected.pastHistory }}</dd>
+              <dd>{{ groupText(detail?.historyGroup ?? []) }}</dd>
             </div>
             <div class="field field--full">
               <dt>体格检查</dt>
-              <dd>{{ selected.physicalExam }}</dd>
+              <dd>{{ groupText(detail?.examGroup ?? []) }}</dd>
+            </div>
+            <div class="field field--full">
+              <dt>处置措施</dt>
+              <dd>{{ groupText(detail?.treatmentGroup ?? []) }}</dd>
+            </div>
+            <div class="field field--full">
+              <dt>诊疗经过</dt>
+              <dd>{{ text(detail?.course ?? null) }}</dd>
             </div>
             <div class="field field--full">
               <dt>现场生命体征</dt>
-              <dd class="record-detail__vitals">{{ selected.sceneVitals }}</dd>
-            </div>
-            <div class="field field--full">
-              <dt>救治经过</dt>
-              <dd>{{ selected.treatment }}</dd>
+              <dd class="record-detail__vitals">{{ vitalText() }}</dd>
             </div>
           </dl>
 
           <footer class="record-detail__handover">
             <span>
-              交接时间：<strong>{{ formatDate(selected.handoverAt, 'YYYY-MM-DD HH:mm') }}</strong>
+              NEWS 评分：<strong>{{ newsText() }}</strong>
             </span>
             <span>
-              送往机构：<strong>{{ selected.destination }}</strong>
-            </span>
-            <span>
-              交接医生：<strong>{{ selected.handoverDoctor }}</strong>
+              评估时间：<strong>{{ fullTimeText(detail?.newsScore?.calculatedAt ?? null) }}</strong>
             </span>
           </footer>
         </article>
@@ -189,6 +295,7 @@ function dateTimeText(value: string) {
 }
 
 .record-detail {
+  min-height: 240px;
   padding: var(--spacing-lg);
   background: var(--color-bg-muted);
   border-radius: var(--border-radius-lg);

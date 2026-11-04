@@ -60,9 +60,9 @@
 | 字段 | 类型 | 空 | 默认 | 说明 |
 |---|---|---|---|---|
 | id | bigint | N | | PK |
-| name | varchar(64) | N | | **页面权限码**（spatie 权限标识）：`模块:页面`，如 `dispatch:realtime`、`admin:videos` |
+| name | varchar(64) | N | | **页面权限码**（spatie 权限标识）：`模块:页面`，如 `dispatch:realtime`、`system:video` |
 | display_name | varchar(64) | N | | 页面名称 |
-| module | varchar(32) | N | | 一级模块 emergency / warning / critical / quality / dr / system |
+| module | varchar(32) | N | | 一级模块 dispatch / warning / quality / patient / bed / system（与权限码前缀一致，见 05 文档 4.5.1） |
 | route_path | varchar(200) | Y | | 前端路由，便于菜单渲染 |
 | sort_no | int | N | 0 | 排序 |
 | visible | bool | N | true | 是否在菜单展示 |
@@ -162,8 +162,8 @@ class User extends Authenticatable implements JWTSubject
 
 ## 四、权限码与角色编码规范
 
-1. **页面权限码**：`模块:页面`，全小写 snake_case，如 `dispatch:realtime`、`monitor:intervention`、`admin:videos`、`handover:export`。模块前缀与 `module` 列保持一致。
-2. **角色编码**：大写下划线，如 `ADMIN`、`EMERGENCY_DOCTOR`；预置 5 角色（管理员 / 调度员 / 急诊医生 / 接诊医生 / 护士）由种子固定。
+1. **页面权限码**：`模块:页面`，全小写 snake_case，如 `dispatch:realtime`、`warning:ledger`、`system:video`、`handover:export`。模块前缀与 `module` 列保持一致。
+2. **角色编码**：大写下划线，如 `ADMIN`、`DOCTOR`；预置 7 角色（系统管理员 ADMIN / 医务管理员 MEDICAL_ADMIN / 质控员 QC / 调度员 DISPATCHER / 医生 DOCTOR / 护士 NURSE / 只读访客 VIEWER）由种子固定。
 3. **guard_name 恒为 `api`**（与 `config/auth.php` 默认 guard 一致）。种子创建角色 / 权限时必须显式写 `'guard_name' => 'api'`——这是 spatie 接入唯一容易踩的坑，guard 不一致会在运行时抛 `PermissionDoesNotExist`。
 4. 页面权限目录**种子固定、接口只读**（`GET /api/v1/permissions/pages`），前端不提供增删；新增页面 = 新增种子记录 + 路由挂中间件，一个 PR 内完成。
 5. 已上线的权限码与角色编码**不允许改名**（spatie 以 name 做标识），废弃只能置 `visible=false` 或角色 `DISABLED`。
@@ -171,15 +171,15 @@ class User extends Authenticatable implements JWTSubject
 ## 五、种子数据规范
 
 - `PermissionPageSeeder`：页面权限目录全量种子（code/name/module/route/sort/visible），可重复执行（`updateOrCreate` by name）。
-- `RoleSeeder`：预置 5 角色 + 默认授权矩阵，用 `$role->syncPermissions($codes)` 写入。
+- `RoleSeeder`：预置 7 角色 + 默认授权矩阵，用 `$role->syncPermissions($codes)` 写入。
 - 种子执行完必须清权限缓存：`app(PermissionRegistrar::class)->forgetCachedPermissions()`（手写 SQL / Seeder 不会自动清缓存）。
 - 种子中所有创建调用必须带 `'guard_name' => 'api'`。
 
 ## 六、路由与中间件使用规范
 
 ```php
-Route::middleware(['auth:api', 'permission:admin:videos'])->group(function () {
-    Route::apiResource('videos', VideoController::class); // 上传/编辑/删除，权限码 admin:videos
+Route::middleware(['auth:api', 'permission:system:video'])->group(function () {
+    Route::apiResource('videos', VideoController::class); // 上传/编辑/删除，权限码 system:video
 });
 ```
 
