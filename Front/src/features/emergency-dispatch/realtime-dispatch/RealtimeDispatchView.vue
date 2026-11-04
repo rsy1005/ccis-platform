@@ -27,7 +27,6 @@ import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/co
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
 import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
-import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { isMockEnabled } from '@/utils/env'
@@ -254,18 +253,23 @@ function toggleSyncCutOff() {
 }
 
 async function handleManualCreate(form: ManualDispatchTaskForm) {
-  if (!syncCutOff.value || form.eventId === undefined || form.vehicleId === undefined) {
+  if (!syncCutOff.value || form.ambulanceId === undefined) {
     return
   }
+  const targetOrgId = form.targetOrgId.trim()
   manualSubmitting.value = true
   try {
     const task = await createDispatchTask({
       source: 'MANUAL',
-      eventId: form.eventId,
-      ambulanceId: String(form.vehicleId),
+      ambulanceId: form.ambulanceId,
+      extTaskNo: form.extTaskNo.trim(),
+      chiefComplaint: form.chiefComplaint.trim(),
+      address: form.address.trim(),
+      occurredAt: form.occurredAt,
+      ...(targetOrgId ? { targetOrgId } : {}),
     })
     manualVisible.value = false
-    selectedId.value = form.vehicleId
+    selectedId.value = Number(form.ambulanceId)
     ElMessage.success(`调度任务 ${task.taskNo} 已创建`)
     await Promise.all([refreshSnapshot(), refreshPendingTasks()])
   } catch (error) {

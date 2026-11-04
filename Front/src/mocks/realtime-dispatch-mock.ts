@@ -9,6 +9,9 @@ import type {
   DispatchTaskNode,
   DispatchTaskNodeCode,
   DispatchTaskStatusCode,
+  DispatchVehicleOption,
+  DispatchVehicleOptionQuery,
+  DispatchVehicleOptionResult,
   PendingDispatchTask,
   PendingDispatchTaskPage,
   PendingDispatchTaskQuery,
@@ -604,6 +607,47 @@ export async function mockFetchVehicleTrack(vehicleId: number): Promise<VehicleT
     })
   }
   return points
+}
+
+/** 演示用：派车车辆下拉 · GET /v1/dispatch/vehicle-options。 */
+export async function mockFetchVehicleOptions(
+  query: DispatchVehicleOptionQuery = {},
+): Promise<DispatchVehicleOptionResult> {
+  await mockDelay(200)
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), 200)
+  const keyword = query.keyword?.trim().toLowerCase() ?? ''
+  const matched = realtimeVehicles
+    .filter((vehicle) => vehicle.status === 'standby' && vehicle.online !== false)
+    .filter((vehicle) => {
+      if (!keyword) {
+        return true
+      }
+      return (
+        vehicle.plateNo.toLowerCase().includes(keyword) ||
+        vehicle.vehicleCode.toLowerCase().includes(keyword)
+      )
+    })
+    .sort((left, right) => left.plateNo.localeCompare(right.plateNo, 'zh-CN'))
+
+  const list: DispatchVehicleOption[] = matched.slice(0, limit).map((vehicle) => ({
+    id: String(vehicle.id),
+    vehicleCode: vehicle.vehicleCode,
+    plateNo: vehicle.plateNo,
+    vehicleType: null,
+    orgId: null,
+    orgName: vehicle.hospitalName,
+    status: 'STANDBY',
+    statusName: '待命',
+    online: true,
+    currentDriverName: vehicle.crewNames[0] ?? null,
+    crewNames: [...vehicle.crewNames],
+    lastLocatedAt: minutesAgoText(3),
+  }))
+
+  return {
+    total: matched.length,
+    list,
+  }
 }
 
 /** 演示用：手动补录调度任务（POST /v1/dispatch/tasks）。未传事件时按表单字段建一条本地任务。 */

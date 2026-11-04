@@ -53,20 +53,46 @@ export interface RealtimeDispatchSnapshot {
   channel: DispatchChannelState
 }
 
-/** 手动建单可选事件。字段来自事件列表，地址不在列表响应中。 */
-export interface ManualEventOption {
+/** 派车车辆下拉项 · GET /api/v1/dispatch/vehicle-options */
+export interface DispatchVehicleOption {
   id: string
-  eventNo: string
-  patientName: string | null
+  vehicleCode: string
+  plateNo: string
+  vehicleType: string | null
+  orgId: string | null
+  orgName: string | null
+  status: 'STANDBY'
+  statusName: string
+  online: boolean
+  currentDriverName: string | null
+  crewNames: string[]
+  lastLocatedAt: string | null
+}
+
+/** 派车车辆下拉查询参数 */
+export interface DispatchVehicleOptionQuery {
+  orgId?: string
+  keyword?: string
+  limit?: number
+}
+
+/** 派车车辆下拉响应 data */
+export interface DispatchVehicleOptionResult {
+  total: number
+  list: DispatchVehicleOption[]
+}
+
+/**
+ * 手动建单表单。按 01A 文档：不传 eventId，由创建任务接口同时建事件。
+ * 弹窗字段与提交字段对照见文档「前端字段映射」。
+ */
+export interface ManualDispatchTaskForm {
+  extTaskNo: string
+  ambulanceId: string | undefined
   chiefComplaint: string
   address: string
   occurredAt: string
-}
-
-/** 手动建单表单。必须选择已有事件和车辆。不选事件的自动建单暂不使用。 */
-export interface ManualDispatchTaskForm {
-  eventId: string | undefined
-  vehicleId: number | undefined
+  targetOrgId: string
 }
 
 /** 调度任务状态（与后端 DispatchTaskStatus 一致）。 */
@@ -177,30 +203,39 @@ export interface DispatchScreen {
 }
 
 /**
- * 调度任务创建 · POST /v1/dispatch/tasks。
- * 不传 eventId 时后端同时建事件，此时 extTaskNo、chiefComplaint、address、occurredAt 必填。
+ * 调度任务创建 · POST /v1/dispatch/tasks（01A §4.2）。
+ * 手动建单不传 eventId；extTaskNo、chiefComplaint、address、occurredAt 必填。
  */
 export interface CreateDispatchTaskPayload {
   source?: 'MANUAL' | 'EXT_120'
   eventId?: string
-  /** 指派救护车 ID。后端按整数校验，提交数字字符串。 */
   ambulanceId: string
   extTaskNo?: string
   chiefComplaint?: string
   address?: string
   occurredAt?: string
-  targetOrgId?: number
+  targetOrgId?: string
+  riskLevel?: ScreenRiskLevel
 }
 
-/** 调度任务创建 · POST /v1/dispatch/tasks 返回。 */
+/** 调度任务创建 · POST /v1/dispatch/tasks 返回。兼容现网 id/status 与 01A 的 taskId/taskStatus。 */
 export interface CreatedDispatchTask {
-  id: string
+  id?: string
+  taskId?: string
   taskNo: string
   source: DispatchTaskSourceCode
+  extTaskNo?: string | null
   eventId: string
+  eventNo?: string
+  eventStatus?: string
+  eventCreated?: boolean
   ambulanceId: string
-  status: DispatchTaskStatusCode
-  syncStatus: DispatchSyncStatus
+  vehicleCode?: string
+  plateNo?: string
+  status?: DispatchTaskStatusCode
+  taskStatus?: DispatchTaskStatusCode
+  syncStatus?: DispatchSyncStatus
+  dispatchedAt?: string | null
   createdAt: string | null
 }
 
