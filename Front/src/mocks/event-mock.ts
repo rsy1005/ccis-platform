@@ -282,6 +282,7 @@ function findEvent(id: number): EventRow {
   return event
 }
 
+/** 演示数据：仍供 GIS 大屏等本地演示页复用。 */
 export async function mockEventList(): Promise<EventRow[]> {
   await mockDelay(350)
   return events.map(clone)

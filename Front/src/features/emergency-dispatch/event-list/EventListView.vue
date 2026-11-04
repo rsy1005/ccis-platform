@@ -6,13 +6,15 @@ import type {
   EventListStats,
   EventListStatus,
   EventListTriageLevel,
+  EventStatusAction,
 } from '@/features/emergency-dispatch/event-list/types/event'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref } from 'vue'
 import { useTable } from '@/composables/useTable'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
-import { fetchEventList } from '@/shared/api/event-api'
+import { advanceEventStatus, fetchEventListPage } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
 
@@ -64,6 +66,16 @@ const STATUS_STEP: Record<EventListStatus, number> = {
   CLOSED: 4,
 }
 
+/** 当前状态对应的下一个推进动作，CLOSED 为终态 */
+const NEXT_ACTION: Record<EventListStatus, EventStatusAction | null> = {
+  ACCEPTED: 'DISPATCH',
+  DISPATCHED: 'ARRIVE_SCENE',
+  ON_SCENE: 'START_TRANSPORT',
+  TRANSPORTING: 'ARRIVE_HOSPITAL',
+  ARRIVED: 'CLOSE',
+  CLOSED: null,
+}
+
 const stats = ref<EventListStats>({
   inProgressCount: 0,
   pendingDispatchCount: 0,
@@ -71,6 +83,7 @@ const stats = ref<EventListStats>({
 })
 const updatedAt = ref(formatDate(new Date(), 'YYYY-MM-DD HH:mm'))
 const createVisible = ref(false)
+const advancingId = ref<string | null>(null)
 
 const {
   loading,
@@ -88,7 +101,7 @@ const {
 } = useTable<EventListItem, EventListQuery>({
   defaultQuery: { keyword: '', status: '', riskLevel: '' },
   fetchFn: async (params) => {
-    const page = await fetchEventList(params)
+    const page = await fetchEventListPage(params)
     stats.value = page.stats
     updatedAt.value = formatDate(new Date(), 'YYYY-MM-DD HH:mm')
     return page
@@ -111,6 +124,10 @@ function stageIndex(row: EventListItem) {
   return STATUS_STEP[row.status]
 }
 
+function nextAction(row: EventListItem) {
+  return NEXT_ACTION[row.status]
+}
+
 function dateText(value: string) {
   return formatDate(value, 'YYYY-MM-DD')
 }
@@ -126,6 +143,34 @@ function handleCreate() {
 async function handleCreated() {
   ElMessage.success('新增急救事件成功（演示）')
   await refresh()
+}
+
+async function handleAdvance(row: EventListItem) {
+  const action = NEXT_ACTION[row.status]
+  if (!action || advancingId.value !== null) {
+    return
+  }
+  if (action === 'CLOSE') {
+    try {
+      await ElMessageBox.confirm(
+        `确认关闭事件「${row.eventNo}」？关闭后不再允许状态推进。`,
+        '关闭事件',
+        { confirmButtonText: '确认关闭', cancelButtonText: '取消', type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  advancingId.value = row.id
+  try {
+    await advanceEventStatus(row.id, action)
+    ElMessage.success('状态推进成功')
+    await refresh()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    advancingId.value = null
+  }
 }
 </script>
 
@@ -195,8 +240,9 @@ async function handleCreated() {
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="chiefComplaint" label="主诉" min-width="140" />
-        <el-table-column prop="targetOrgName" label="目标机构" min-width="130" />
+        <el-table-column prop="chiefComplaint" label="主诉/拟诊" min-width="140" />
+        <el-table-column prop="address" label="现场地址" min-width="105" />
+        <el-table-column prop="targetOrgName" label="受理机构" min-width="130" />
         <el-table-column label="分诊" width="76">
           <template #default="{ row }">
             <span class="pill" :class="`pill--${triageMeta(row).tone}`">
@@ -237,11 +283,9 @@ async function handleCreated() {
         </el-table-column>
         <el-table-column label="患者" min-width="120">
           <template #default="{ row }">
-            <div v-if="row.patient" class="cell-stack">
-              <span>{{ row.patient.name }}</span>
-              <span v-if="row.patient.patientNo" class="cell-stack__sub">
-                {{ row.patient.patientNo }}
-              </span>
+            <div v-if="row.patientName" class="cell-stack">
+              <span>{{ row.patientName }}</span>
+              <span v-if="row.patientNo" class="cell-stack__sub">{{ row.patientNo }}</span>
             </div>
             <span v-else class="is-empty">—</span>
           </template>
@@ -319,6 +363,8 @@ async function handleCreated() {
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleCreated" />
+    <EventDetailDrawer v-model="detailVisible" :event-id="detailId" />
+    <EventEditDialog v-model="editVisible" :row="currentRow" @updated="handleUpdated" />
   </section>
 </template>
 

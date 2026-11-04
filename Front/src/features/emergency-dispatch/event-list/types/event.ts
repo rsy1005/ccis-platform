@@ -58,3 +58,80 @@ export interface TreatmentPlan {
   accessTypes: string[]
   steps: TreatmentPlanStep[]
 }
+
+/** 4.1.1 急救事件列表查询：事件状态（接口枚举，含处置阶段与关闭） */
+export type EventListStatus =
+  'ACCEPTED' | 'DISPATCHED' | 'ON_SCENE' | 'TRANSPORTING' | 'ARRIVED' | 'CLOSED'
+
+/** 4.1.1 急救事件列表查询：风险等级 */
+export type EventListRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW'
+
+/** 4.1.1 急救事件列表查询：预检分级 */
+export type EventListTriageLevel = 'I' | 'II' | 'III' | 'IV'
+
+/** 4.1.1 急救事件列表查询：患者性别 */
+export type PatientGender = 'MALE' | 'FEMALE' | 'UNKNOWN'
+
+/** 4.1.1 急救事件列表查询：绑定患者摘要 */
+export interface EventPatientSummary {
+  id: string
+  patientNo: string
+  name: string
+  gender: PatientGender
+  age: number
+  stage: EventListStatus
+}
+
+/** 4.1.1 急救事件列表查询：列表项 */
+export interface EventListItem {
+  id: string
+  eventNo: string
+  status: EventListStatus
+  riskLevel: EventListRiskLevel
+  triageLevel: EventListTriageLevel
+  chiefComplaint: string
+  callTime: string
+  targetOrgId: string
+  targetOrgName: string
+  patient: EventPatientSummary | null
+}
+
+/** 4.1.1 急救事件列表查询：统计随列表返回 */
+export interface EventListStats {
+  inProgressCount: number
+  pendingDispatchCount: number
+  closedTodayCount: number
+}
+
+/** 4.1.1 急救事件列表查询：响应 data */
+export interface EventListPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  stats: EventListStats
+  list: EventListItem[]
+}
+
+/** 4.1.1 急救事件列表查询：请求筛选条件 */
+export interface EventListQuery {
+  riskLevel?: EventListRiskLevel | ''
+  status?: EventListStatus | ''
+  targetOrgId?: string
+  taskNo?: string
+  keyword?: string
+}
+
+/** 4.1.4 事件状态推进：动作枚举 */
+export type EventStatusAction =
+  'ACCEPT' | 'DISPATCH' | 'ARRIVE_SCENE' | 'START_TRANSPORT' | 'ARRIVE_HOSPITAL' | 'CLOSE'
+
+/** 4.1.4 事件状态推进：响应 data */
+export interface EventStatusAdvanceResult {
+  id: string
+  eventNo: string
+  action: EventStatusAction
+  status: EventListStatus
+  dispatchedAt: string | null
+  version: number
+  updatedAt: string
+}

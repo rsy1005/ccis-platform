@@ -1,8 +1,13 @@
 import type {
+  EventListPage,
+  EventListQuery,
   EventRow,
+  EventStatusAction,
+  EventStatusAdvanceResult,
   EventUpdatePayload,
   TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
+import type { PageQuery } from '@/shared/types/page-result'
 import {
   mockAdvanceEventStage,
   mockCloseEvent,
@@ -12,14 +17,45 @@ import {
   mockUpdateEvent,
   mockVoidEvent,
 } from '@/mocks/event-mock'
+import { httpGet, httpPost } from '@/utils/request'
 
-export type { EventRow, TreatmentPlan }
+export type {
+  EventListPage,
+  EventListQuery,
+  EventListStats,
+  EventRow,
+  TreatmentPlan,
+} from '@/features/emergency-dispatch/event-list/types/event'
 
-/** 事件列表演示环境统一使用本地 mock，不发起真实网络请求。 */
-
-/** 事件列表 · GET /dispatch/events */
+/** 事件列表（本地演示数据）：GIS 大屏等尚未对接接口的页面使用。 */
 export function fetchEventList(): Promise<EventRow[]> {
   return mockEventList()
+}
+
+/** 事件列表 · GET /api/v1/events（接口文档 4.1.1） */
+export function fetchEventListPage(params: EventListQuery & PageQuery): Promise<EventListPage> {
+  const keyword = params.keyword?.trim()
+  return httpGet<EventListPage>('/v1/events', {
+    params: {
+      pageNum: params.pageNum,
+      pageSize: params.pageSize,
+      ...(params.riskLevel ? { riskLevel: params.riskLevel } : {}),
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.targetOrgId ? { targetOrgId: params.targetOrgId } : {}),
+      ...(params.taskNo ? { taskNo: params.taskNo } : {}),
+      ...(keyword ? { keyword } : {}),
+    },
+  })
+}
+
+/** 事件状态推进 · POST /api/v1/events/{id}/status（接口文档 4.1.4） */
+export function advanceEventStatus(
+  id: string,
+  action: EventStatusAction,
+): Promise<EventStatusAdvanceResult> {
+  return httpPost<EventStatusAdvanceResult>(`/v1/events/${encodeURIComponent(id)}/status`, {
+    action,
+  })
 }
 
 /** 事件详情 · GET /dispatch/events/{id} */
