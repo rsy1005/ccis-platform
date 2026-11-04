@@ -1,6 +1,7 @@
 import type {
   RegisterForm,
-  RegisterResult,
+  SceneRegistrationPayload,
+  SceneRegistrationResult,
 } from '@/features/emergency-dispatch/patient-register/types/registration'
 import { createTemporaryPatientNo } from '@/features/emergency-dispatch/patient-register/utils/temporary-patient-no'
 import { mockDelay } from '@/mocks/mock-delay'
@@ -105,31 +106,73 @@ function buildChiefComplaint(form: RegisterForm) {
   return note ? note.slice(0, 40) : '待补充主诉'
 }
 
-export async function mockRegisterPatient(form: RegisterForm): Promise<RegisterResult> {
+/**
+ * 现场登记建档 · POST /v1/registrations。
+ * demoForm 只用于让演示患者列表带上页面录入的症状/体征，正式请求不会携带。
+ */
+export async function mockSceneRegistration(
+  payload: SceneRegistrationPayload,
+  demoForm?: RegisterForm,
+): Promise<SceneRegistrationResult> {
   // 断网演示时延长等待，便于观察「待同步」状态。
   await mockDelay(isMockOffline() ? 1200 : 400)
   if (isMockOffline()) {
     throw new Error('网络不可用，请检查网络后重试')
   }
-  const isTemporary = form.patientType === 'temporary'
-  // 临时患者直接使用系统生成的编号，不需要用户填写姓名。
-  const patientNo = isTemporary
-    ? form.temporaryNo || createTemporaryPatientNo()
-    : nextFormalPatientNo()
+
+  const patientType = payload.patientType ?? 'FORMAL'
+  const isTemporary = patientType === 'TEMP'
+  if (!isTemporary && !payload.name?.trim()) {
+    throw new Error('正式患者姓名不能为空')
+  }
+
+  // 临时编号由服务端发号；回传的编号已被占用时以新生成值为准。
+  const tempNo = isTemporary ? payload.tempNo || createTemporaryPatientNo() : null
+  const name = isTemporary
+    ? payload.name?.trim() || `无名氏${(tempNo ?? '').slice(-4)}`
+    : (payload.name ?? '').trim()
+  const patientNo = nextFormalPatientNo()
+  const gender = payload.gender ?? 'UNKNOWN'
+  const patientGender = gender === 'FEMALE' ? 'female' : 'male'
+
   const row = createRegisteredPatient({
     patientNo,
-    name: isTemporary ? '临时患者' : form.name.trim(),
-    gender: form.gender,
-    age: form.age ?? 0,
-    phone: form.phone.trim(),
-    organizationName: form.organizationName.trim(),
-    departmentName: form.departmentName.trim(),
-    chiefComplaint: buildChiefComplaint(form),
-    symptoms: [...form.symptoms],
-    note: form.note.trim(),
-    vitalSigns: { ...form.vitalSigns },
+    name,
+    gender: patientGender,
+    age: payload.age ?? 0,
+    phone: payload.phone ?? '',
+    organizationName: demoForm?.organizationName.trim() ?? '',
+    departmentName: demoForm?.departmentName.trim() ?? '',
+    chiefComplaint: demoForm ? buildChiefComplaint(demoForm) : '待补充主诉',
+    symptoms: demoForm ? [...demoForm.symptoms] : [],
+    note: demoForm?.note.trim() ?? '',
+    vitalSigns: { ...(demoForm?.vitalSigns ?? {}) },
   })
-  return { patientNo: row.patientNo, name: row.name }
+
+  return {
+    id: String(row.id + 50000),
+    patientNo,
+    tempNo,
+    identityStatus: isTemporary ? 'PENDING' : 'FORMAL',
+    name,
+    patientType,
+    gender,
+    age: payload.age ?? null,
+    ageUnit: payload.ageUnit ?? 'YEAR',
+    phone: payload.phone ?? null,
+    source: payload.source ?? 'MANUAL',
+    eventId: payload.eventId ?? null,
+    stage: 'PENDING',
+    version: 0,
+    createdAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
+    registration: {
+      id: String(row.id + 60000),
+      registrationNo: `REG-${formatDate(new Date(), 'YYYYMMDD')}-${String(row.id).padStart(3, '0')}`,
+      channel: 'SCENE',
+      status: 'DRAFT',
+      checkStatus: 'UNCHECKED',
+    },
+  }
 }
 
 /** 演示环境只模拟发送结果，不会真实触达短信通道。 */

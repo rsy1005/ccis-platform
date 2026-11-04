@@ -13,12 +13,12 @@ export interface EventCloseResult {
 }
 
 /** 事件关闭 · POST /api/v1/events/{id}/close；mock 开启时返回本地演示数据。 */
-export async function closeEvent(id: number): Promise<EventCloseResult> {
+export async function closeEvent(id: number | string): Promise<EventCloseResult> {
   if (!isMockEnabled()) {
     return httpPost<EventCloseResult>(`/v1/events/${id}/close`)
   }
 
-  const row = await mockCloseEvent(id)
+  const row = await mockCloseEvent(Number(id))
   const closedAt = row.timeline.at(-1)?.occurredAt ?? new Date().toISOString()
   return {
     id: String(row.id),

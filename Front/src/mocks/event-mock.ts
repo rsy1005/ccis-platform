@@ -1,4 +1,5 @@
 import type {
+  EventDeleteResult,
   EventDetail,
   EventDetailRiskLevel,
   EventDetailStatus,
@@ -286,6 +287,7 @@ function findEvent(id: number): EventRow {
   return event
 }
 
+/** 演示数据：仍供 GIS 大屏等本地演示页复用。 */
 export async function mockEventList(): Promise<EventRow[]> {
   await mockDelay(350)
   return events.map(clone)
@@ -407,11 +409,11 @@ export async function mockCloseEvent(id: number): Promise<EventRow> {
   return clone(event)
 }
 
-/** 作废事件（软删除，保留痕迹）。 */
-export async function mockVoidEvent(id: number): Promise<EventRow> {
+/** 作废事件（软删除，保留痕迹）· DELETE /events/{id}。 */
+export async function mockVoidEvent(id: number): Promise<EventDeleteResult> {
   await mockDelay(250)
   const event = findEvent(id)
   event.status = 'voided'
   event.timeline = [...event.timeline, node('voided', '作废事件', new Date().toISOString())]
-  return clone(event)
+  return { id: String(event.id), deleted: true }
 }

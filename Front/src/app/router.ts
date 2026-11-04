@@ -16,8 +16,8 @@ const routes: RouteRecordRaw[] = [
   // 主应用路由
   {
     path: '/',
-    component: () => import('@/app/layouts/AdminLayout.vue'),
-    redirect: '/dispatch',
+    component: () => import('@/features/auth/LoginView.vue'),
+    redirect: '/login',
     children: [
       // 智慧急救调度
       {

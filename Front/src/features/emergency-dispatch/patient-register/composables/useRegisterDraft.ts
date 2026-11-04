@@ -2,7 +2,10 @@ import type {
   RegisterDraft,
   RegisterDraftStatus,
   RegisterForm,
+  RegisterGender,
   RegisterResult,
+  SceneGender,
+  SceneRegistrationPayload,
 } from '@/features/emergency-dispatch/patient-register/types/registration'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -12,8 +15,31 @@ import {
   readRegisterDraft,
   writeRegisterDraft,
 } from '@/features/emergency-dispatch/patient-register/utils/register-draft-storage'
-import { mockRegisterPatient } from '@/mocks/patient-register-mock'
+import { registerScenePatient } from '@/shared/api/registration-api'
 import { formatDate } from '@/utils/format-date'
+
+const GENDER_BY_FORM: Record<RegisterGender, SceneGender> = {
+  male: 'MALE',
+  female: 'FEMALE',
+}
+
+/** 表单值映射为现场登记建档接口字段；症状、体征等临床信息不在该接口采集。 */
+function toScenePayload(source: RegisterForm): SceneRegistrationPayload {
+  const isTemporary = source.patientType === 'temporary'
+  const name = source.name.trim()
+  const phone = source.phone.trim()
+
+  return {
+    name: name || undefined,
+    tempNo: isTemporary ? source.temporaryNo || undefined : undefined,
+    patientType: isTemporary ? 'TEMP' : 'FORMAL',
+    gender: GENDER_BY_FORM[source.gender],
+    age: source.age,
+    ageUnit: 'YEAR',
+    phone: phone || undefined,
+    source: 'MANUAL',
+  }
+}
 
 interface RegisterDraftHooks {
   /** 草稿内容写入表单后触发，视图可在此清理校验提示。 */
@@ -153,7 +179,12 @@ export function useRegisterDraft(form: RegisterForm, hooks: RegisterDraftHooks =
     stampVitalSigns()
     await stageDraft('pending')
     try {
-      const result = await mockRegisterPatient(form)
+      const result = await registerScenePatient(toScenePayload(form), form)
+      // 服务端重新生成临时编号时，提示用户并同步到表单。
+      if (result.tempNoReassigned && result.tempNo) {
+        form.temporaryNo = result.tempNo
+        ElMessage.warning(`临时编号已被占用，已重新生成：${result.tempNo}`)
+      }
       draft.value = null
       restored.value = false
       try {
@@ -161,8 +192,9 @@ export function useRegisterDraft(form: RegisterForm, hooks: RegisterDraftHooks =
       } catch {
         // 本机存储不可用时只清理内存状态
       }
-      hooks.onSubmitted?.(result)
-      return result
+      const submitted: RegisterResult = { patientNo: result.patientNo, name: result.name }
+      hooks.onSubmitted?.(submitted)
+      return submitted
     } catch (error) {
       const message =
         error instanceof Error && error.message ? error.message : '同步失败，请稍后重试'

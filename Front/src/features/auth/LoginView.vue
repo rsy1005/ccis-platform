@@ -8,7 +8,7 @@ import { useRequest } from '@/composables/useRequest'
 import { REMEMBERED_ACCOUNT_KEY } from '@/constants/app'
 import { requiredText } from '@/constants/validation'
 import { loginApi } from '@/shared/api/auth-api'
-import { getFieldErrors } from '@/utils/request'
+import { getErrorMessage, getFieldErrors } from '@/utils/request'
 import { safeRedirect } from '@/utils/safe-redirect'
 
 interface LoginForm {
@@ -80,7 +80,7 @@ async function handleSubmit() {
     serverErrors.loginName = fields.loginName ?? ''
     serverErrors.password = fields.password ?? ''
     if (!serverErrors.loginName && !serverErrors.password) {
-      loginError.value = '当前状态下无法执行此操作。'
+      loginError.value = getErrorMessage(error, '登录失败，请稍后重试。')
     }
   }
 }
