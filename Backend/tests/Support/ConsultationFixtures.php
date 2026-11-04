@@ -80,16 +80,22 @@ trait ConsultationFixtures
 
     /**
      * @param  array<int, int>  $userIds
+     * @param  array<string, mixed>  $attributes  额外列（如 shift_type）
      */
-    protected function makeShift(SysDutyQueue $queue, array $userIds, ?Carbon $startAt = null, ?Carbon $endAt = null): SysDutyShift
-    {
-        return SysDutyShift::query()->create([
+    protected function makeShift(
+        SysDutyQueue $queue,
+        array $userIds,
+        ?Carbon $startAt = null,
+        ?Carbon $endAt = null,
+        array $attributes = []
+    ): SysDutyShift {
+        return SysDutyShift::query()->create(array_merge([
             'queue_id' => $queue->id,
             'shift_type' => 'FULL',
             'start_at' => $startAt ?? Carbon::now()->subHour(),
             'end_at' => $endAt ?? Carbon::now()->addHour(),
             'user_ids' => $userIds,
-        ]);
+        ], $attributes));
     }
 
     /**
