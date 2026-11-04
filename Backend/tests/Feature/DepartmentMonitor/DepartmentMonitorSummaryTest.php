@@ -176,4 +176,68 @@ class DepartmentMonitorSummaryTest extends TestCase
         $this->assertSame(1, $data['inBedCount']);
         $this->assertSame(1, $data['pendingWarningCount']);
     }
+
+    public function test_unknown_org_is_rejected(): void
+    {
+        $response = $this->getJson(self::URI.'?orgId=999999', $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_unknown_dept_is_rejected(): void
+    {
+        $response = $this->getJson(self::URI.'?deptId=999999', $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_disabled_dept_is_rejected(): void
+    {
+        $org = OrgOrganization::factory()->create();
+        $dept = OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'DISABLED']);
+
+        $response = $this->getJson(self::URI.'?deptId='.$dept->id, $this->authHeaders());
+
+        $response->assertStatus(404);
+        $response->assertJsonPath('code', 30001);
+    }
+
+    public function test_dept_must_belong_to_selected_org(): void
+    {
+        $orgA = OrgOrganization::factory()->create();
+        $orgB = OrgOrganization::factory()->create();
+        $deptB = OrgDepartment::factory()->create(['org_id' => $orgB->id]);
+
+        $response = $this->getJson(
+            self::URI.'?orgId='.$orgA->id.'&deptId='.$deptB->id,
+            $this->authHeaders()
+        );
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('code', 10001);
+    }
+
+    public function test_global_metrics_only_count_enabled_departments(): void
+    {
+        $org = OrgOrganization::factory()->create();
+        OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'ENABLED']);
+        $disabledDept = OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'DISABLED']);
+        $patient = PatPatient::factory()->create();
+
+        BedAdmission::factory()->create([
+            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $disabledDept->id,
+        ]);
+        WrnWarning::factory()->forPatient($patient->id, $org->id, $disabledDept->id)
+            ->create(['status' => WarningStatus::PENDING->value]);
+
+        $response = $this->getJson(self::URI, $this->authHeaders());
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+        $this->assertSame(1, $data['deptCount']);
+        $this->assertSame(0, $data['inBedCount']);
+        $this->assertSame(0, $data['pendingWarningCount']);
+    }
 }

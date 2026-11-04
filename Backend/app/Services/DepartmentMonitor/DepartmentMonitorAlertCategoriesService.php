@@ -46,7 +46,10 @@ class DepartmentMonitorAlertCategoriesService
         WarningStatus::PROCESSING,
     ];
 
-    public function __construct(private readonly WarningPeriodResolver $periodResolver) {}
+    public function __construct(
+        private readonly WarningPeriodResolver $periodResolver,
+        private readonly DepartmentMonitorScopeResolver $scopeResolver,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -58,34 +61,34 @@ class DepartmentMonitorAlertCategoriesService
             $request->input('startDate'),
             $request->input('endDate'),
         );
-        $orgId = $request->input('orgId');
-        $deptId = $request->input('deptId');
+        $scope = $this->scopeResolver->resolve(
+            $request->input('orgId'),
+            $request->input('deptId'),
+        );
 
-        $window = $this->window($orgId, $deptId, $period);
+        $window = $this->window($scope, $period);
         $counts = $this->countsByCategory($window);
 
         return [
             'list' => $this->buildList($window, $counts),
             'total' => count(self::DISPLAY_CATEGORIES),
-            'updatedAt' => $this->updatedAt($orgId, $deptId),
+            'updatedAt' => $this->updatedAt($scope),
         ];
     }
 
     /**
-     * 统计窗口：机构/科室 + 触发时间区间。
+     * 统计窗口：统一作用域（机构/有效科室）+ 触发时间区间。
      */
-    private function window(?string $orgId, ?string $deptId, WarningPeriod $period): Builder
+    private function window(DepartmentMonitorScope $scope, WarningPeriod $period): Builder
     {
-        return WrnWarning::query()
-            ->when($orgId !== null, fn (Builder $q) => $q->where('org_id', $orgId))
-            ->when($deptId !== null, fn (Builder $q) => $q->where('dept_id', $deptId))
+        return $scope->apply(WrnWarning::query())
             ->whereBetween('triggered_at', [$period->start, $period->end]);
     }
 
     /**
      * 按分类聚合计数，键为分类字符串值。
      *
-     * @return Collection<string, array{total: int, handled: int, pending: int, criticalPending: int}>
+     * @return Collection<string, array{total: int, handled: int, pending: int, critical_pending: int}>
      */
     private function countsByCategory(Builder $window): Collection
     {
@@ -110,7 +113,7 @@ class DepartmentMonitorAlertCategoriesService
     }
 
     /**
-     * @param  Collection<string, array{total: int, handled: int, pending: int, criticalPending: int}>  $counts
+     * @param  Collection<string, array{total: int, handled: int, pending: int, critical_pending: int}>  $counts
      * @return array<int, array<string, mixed>>
      */
     private function buildList(Builder $window, Collection $counts): array
@@ -122,12 +125,12 @@ class DepartmentMonitorAlertCategoriesService
     }
 
     /**
-     * @param  Collection<string, array{total: int, handled: int, pending: int, criticalPending: int}>  $counts
+     * @param  Collection<string, array{total: int, handled: int, pending: int, critical_pending: int}>  $counts
      * @return array<string, mixed>
      */
     private function buildItem(Builder $window, Collection $counts, WarningCategory $category): array
     {
-        $row = $counts->get($category->value) ?? ['total' => 0, 'handled' => 0, 'pending' => 0, 'criticalPending' => 0];
+        $row = $counts->get($category->value) ?? ['total' => 0, 'handled' => 0, 'pending' => 0, 'critical_pending' => 0];
 
         $pending = (int) $row['pending'];
 
@@ -137,7 +140,7 @@ class DepartmentMonitorAlertCategoriesService
             'total' => (int) $row['total'],
             'handled' => (int) $row['handled'],
             'pending' => $pending,
-            'pendingTone' => $this->pendingTone($pending, (int) $row['criticalPending']),
+            'pendingTone' => $this->pendingTone($pending, (int) $row['critical_pending']),
             'note' => $pending > 0 ? $this->latestPendingNote($window, $category) : null,
         ];
     }
@@ -203,14 +206,11 @@ class DepartmentMonitorAlertCategoriesService
     }
 
     /**
-     * 数据更新时间：取范围内最后一次变更，无数据取当前时间（同预警总览口径）。
+     * 数据更新时间：取作用域内最后一次变更，无数据取当前时间（同预警总览口径）。
      */
-    private function updatedAt(?string $orgId, ?string $deptId): string
+    private function updatedAt(DepartmentMonitorScope $scope): string
     {
-        $max = WrnWarning::query()
-            ->when($orgId !== null, fn (Builder $q) => $q->where('org_id', $orgId))
-            ->when($deptId !== null, fn (Builder $q) => $q->where('dept_id', $deptId))
-            ->max('updated_at');
+        $max = $scope->apply(WrnWarning::query())->max('updated_at');
 
         return Carbon::parse($max ?? now())->format('Y-m-d H:i:s');
     }
