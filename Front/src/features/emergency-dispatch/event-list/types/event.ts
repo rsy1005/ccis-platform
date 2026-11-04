@@ -188,7 +188,7 @@ export interface EventListItem {
   eventNo: string
   status: EventListStatus
   riskLevel: EventListRiskLevel
-  triageLevel: EventListTriageLevel
+  triageLevel: EventListTriageLevel | null
   chiefComplaint: string
   callTime: string
   targetOrgId: string | null

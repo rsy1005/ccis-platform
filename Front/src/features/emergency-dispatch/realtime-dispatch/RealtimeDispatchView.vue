@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { AmbulanceStatus } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
-import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   DispatchChannelState,
   DispatchSyncStatus,
   DispatchTask,
   DispatchTaskStatusCode,
   ManualDispatchTaskForm,
+  ManualEventOption,
   PendingDispatchTask,
   RealtimeVehicle,
   StatusTone,
@@ -28,7 +28,7 @@ import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/co
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
 import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
-import { fetchEventList } from '@/shared/api/event-api'
+import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { isMockEnabled } from '@/utils/env'
@@ -98,7 +98,7 @@ const cabinVehicle = ref<RealtimeVehicle | null>(null)
 const manualVisible = ref(false)
 const manualSubmitting = ref(false)
 /** 手动建单可选事件：仅未关闭/未作废的事件。 */
-const eventOptions = ref<EventRow[]>([])
+const eventOptions = ref<ManualEventOption[]>([])
 const taskDetailVisible = ref(false)
 /** 详情弹窗按任务主键拉取 GET /v1/dispatch/tasks/{id}。 */
 const detailTaskId = ref<string | number | null>(null)
@@ -255,8 +255,17 @@ function toggleChannelDemo() {
 /** 打开手动建单时拉取未关闭事件，作为任务的关联对象。 */
 async function loadEventOptions() {
   try {
-    const list = await fetchEventList()
-    eventOptions.value = list.filter((event) => event.status === 'ongoing')
+    const page = await fetchEventListPage({ pageNum: 1, pageSize: 100 })
+    eventOptions.value = page.list
+      .filter((event) => event.status !== 'CLOSED')
+      .map((event) => ({
+        id: event.id,
+        eventNo: event.eventNo,
+        patientName: event.patient?.name ?? null,
+        chiefComplaint: event.chiefComplaint,
+        address: '',
+        occurredAt: event.callTime,
+      }))
   } catch (error) {
     showActionError(error)
   }

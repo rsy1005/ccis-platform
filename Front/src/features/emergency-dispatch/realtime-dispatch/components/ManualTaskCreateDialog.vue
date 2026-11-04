@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
-import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   ManualDispatchTaskForm,
+  ManualEventOption,
   RealtimeVehicle,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -10,13 +10,13 @@ import { requiredSelect } from '@/constants/validation'
 import { formatDate } from '@/utils/format-date'
 
 interface ManualTaskForm {
-  eventId: number | undefined
+  eventId: string | undefined
   vehicleId: number | undefined
 }
 
 const props = defineProps<{
   modelValue: boolean
-  events: EventRow[]
+  events: ManualEventOption[]
   vehicles: RealtimeVehicle[]
   submitting: boolean
 }>()
