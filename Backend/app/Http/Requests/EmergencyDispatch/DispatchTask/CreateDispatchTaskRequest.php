@@ -3,6 +3,7 @@
 namespace App\Http\Requests\EmergencyDispatch\DispatchTask;
 
 use App\Http\Requests\BaseRequest;
+use App\Enums\Ems\RiskLevel;
 use Illuminate\Validation\Rule;
 
 /**
@@ -42,6 +43,7 @@ class CreateDispatchTaskRequest extends BaseRequest
                 'min:1',
                 Rule::exists('org_organization', 'id')->whereNull('deleted_at'),
             ],
+            'riskLevel' => ['nullable', Rule::in(RiskLevel::values())],
         ];
     }
 
@@ -61,6 +63,7 @@ class CreateDispatchTaskRequest extends BaseRequest
             'occurredAt.required_without' => '自动创建事件时，事发时间不能为空',
             'occurredAt.date_format' => '事发时间格式应为 YYYY-MM-DD HH:MM:SS',
             'targetOrgId.exists' => '送往医院不存在',
+            'riskLevel.in' => '事件等级只能是 HIGH、MEDIUM 或 LOW',
         ];
     }
 }
