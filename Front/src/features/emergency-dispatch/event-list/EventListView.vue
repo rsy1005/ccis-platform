@@ -14,6 +14,7 @@ import EventDetailDrawer from '@/features/emergency-dispatch/event-list/componen
 import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
 import { advanceEventStage, closeEvent, fetchEventList, voidEvent } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
 
@@ -214,9 +215,13 @@ async function handleVoid(row: EventRow) {
   } catch {
     return
   }
-  await voidEvent(row.id)
-  ElMessage.success('事件已作废（演示）')
-  await load()
+  try {
+    await voidEvent(row.id)
+    ElMessage.success('事件已作废')
+    await load()
+  } catch (error) {
+    showActionError(error)
+  }
 }
 </script>
 

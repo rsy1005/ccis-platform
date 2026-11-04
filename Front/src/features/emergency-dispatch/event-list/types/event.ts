@@ -108,6 +108,12 @@ export interface EventAmbulanceSummary {
   lastLocation: EventAmbulanceLocation
 }
 
+/** 事件作废（软删除）结果 · DELETE /events/{id} */
+export interface EventDeleteResult {
+  id: string
+  deleted: boolean
+}
+
 /** 事件详情 · GET /events/{id} */
 export interface EventDetail {
   id: string

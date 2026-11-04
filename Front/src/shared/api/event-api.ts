@@ -1,4 +1,5 @@
 import type {
+  EventDeleteResult,
   EventDetail,
   EventRow,
   EventUpdatePayload,
@@ -14,9 +15,9 @@ import {
   mockVoidEvent,
 } from '@/mocks/event-mock'
 import { isMockEnabled } from '@/utils/env'
-import { httpGet } from '@/utils/request'
+import { httpDelete, httpGet } from '@/utils/request'
 
-export type { EventDetail, EventRow, TreatmentPlan }
+export type { EventDeleteResult, EventDetail, EventRow, TreatmentPlan }
 
 /** 事件列表演示环境统一使用本地 mock，不发起真实网络请求。 */
 
@@ -53,7 +54,10 @@ export function closeEvent(id: number): Promise<EventRow> {
   return mockCloseEvent(id)
 }
 
-/** 作废事件 · POST /dispatch/events/{id}/void */
-export function voidEvent(id: number): Promise<EventRow> {
-  return mockVoidEvent(id)
+/** 事件删除（作废软删除）· DELETE /v1/events/{id}；mock 关闭时请求真实后端。 */
+export function voidEvent(id: number | string): Promise<EventDeleteResult> {
+  if (!isMockEnabled()) {
+    return httpDelete<EventDeleteResult>(`/v1/events/${id}`)
+  }
+  return mockVoidEvent(Number(id))
 }
