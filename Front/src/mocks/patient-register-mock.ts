@@ -1,4 +1,5 @@
 import type {
+  OcrIdCardResult,
   RegisterForm,
   SceneRegistrationPayload,
   SceneRegistrationResult,
@@ -32,12 +33,13 @@ const VOICE_DEMO: Omit<RegisterForm, 'patientType' | 'temporaryNo'> = {
   },
 }
 
-/** 证件识别演示结果（身份证：姓名 / 性别 / 年龄 / 电话）。 */
-const ID_DEMO: Pick<RegisterForm, 'name' | 'gender' | 'age' | 'phone'> = {
+/** 证件识别演示结果，结构与后端 OCR 接口一致。 */
+const ID_CARD_DEMO: OcrIdCardResult['ocrResult'] = {
   name: '陈志强',
-  gender: 'male',
-  age: 47,
-  phone: '13912345678',
+  gender: 'MALE',
+  idCardNo: '510***********1234',
+  address: '成都市武侯区人民南路三段 18 号',
+  birthDate: '1979-03-18',
 }
 
 /** 会诊邀请短信的演示参数，正式字段以短信服务接口文档为准。 */
@@ -84,10 +86,17 @@ export async function mockVoiceRecognize() {
   }
 }
 
-/** 证件识别：模拟 OCR 扫描后返回证件字段。 */
-export async function mockIdRecognize() {
+/** 证件识别：模拟 OCR 扫描，按后端响应结构返回证件字段。 */
+export async function mockIdCardOcr(imageUrl: string): Promise<OcrIdCardResult> {
   await mockDelay(1200)
-  return { ...ID_DEMO }
+  return {
+    id: '64001',
+    ocrType: 'ID_CARD',
+    imageUrl,
+    ocrResult: { ...ID_CARD_DEMO },
+    confidence: 96.5,
+    createdAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
+  }
 }
 
 /** 正式患者编号：演示环境用「日期 + 本机自增序号」保证当次会话内不重复。 */

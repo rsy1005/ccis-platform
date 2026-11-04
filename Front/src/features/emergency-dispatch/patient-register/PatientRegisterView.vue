@@ -23,6 +23,7 @@ import {
   REGISTER_RULES,
   SYMPTOM_OPTIONS,
 } from '@/features/emergency-dispatch/patient-register/constants/register-options'
+import { getErrorMessage } from '@/utils/request'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,9 +77,13 @@ function handleIdRecognize() {
 }
 
 async function handleIdScanned() {
-  await registerForm.applyIdScan()
   idScanVisible.value = false
-  ElMessage.success('证件识别成功')
+  try {
+    await registerForm.applyIdScan()
+    ElMessage.success('证件识别成功')
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '证件识别失败，请重试。'))
+  }
 }
 
 function handleCreateEvent() {

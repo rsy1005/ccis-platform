@@ -102,6 +102,33 @@ export interface SceneRegistration {
   checkStatus: SceneRegistrationCheckStatus
 }
 
+/** 证件 OCR 识别 · POST /v1/ocr/id-card 性别代码 */
+export type OcrGender = 'MALE' | 'FEMALE' | 'UNKNOWN'
+
+/** 证件 OCR 识别 · POST /v1/ocr/id-card 请求体 */
+export interface OcrIdCardPayload {
+  /** 证件照地址，由文件上传接口提供 */
+  imageUrl: string
+  patientId?: string
+}
+
+/** 证件 OCR 识别 · POST /v1/ocr/id-card 响应 */
+export interface OcrIdCardResult {
+  id: string
+  ocrType: 'ID_CARD'
+  imageUrl: string
+  /** 证件号已脱敏，页面不直出原图 */
+  ocrResult: {
+    name: string
+    gender: OcrGender
+    idCardNo: string
+    address: string
+    birthDate: string
+  }
+  confidence: number
+  createdAt: string
+}
+
 /** 现场登记建档 · POST /v1/registrations 响应 */
 export interface SceneRegistrationResult {
   id: string
