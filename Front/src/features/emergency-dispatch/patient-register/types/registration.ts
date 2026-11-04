@@ -36,6 +36,8 @@ export interface RegisterForm {
   patientType: RegisterPatientType
   /** 临时患者编号，仅 patientType 为 temporary 时有值，由系统生成。 */
   temporaryNo: string
+  /** 关联的急救事件 ID，仅现场登记渠道使用；为空表示不关联事件。 */
+  eventId: string
   /** 120 来源记录号，仅 120 同步接入渠道使用（幂等键）。 */
   sourceId: string
   /** 120 任务号，仅 120 同步接入渠道使用。 */

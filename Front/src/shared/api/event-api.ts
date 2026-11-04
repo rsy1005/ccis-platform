@@ -30,10 +30,14 @@ export function createEvent(payload: EventCreatePayload = {}): Promise<EventCrea
   return httpPost<EventCreated>('/v1/events', payload)
 }
 
-/** 事件列表 · GET /api/v1/events（接口文档 4.1.1） */
-export function fetchEventListPage(params: EventListQuery & PageQuery): Promise<EventListPage> {
+/** 事件列表 · GET /api/v1/events（接口文档 4.1.1）；silent 用于下拉选项等后台加载。 */
+export function fetchEventListPage(
+  params: EventListQuery & PageQuery,
+  options: { silent?: boolean } = {},
+): Promise<EventListPage> {
   const keyword = params.keyword?.trim()
   return httpGet<EventListPage>('/v1/events', {
+    silent: options.silent,
     params: {
       pageNum: params.pageNum,
       pageSize: params.pageSize,
