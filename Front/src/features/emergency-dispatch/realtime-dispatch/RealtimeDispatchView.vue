@@ -24,12 +24,13 @@ import RealtimeVehicleItem from '@/features/emergency-dispatch/realtime-dispatch
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import VehicleTrackDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleTrackDialog.vue'
 import {
-  mockCreateManualDispatchTask,
   mockRealtimeDispatchSnapshot,
   mockSetDispatchChannelOnline,
 } from '@/mocks/realtime-dispatch-mock'
+import { createEvent } from '@/shared/api/event-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 interface StatusMeta {
   label: string
@@ -192,16 +193,19 @@ function toggleChannelDemo() {
   void refreshSnapshot()
 }
 
-async function handleManualCreate(form: ManualDispatchTaskForm) {
+/**
+ * 手动建单只对接接警建档 POST /api/v1/events。
+ * 弹窗上的 120 任务号、派车车辆、主诉、接车地址、事发时间不在 §4.1.2 请求体中，不发送。
+ * 当前出警列表仍是本地快照，建档成功后不会出现在左侧列表。
+ */
+async function handleManualCreate(_form: ManualDispatchTaskForm) {
   manualSubmitting.value = true
   try {
-    const task = await mockCreateManualDispatchTask(form)
+    const created = await createEvent({ source: 'MANUAL' })
     manualVisible.value = false
-    selectedId.value = task.vehicleId
-    ElMessage.success(`手动调度任务 ${task.taskNo} 已创建`)
-    await refreshSnapshot()
+    ElMessage.success(`已接警建档，事件号 ${created.eventNo}`)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '手动建单失败')
+    showActionError(error)
   } finally {
     manualSubmitting.value = false
   }

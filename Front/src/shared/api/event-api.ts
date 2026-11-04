@@ -1,4 +1,6 @@
 import type {
+  EventCreated,
+  EventCreatePayload,
   EventDeleteResult,
   EventDetail,
   EventRow,
@@ -14,9 +16,14 @@ import {
   mockVoidEvent,
 } from '@/mocks/event-mock'
 import { isMockEnabled } from '@/utils/env'
-import { httpDelete, httpGet } from '@/utils/request'
+import { httpDelete, httpGet, httpPost } from '@/utils/request'
 
-export type { EventDeleteResult, EventDetail, EventRow, TreatmentPlan }
+export type { EventCreated, EventDeleteResult, EventDetail, EventRow, TreatmentPlan }
+
+/** 接警建档 · POST /api/v1/events。手动建单走真实接口，不随列表 mock 开关回退。 */
+export function createEvent(payload: EventCreatePayload = {}): Promise<EventCreated> {
+  return httpPost<EventCreated>('/v1/events', payload)
+}
 
 /** 事件详情 · GET /v1/events/{id}；mock 关闭时请求真实后端。 */
 export function fetchEventDetail(id: number | string): Promise<EventDetail> {
