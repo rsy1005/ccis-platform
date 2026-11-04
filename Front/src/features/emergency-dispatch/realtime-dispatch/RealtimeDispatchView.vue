@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AmbulanceStatus } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
+import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   DispatchChannelState,
   DispatchSyncStatus,
@@ -26,13 +27,14 @@ import RealtimeMapPanel from '@/features/emergency-dispatch/realtime-dispatch/co
 import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/components/RealtimeTaskCard.vue'
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import {
-  mockCreateManualDispatchTask,
   mockRealtimeDispatchSnapshot,
   mockSetDispatchChannelOnline,
 } from '@/mocks/realtime-dispatch-mock'
-import { fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
+import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
+import { fetchEventList } from '@/shared/api/event-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { formatDate } from '@/utils/format-date'
+import { showActionError } from '@/utils/request'
 
 interface StatusMeta {
   label: string
@@ -94,8 +96,11 @@ const cabinVisible = ref(false)
 const cabinVehicle = ref<RealtimeVehicle | null>(null)
 const manualVisible = ref(false)
 const manualSubmitting = ref(false)
+/** 手动建单可选事件：仅未关闭/未作废的事件。 */
+const eventOptions = ref<EventRow[]>([])
 const taskDetailVisible = ref(false)
-const detailTask = ref<DispatchTask | null>(null)
+/** 详情弹窗按任务主键拉取 GET /v1/dispatch/tasks/{id}。 */
+const detailTaskId = ref<string | number | null>(null)
 const messageStore = useMessageCenterStore()
 
 // ---- 120 待派车任务：后端默认 EXT_120 + PENDING ----
@@ -228,7 +233,13 @@ function handleViewCabin(vehicleId: number) {
 }
 
 function handleTaskDetail(task: DispatchTask) {
-  detailTask.value = task
+  detailTaskId.value = task.id
+  taskDetailVisible.value = true
+}
+
+/** 待派车任务只有接口返回的 id，详情由后端按主键补全。 */
+function handlePendingTaskDetail(task: PendingDispatchTask) {
+  detailTaskId.value = task.id
   taskDetailVisible.value = true
 }
 
@@ -239,14 +250,34 @@ function toggleChannelDemo() {
   void refreshSnapshot()
 }
 
+/** 打开手动建单时拉取未关闭事件，作为任务的关联对象。 */
+async function loadEventOptions() {
+  try {
+    const list = await fetchEventList()
+    eventOptions.value = list.filter((event) => event.status === 'ongoing')
+  } catch (error) {
+    showActionError(error)
+  }
+}
+
+watch(manualVisible, (opened) => {
+  if (opened) {
+    void loadEventOptions()
+  }
+})
+
 async function handleManualCreate(form: ManualDispatchTaskForm) {
   manualSubmitting.value = true
   try {
-    const task = await mockCreateManualDispatchTask(form)
+    const task = await createDispatchTask({
+      source: 'MANUAL',
+      eventId: form.eventId,
+      ambulanceId: form.vehicleId,
+    })
     manualVisible.value = false
-    selectedId.value = task.vehicleId
+    selectedId.value = form.vehicleId
     ElMessage.success(`手动调度任务 ${task.taskNo} 已创建`)
-    await refreshSnapshot()
+    await Promise.all([refreshSnapshot(), refreshPendingTasks()])
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '手动建单失败')
   } finally {
@@ -376,6 +407,7 @@ function handleSceneRegister() {
             :status-tone="taskStatusMeta(task.status).tone"
             :sync-label="syncMeta(task.syncStatus).label"
             :sync-tone="syncMeta(task.syncStatus).tone"
+            @select="handlePendingTaskDetail(task)"
           />
 
           <el-empty
@@ -402,10 +434,11 @@ function handleSceneRegister() {
       @consult="handleCabinConsult"
     />
 
-    <DispatchTaskDetailDialog v-model="taskDetailVisible" :task="detailTask" />
+    <DispatchTaskDetailDialog v-model="taskDetailVisible" :task-id="detailTaskId" />
 
     <ManualTaskCreateDialog
       v-model="manualVisible"
+      :events="eventOptions"
       :vehicles="availableVehicles"
       :submitting="manualSubmitting"
       @submit="handleManualCreate"

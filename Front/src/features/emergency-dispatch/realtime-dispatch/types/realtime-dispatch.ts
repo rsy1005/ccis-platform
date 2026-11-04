@@ -51,12 +51,10 @@ export interface RealtimeDispatchSnapshot {
   channel: DispatchChannelState
 }
 
+/** 手动建单表单：任务由后端按事件生成，前端只需事件与指派车辆。 */
 export interface ManualDispatchTaskForm {
-  taskNo: string
+  eventId: number
   vehicleId: number
-  chiefComplaint: string
-  address: string
-  occurredAt: string
 }
 
 /** 调度任务状态（与后端 DispatchTaskStatus 一致）。 */
@@ -104,6 +102,67 @@ export interface PendingDispatchTaskPage {
   pageSize: number
   total: number
   list: PendingDispatchTask[]
+}
+
+/** 调度任务创建 · POST /v1/dispatch/tasks 请求体；手工兜底 source 固定 MANUAL。 */
+export interface CreateDispatchTaskPayload {
+  source?: 'MANUAL'
+  /** 关联急救事件 ID */
+  eventId: number
+  /** 指派救护车 ID */
+  ambulanceId: number
+}
+
+/** 调度任务创建 · POST /v1/dispatch/tasks 返回。 */
+export interface CreatedDispatchTask {
+  id: string
+  taskNo: string
+  source: DispatchTaskSourceCode
+  eventId: string
+  ambulanceId: string
+  status: DispatchTaskStatusCode
+  syncStatus: DispatchSyncStatus
+  createdAt: string | null
+}
+
+/** 调度任务节点编码（ems_dispatch_node.node）。 */
+export type DispatchTaskNodeCode =
+  'ACCEPT' | 'DISPATCH' | 'ARRIVE_SCENE' | 'START_TRANSPORT' | 'ARRIVE_HOSPITAL' | 'COMPLETE'
+
+/** 调度任务节点时间。 */
+export interface DispatchTaskNode {
+  node: DispatchTaskNodeCode
+  occurredAt: string | null
+  operatorName: string | null
+}
+
+/** 调度任务执行人员。 */
+export interface DispatchTaskCrewMember {
+  name: string
+  role: string | null
+}
+
+/** 调度任务详情 · GET /v1/dispatch/tasks/{id}。 */
+export interface DispatchTaskDetail {
+  id: string
+  taskNo: string
+  extTaskNo: string | null
+  source: DispatchTaskSourceCode
+  status: DispatchTaskStatusCode
+  /** 当前状态中文名，由后端按状态枚举返回 */
+  currentStatusName: string
+  eventId: string | null
+  eventNo: string | null
+  ambulanceId: string | null
+  vehicleCode: string | null
+  plateNo: string | null
+  callTime: string | null
+  address: string | null
+  dispatcherName: string | null
+  syncedAt: string | null
+  syncStatus: DispatchSyncStatus
+  nodes: DispatchTaskNode[]
+  crew: DispatchTaskCrewMember[]
 }
 
 export interface VitalSign {

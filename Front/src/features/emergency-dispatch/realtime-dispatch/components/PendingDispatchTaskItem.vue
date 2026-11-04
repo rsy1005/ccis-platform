@@ -12,10 +12,21 @@ defineProps<{
   syncLabel: string
   syncTone: 'ok' | 'warn' | 'danger' | 'muted'
 }>()
+
+const emit = defineEmits<{
+  select: []
+}>()
 </script>
 
 <template>
-  <article class="pending-item">
+  <article
+    class="pending-item"
+    role="button"
+    tabindex="0"
+    @click="emit('select')"
+    @keydown.enter="emit('select')"
+    @keydown.space.prevent="emit('select')"
+  >
     <div class="pending-item__head">
       <span class="pending-item__no">{{ task.taskNo }}</span>
       <span class="status-pill" :class="`status-pill--${statusTone}`">{{ statusLabel }}</span>
@@ -38,9 +49,17 @@ defineProps<{
 .pending-item {
   flex: none;
   padding: 10px 12px;
+  cursor: pointer;
   background: var(--color-bg-container);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-base);
+  transition: border-color 0.18s ease;
+}
+
+.pending-item:hover,
+.pending-item:focus-visible {
+  border-color: var(--color-primary-light);
+  outline: none;
 }
 
 .pending-item__head {
