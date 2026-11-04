@@ -9,6 +9,7 @@ import type {
   NursingRecord,
   PatientDetail,
   PatientScore,
+  PatientSummary,
   PatientVitalSigns,
   PendingItem,
   PrehospitalRecordDetail,
@@ -22,6 +23,7 @@ import type {
 import { mockDelay } from '@/mocks/mock-delay'
 import { findRegisteredProfile, mockPatientList } from '@/mocks/patient-mock'
 import { findWarningPatient } from '@/mocks/warning-patient-mock'
+import { formatDate } from '@/utils/format-date'
 
 /**
  * 患者详情演示数据。
@@ -277,6 +279,126 @@ export async function mockPatientDetail(id: number): Promise<PatientDetail> {
     patientScores: (patientScores[id] ?? []).map((row) => ({ ...row })),
     referralRecords: (referralRecords[id] ?? []).map((row) => ({ ...row })),
     dispatchRecords: (dispatchRecords[id] ?? []).map((row) => ({ ...row })),
+  }
+}
+
+const SUMMARY_GENDER = { male: 'MALE', female: 'FEMALE', unknown: 'UNKNOWN' } as const
+
+const SUMMARY_STAGE = {
+  pending: 'PENDING',
+  received: 'PENDING',
+  treating: 'PROCESSING',
+  consulting: 'PROCESSING',
+  referring: 'PROCESSING',
+  transporting: 'PROCESSING',
+  discharged: 'DONE',
+} as const
+
+const SUMMARY_RISK = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const
+
+/** 患者统一情况摘要：mock 模式沿用详情演示档案，并按真实接口结构拼出信息块。 */
+export async function mockPatientSummary(id: number): Promise<PatientSummary> {
+  const detail = await mockPatientDetail(id)
+  const { patient } = detail
+  const [vitalPoints, latestVital, examRows, treatmentRows, opinionRows, todoRows, newsRows] =
+    await Promise.all([
+      mockVitalSignsSeries(id),
+      mockPatientVitalSigns(id),
+      mockExaminationRecords(id),
+      mockTreatmentRecords(id),
+      mockConsultationOpinions(id),
+      mockPendingItems(id),
+      mockNewsHistory(id),
+    ])
+  const latestNews = newsRows[0]
+
+  const todos = todoRows.map((row) => ({
+    id: String(row.id),
+    item: row.title,
+    status: row.level === 'high' ? 'PENDING' : 'PROCESSING',
+    dueAt: row.dueAt ?? null,
+  }))
+
+  return {
+    patientId: String(patient.id),
+    patientNo: patient.patientNo,
+    name: patient.name,
+    gender: SUMMARY_GENDER[patient.gender],
+    age: patient.age,
+    ageUnit: 'YEAR',
+    identityStatus: patient.identityStatus ?? 'FORMAL',
+    stage: SUMMARY_STAGE[patient.stage],
+    header: {
+      chiefComplaint: patient.chiefComplaint || null,
+      newsLatest: latestNews?.score ?? null,
+      newsRisk: latestNews ? SUMMARY_RISK[latestNews.level] : null,
+      riskLevel: latestNews ? SUMMARY_RISK[latestNews.level] : null,
+      openTodoCount: todos.length,
+    },
+    vitalsTrend: {
+      windowHours: 24,
+      latest: latestVital
+        ? {
+            measuredAt: latestVital.measuredAt ?? null,
+            hr: latestVital.heartRate ?? null,
+            rr: latestVital.respiratoryRate ?? null,
+            spo2: latestVital.oxygenSaturation ?? null,
+            temp: latestVital.temperature ?? null,
+            sbp: latestVital.systolicPressure ?? null,
+            dbp: latestVital.diastolicPressure ?? null,
+          }
+        : null,
+      series: vitalPoints.map((point) => ({
+        time: point.measuredAt,
+        hr: point.heartRate ?? null,
+        rr: point.respiratoryRate ?? null,
+        spo2: point.oxygenSaturation ?? null,
+        temp: point.temperature ?? null,
+        sbp: point.systolicPressure ?? null,
+        dbp: point.diastolicPressure ?? null,
+      })),
+      newsSeries: [...newsRows].reverse().map((row) => ({ time: row.scoredAt, score: row.score })),
+      missingReason: vitalPoints.length === 0 ? 'NO_RECORD' : null,
+    },
+    blocks: {
+      EXAM: {
+        items: examRows.map((row) => ({
+          id: String(row.id),
+          title: row.examName,
+          content: row.conclusion || null,
+          occurredAt: row.examinedAt,
+          sourceSystem: 'LOCAL',
+        })),
+        truncated: false,
+        sources: ['LOCAL'],
+      },
+      TREATMENT: {
+        items: treatmentRows.map((row) => ({
+          id: String(row.id),
+          title: row.category,
+          content: row.content,
+          occurredAt: row.treatedAt,
+          sourceSystem: 'LOCAL',
+        })),
+        truncated: false,
+        sources: ['LOCAL'],
+      },
+      OPINION: {
+        items: opinionRows.map((row) => ({
+          id: String(row.id),
+          consultationId: String(row.id),
+          content: row.opinion,
+          recorderName: row.expertName,
+          recordedAt: row.consultedAt,
+        })),
+        truncated: false,
+        sources: ['LOCAL'],
+      },
+      RISK: { items: [], truncated: false, sources: ['LOCAL'] },
+      TODO: { items: todos, truncated: false, sources: ['LOCAL', 'EMR'] },
+    },
+    sources: ['LOCAL'],
+    generatedAt: formatDate(new Date(), 'YYYY-MM-DD HH:mm:ss'),
   }
 }
 

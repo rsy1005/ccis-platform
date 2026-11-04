@@ -57,8 +57,10 @@ export async function fetchClinicalRecords(
   query: ClinicalRecordQuery = {},
 ): Promise<ClinicalRecordPage> {
   if (!isMockEnabled()) {
+    // silent：详情页并发的后台补数据请求，失败由对应面板提示，不弹通用网络异常。
     return httpGet<ClinicalRecordPage>(`/v1/patients/${patientId}/clinical-records`, {
       params: query,
+      silent: true,
     })
   }
 

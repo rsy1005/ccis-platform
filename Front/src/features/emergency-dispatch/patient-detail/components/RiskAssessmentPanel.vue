@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import type {
   NewsRecord,
-  PatientScore,
+  PatientSummaryWarningItem,
   SummaryTone,
 } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
 import { formatDate } from '@/utils/format-date'
 
 defineProps<{
-  scores: PatientScore[]
+  /** 最新 NEWS 评分，来自 /news/latest */
   news: NewsRecord | null
+  /** 摘要接口 blocks.RISK：未闭环预警，最多 5 条 */
+  warnings: PatientSummaryWarningItem[]
   loading: boolean
+  /** NEWS 评分加载失败时置位，避免把失败显示成「暂无风险」。 */
+  failed?: boolean
 }>()
 
 const NEWS_LEVEL_LABELS: Record<NewsRecord['level'], string> = {
@@ -25,11 +29,24 @@ const NEWS_LEVEL_TONES: Record<NewsRecord['level'], SummaryTone> = {
   high: 'red',
 }
 
-function scoreTone(level: string): SummaryTone {
-  if (level.includes('高')) {
+/** 预警严重级别原始编码 → 中文；未知编码原样展示。 */
+const SEVERITY_LABELS: Record<string, string> = {
+  CRITICAL: '危急',
+  HIGH: '高',
+  MEDIUM: '中',
+  LOW: '低',
+}
+
+function severityLabel(severity: string | null): string {
+  return severity ? (SEVERITY_LABELS[severity] ?? severity) : '未分级'
+}
+
+function severityTone(severity: string | null): SummaryTone {
+  const level = (severity ?? '').toUpperCase()
+  if (level.includes('CRITICAL') || level.includes('HIGH') || level.includes('RED')) {
     return 'red'
   }
-  if (level.includes('中')) {
+  if (level.includes('MEDIUM') || level.includes('YELLOW')) {
     return 'orange'
   }
   return 'gray'
@@ -38,7 +55,7 @@ function scoreTone(level: string): SummaryTone {
 
 <template>
   <div v-loading="loading" class="risk-panel">
-    <template v-if="news || scores.length > 0">
+    <template v-if="news || warnings.length > 0">
       <div v-if="news" class="risk-news" :class="`risk-news--${NEWS_LEVEL_TONES[news.level]}`">
         <span class="risk-news__score">NEWS {{ news.score }} 分</span>
         <span class="risk-news__level">{{ NEWS_LEVEL_LABELS[news.level] }}</span>
@@ -48,22 +65,33 @@ function scoreTone(level: string): SummaryTone {
         </span>
       </div>
 
-      <div v-if="scores.length > 0" class="risk-grid">
-        <div
-          v-for="score in scores"
-          :key="score.id"
-          class="risk-card"
-          :class="`risk-card--${scoreTone(score.level)}`"
+      <ul v-if="warnings.length > 0" class="risk-warning-list">
+        <li
+          v-for="warning in warnings"
+          :key="warning.id"
+          class="risk-warning"
+          :class="`risk-warning--${severityTone(warning.severity)}`"
         >
-          <p class="risk-card__name">{{ score.itemName }}</p>
-          <p class="risk-card__result">{{ score.score }} · {{ score.level }}</p>
-          <p class="risk-card__meta">
-            {{ formatDate(score.scoredAt, 'YYYY-MM-DD HH:mm') }} · {{ score.scorerName }}
-          </p>
-        </div>
-      </div>
+          <div class="risk-warning__head">
+            <span class="risk-warning__name">{{ warning.warningName || '未命名预警' }}</span>
+            <span
+              class="risk-warning__badge"
+              :class="`risk-warning__badge--${severityTone(warning.severity)}`"
+            >
+              {{ severityLabel(warning.severity) }}
+            </span>
+            <span class="risk-warning__time">
+              {{ warning.triggeredAt ? formatDate(warning.triggeredAt, 'YYYY-MM-DD HH:mm') : '—' }}
+            </span>
+          </div>
+          <p v-if="warning.description" class="risk-warning__desc">{{ warning.description }}</p>
+        </li>
+      </ul>
     </template>
-    <DetailEmpty v-else-if="!loading" description="暂无风险评估" />
+    <DetailEmpty
+      v-else-if="!loading"
+      :description="failed ? 'NEWS 评分加载失败，请稍后重试' : '暂无风险评估'"
+    />
   </div>
 </template>
 
@@ -126,14 +154,15 @@ function scoreTone(level: string): SummaryTone {
   color: var(--color-text-secondary);
 }
 
-.risk-grid {
+.risk-warning-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--spacing-md);
-  margin-top: var(--spacing-md);
+  gap: var(--spacing-sm);
+  margin: var(--spacing-md) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.risk-card {
+.risk-warning {
   padding: var(--spacing-md) var(--spacing-lg);
   background: var(--color-bg-muted);
   border: 1px solid var(--color-border);
@@ -141,46 +170,66 @@ function scoreTone(level: string): SummaryTone {
   border-radius: var(--border-radius-lg);
 }
 
-.risk-card--red {
+.risk-warning--red {
   border-left-color: var(--color-danger);
 }
 
-.risk-card--orange {
+.risk-warning--orange {
   border-left-color: var(--color-warning);
 }
 
-.risk-card--gray {
+.risk-warning--gray {
   border-left-color: var(--color-info);
 }
 
-.risk-card__name {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+.risk-warning__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--spacing-sm);
 }
 
-.risk-card__result {
-  margin: 6px 0 0;
+.risk-warning__name {
+  flex: 1;
+  min-width: 0;
   font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--color-text);
 }
 
-.risk-card__meta {
-  margin: 6px 0 0;
+.risk-warning__badge {
+  flex: none;
+  padding: 2px 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  border-radius: var(--border-radius-sm);
+}
+
+.risk-warning__badge--red {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.risk-warning__badge--orange {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.risk-warning__badge--gray {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.risk-warning__time {
+  flex: none;
   font-size: var(--font-size-xs);
   color: var(--color-text-placeholder);
 }
 
-@media (width <= 1100px) {
-  .risk-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (width <= 900px) {
-  .risk-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.risk-warning__desc {
+  margin: var(--spacing-sm) 0 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text);
 }
 </style>

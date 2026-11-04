@@ -13,6 +13,8 @@ import { showActionError } from '@/utils/request'
 const props = defineProps<{
   records: PrehospitalRecordListItem[]
   loading: boolean
+  /** 请求失败时置位，用来区分「没有记录」和「加载失败」。 */
+  failed?: boolean
 }>()
 
 const PROGRESS_LABEL: Record<RecordFormProgress, string> = {
@@ -227,7 +229,10 @@ function newsText() {
         </article>
       </div>
     </template>
-    <DetailEmpty v-else-if="!loading" description="暂无院前病历记录" />
+    <DetailEmpty
+      v-else-if="!loading"
+      :description="props.failed ? '加载失败，请稍后重试' : '暂无院前病历记录'"
+    />
   </div>
 </template>
 

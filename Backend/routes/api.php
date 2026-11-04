@@ -46,11 +46,17 @@ use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionDetailController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionRecordsController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionVitalsController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorSummaryController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorVitalsController;
 use App\Http\Controllers\Message\MessageQueryController;
 use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
+use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
@@ -292,6 +298,9 @@ Route::prefix('v1')->group(function () {
         // 4.4.5 120 患者推送登记
         Route::post('/registrations/120-push', [RegistrationCommandController::class, 'push120']);
 
+        // 证件图片上传（返回 imageUrl，供 4.4.4 证件 OCR 识别使用）
+        Route::post('/uploads/id-card', [UploadController::class, 'store']);
+
         // 4.4.4 证件 OCR 识别
         Route::post('/ocr/id-card', [OcrController::class, 'idCard']);
 
@@ -522,5 +531,31 @@ Route::prefix('v1')->group(function () {
 
         // 4.2.5 获取待预测与干预记录
         Route::get('/interventions', [DepartmentMonitorInterventionsController::class, 'index']);
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 基层重症监护（接口文档 02 §4.6）
+    |----------------------------------------------------------------------
+    |
+    | 基层远程监护维度：汇总、体征一览、住院监护详情、分类记录、体征时序。
+    | /admissions/{admissionId} 参数路由必须注册在其静态子路径之后。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('grassroots-monitor')->group(function () {
+        // 4.6.1 获取基层监护汇总
+        Route::get('/summary', [GrassrootsMonitorSummaryController::class, 'summary']);
+
+        // 4.6.2 获取体征一览
+        Route::get('/vitals', [GrassrootsMonitorVitalsController::class, 'index']);
+
+        // 4.6.4 获取分类记录（静态子路径必须先于 /admissions/{admissionId} 注册）
+        Route::get('/admissions/{admissionId}/records', [GrassrootsMonitorAdmissionRecordsController::class, 'index'])->whereNumber('admissionId');
+
+        // 4.6.5 获取体征时序（静态子路径必须先于 /admissions/{admissionId} 注册）
+        Route::get('/admissions/{admissionId}/vitals', [GrassrootsMonitorAdmissionVitalsController::class, 'index'])->whereNumber('admissionId');
+
+        // 4.6.3 获取住院监护详情；admissionId 限制数字，非数字走路由 404
+        Route::get('/admissions/{admissionId}', [GrassrootsMonitorAdmissionDetailController::class, 'show'])->whereNumber('admissionId');
     });
 });

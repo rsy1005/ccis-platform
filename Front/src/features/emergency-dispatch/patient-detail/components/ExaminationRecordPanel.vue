@@ -1,43 +1,35 @@
 <script setup lang="ts">
-import type {
-  ExaminationRecord,
-  SummaryTone,
-} from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
+import type { PatientSummaryRecordItem } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import DetailEmpty from '@/features/emergency-dispatch/patient-detail/components/DetailEmpty.vue'
 import { formatDate } from '@/utils/format-date'
 
 defineProps<{
-  records: ExaminationRecord[]
+  /** 摘要接口 blocks.EXAM，最多 5 条 */
+  items: PatientSummaryRecordItem[]
+  truncated: boolean
   loading: boolean
 }>()
-
-const STATUS_TONES: Record<string, SummaryTone> = {
-  已出报告: 'green',
-  待出报告: 'orange',
-  已申请: 'blue',
-}
 </script>
 
 <template>
   <div v-loading="loading" class="exam-panel">
-    <div v-if="records.length > 0" class="exam-panel__table">
-      <el-table :data="records" row-key="id" border>
+    <p v-if="truncated" class="panel-hint">摘要仅返回最近 5 条检查记录</p>
+    <div v-if="items.length > 0" class="exam-panel__table">
+      <el-table :data="items" row-key="id" border>
         <el-table-column label="时间" width="150">
           <template #default="{ row }">
-            {{ formatDate(row.examinedAt, 'YYYY-MM-DD HH:mm') }}
+            {{ row.occurredAt ? formatDate(row.occurredAt, 'YYYY-MM-DD HH:mm') : '—' }}
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="类别" width="90" />
-        <el-table-column prop="examName" label="检查项目" min-width="160" />
-        <el-table-column prop="departmentName" label="执行科室" width="140" />
+        <el-table-column prop="title" label="检查项目" min-width="180" />
         <el-table-column label="结论摘要" min-width="260">
           <template #default="{ row }">
-            {{ row.conclusion || '—' }}
+            {{ row.content || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="来源" width="120">
           <template #default="{ row }">
-            <span class="pill" :class="`pill--${STATUS_TONES[row.status]}`">{{ row.status }}</span>
+            <span class="pill pill--blue">{{ row.sourceSystem }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -49,6 +41,12 @@ const STATUS_TONES: Record<string, SummaryTone> = {
 <style scoped lang="scss">
 .exam-panel {
   min-height: 120px;
+}
+
+.panel-hint {
+  margin: 0 0 var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
 }
 
 .exam-panel__table {
@@ -91,16 +89,6 @@ const STATUS_TONES: Record<string, SummaryTone> = {
   line-height: 1.5;
   white-space: nowrap;
   border-radius: var(--border-radius-sm);
-}
-
-.pill--green {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
-.pill--orange {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
 }
 
 .pill--blue {

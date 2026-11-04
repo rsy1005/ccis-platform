@@ -17,7 +17,10 @@ export function fetchPrehospitalRecordPage(
   query: PrehospitalRecordQuery = {},
 ): Promise<PrehospitalRecordPage> {
   if (!isMockEnabled()) {
-    return httpGet<PrehospitalRecordPage>('/v1/prehospital-records', { params: query })
+    return httpGet<PrehospitalRecordPage>('/v1/prehospital-records', {
+      params: query,
+      silent: true,
+    })
   }
   return mockPrehospitalRecordPage(query)
 }

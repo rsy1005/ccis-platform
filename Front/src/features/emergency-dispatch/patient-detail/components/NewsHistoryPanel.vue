@@ -17,6 +17,8 @@ interface LevelMeta {
 const props = defineProps<{
   records: NewsRecord[]
   loading: boolean
+  /** 请求失败时置位，用来区分「没有记录」和「加载失败」。 */
+  failed?: boolean
 }>()
 
 const LEVEL_META: Record<NewsLevel, LevelMeta> = {
@@ -195,7 +197,10 @@ function levelPillClass(record: NewsRecord) {
         </el-table>
       </div>
     </template>
-    <DetailEmpty v-else-if="!loading" description="暂无 NEWS 评估记录" />
+    <DetailEmpty
+      v-else-if="!loading"
+      :description="props.failed ? '加载失败，请稍后重试' : '暂无 NEWS 评估记录'"
+    />
   </div>
 </template>
 
