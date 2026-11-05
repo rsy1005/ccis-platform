@@ -1,13 +1,15 @@
-name: Deploy
+name: Deploy Backend
 
-# push 到 main 自动部署：
-#   前端在 Runner 构建（服务器只有 1G 内存，禁止在服务器上构建前端），
-#   后端同步源码，服务器侧只做 composer install 与缓存重建。
+# push 到 main 自动部署后端：
+#   rsync 源码（排除依赖与本地配置）→ 服务器执行 deploy.sh
+#   （composer install --no-dev + 缓存重建，1G 内存可承受）。
+# 前端由前端同学另行部署，不在本流水线内。
 # 红线：流水线不执行任何 migrate/seeder/SQL，表结构变更一律走
 #   「数据库变更记录」人工执行。
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-production
@@ -19,27 +21,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-          cache-dependency-path: Front/pnpm-lock.yaml
-
-      - name: Build Frontend
-        working-directory: Front
-        env:
-          VITE_API_BASE_URL: /
-          VITE_USE_MOCK: 'false'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
 
       - name: Setup SSH
         env:
@@ -71,16 +52,6 @@ jobs:
             --exclude 'storage/app/public/uploads/' \
             -e "ssh -p ${SSH_PORT:-22}" \
             Backend/ "$SSH_USER@$SSH_HOST:/www/wwwroot/eccis-platform/Backend/"
-
-      - name: Rsync Frontend dist
-        env:
-          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
-          SSH_PORT: ${{ secrets.DEPLOY_PORT }}
-          SSH_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          rsync -az --delete \
-            -e "ssh -p ${SSH_PORT:-22}" \
-            Front/dist/ "$SSH_USER@$SSH_HOST:/www/wwwroot/eccis-platform/Front/dist/"
 
       - name: Server post-deploy
         env:
