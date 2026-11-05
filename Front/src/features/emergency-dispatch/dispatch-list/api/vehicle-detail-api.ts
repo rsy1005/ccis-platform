@@ -52,7 +52,8 @@ export interface VehicleDetail {
   online: boolean
   currentDriverId: string | null
   currentDriverName: string | null
-  crewNames: string[]
+  /** 当班车组人员姓名列表；未排班（如维保）时后端返回 null。 */
+  crewNames: string[] | null
   lastLocation: VehicleLocation | null
   currentTask: VehicleCurrentTask | null
   eventSummary: VehicleEventSummary | null
@@ -92,7 +93,8 @@ function toAmbulanceDetail(detail: VehicleDetail): AmbulanceDetail {
     organizationName: detail.orgName,
     // 详情接口未返回绑定医院，以所属机构兜底。
     hospitalName: detail.orgName,
-    crewNames: detail.crewNames,
+    // 维保等未排班车辆后端会返回 null。
+    crewNames: detail.crewNames ?? [],
     taskNo: detail.currentTask?.taskNo ?? null,
     vehicleType: detail.vehicleType,
     model: detail.model,
