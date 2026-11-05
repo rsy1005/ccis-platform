@@ -69,6 +69,7 @@ function toSnapshot(screen: DispatchScreen): RealtimeDispatchSnapshot {
       eventId: event ? Number(event.eventId) : null,
       hospitalName: '—',
       crewNames: [],
+      online: vehicle.online,
       location:
         vehicle.longitude === null || vehicle.latitude === null
           ? null

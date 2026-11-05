@@ -1,0 +1,104 @@
+name: Deploy Frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Front/**'
+      - '.github/workflows/main.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-front-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Front
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: Front/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build-only
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: front-dist
+          path: Front/dist
+          retention-days: 7
+
+      - name: Prepare SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '47.108.175.101' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY || secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '47.108.175.101' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'xjw' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/www/wwwroot/huaxi' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "/" ]; then
+            echo "DEPLOY_PATH 非法: '$DEPLOY_PATH'"
+            exit 1
+          fi
+          echo "host=$DEPLOY_HOST user=$DEPLOY_USER port=$DEPLOY_PORT path=$DEPLOY_PATH"
+          SSH_OPTS=(-p "$DEPLOY_PORT" -i "$HOME/.ssh/id_rsa" -o StrictHostKeyChecking=yes)
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "echo CONNECTED; whoami; command -v rsync || echo RSYNC_MISSING; command -v tar || echo TAR_MISSING"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "mkdir -p '$DEPLOY_PATH' && find '$DEPLOY_PATH' -mindepth 1 -maxdepth 1 ! -name '.user.ini' ! -name '.well-known' -exec rm -rf {} +"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "test -w '$DEPLOY_PATH' || { echo 'PERMISSION_DENIED: $DEPLOY_PATH 不可写'; exit 1; }"
+          tar -C dist -czf - . \
+            | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C '$DEPLOY_PATH'"
+          REMOTE_TAR_STATUS=${PIPESTATUS[1]}
+          if [ "$REMOTE_TAR_STATUS" -ne 0 ]; then
+            echo "远端解压失败，退出码: $REMOTE_TAR_STATUS"
+            exit 1
+          fi
+
+          echo "===== 部署自检 ====="
+          LOCAL_MD5=$(md5sum dist/index.html | awk '{print $1}' | tr -d '[:space:]')
+          REMOTE_MD5=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "md5sum '$DEPLOY_PATH/index.html' | awk '{print \$1}'" | tr -d '[:space:]')
+          LOCAL_SIZE=$(stat -c%s dist/index.html)
+          REMOTE_SIZE=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "stat -c%s '$DEPLOY_PATH/index.html'" | tr -d '[:space:]')
+          echo "本地 index.html: md5=$LOCAL_MD5 size=$LOCAL_SIZE"
+          echo "远端 index.html: md5=$REMOTE_MD5 size=$REMOTE_SIZE"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "echo '--- 部署目录 ---'; ls -ld '$DEPLOY_PATH'; echo '--- 文件列表 ---'; ls -l '$DEPLOY_PATH' | head -12"
+          if [ "$LOCAL_MD5" = "$REMOTE_MD5" ] || [ "$LOCAL_SIZE" = "$REMOTE_SIZE" ]; then
+            echo "✅ 文件已成功更新"
+          else
+            echo "❌ 文件未同步，请检查 DEPLOY_PATH"
+            exit 1
+          fi
+          echo "部署完成: $DEPLOY_HOST:$DEPLOY_PATH"

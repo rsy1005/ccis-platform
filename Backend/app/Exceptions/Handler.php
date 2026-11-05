@@ -124,7 +124,7 @@ class Handler extends ExceptionHandler
                 $e->codeEnum,
                 $e->getMessage(),
                 $e->data,
-                $e->httpStatus
+                $e->httpStatus ?? $e->codeEnum->httpStatus()
             );
         }
 

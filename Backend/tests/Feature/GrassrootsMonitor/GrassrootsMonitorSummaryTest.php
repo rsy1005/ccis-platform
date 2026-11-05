@@ -155,4 +155,10 @@ class GrassrootsMonitorSummaryTest extends TestCase
         $this->assertSame(0, $data['criticalCount']);
         $this->assertSame([], $data['institutions']);
     }
+
+    public function test_参数非法_orgId格式错误_返回422(): void
+    {
+        $this->getJson(self::URI.'?orgId=abc', $this->authHeaders())->assertStatus(422);
+        $this->getJson(self::URI.'?deptId=abc', $this->authHeaders())->assertStatus(422);
+    }
 }

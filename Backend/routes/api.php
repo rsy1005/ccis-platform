@@ -30,6 +30,7 @@ use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorIcuAlertsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionWorkflowController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionsController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
 use App\Http\Controllers\Device\DeviceQueryController;
@@ -416,5 +417,11 @@ Route::prefix('v1')->group(function () {
 
         // 4.2.5 获取待预测与干预记录
         Route::get('/interventions', [DepartmentMonitorInterventionsController::class, 'index']);
+
+        // 4.2.6 干预记录复评（乐观锁）
+        Route::post('/interventions/{id}/review', [DepartmentMonitorInterventionWorkflowController::class, 'review'])->whereNumber('id');
+
+        // 4.2.7 干预记录归档（乐观锁）
+        Route::post('/interventions/{id}/archive', [DepartmentMonitorInterventionWorkflowController::class, 'archive'])->whereNumber('id');
     });
 });

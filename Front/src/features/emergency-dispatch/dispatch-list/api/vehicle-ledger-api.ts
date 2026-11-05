@@ -29,7 +29,8 @@ export interface VehicleListItem {
   online: boolean
   currentDriverId: string | null
   currentDriverName: string | null
-  crewNames: string[]
+  /** 当班车组人员姓名列表；未排班（如维保）时后端返回 null。 */
+  crewNames: string[] | null
   lastLocatedAt: string | null
   extSource: string | null
   extId: string | null
@@ -74,7 +75,8 @@ function toAmbulanceRow(item: VehicleListItem): AmbulanceRow {
     organizationName: item.orgName,
     // 台账接口未返回绑定医院，以所属机构兜底。
     hospitalName: item.orgName,
-    crewNames: item.crewNames,
+    // 维保等未排班车辆后端会返回 null。
+    crewNames: item.crewNames ?? [],
     taskNo: null,
     vehicleType: item.vehicleType,
     online: item.online,

@@ -242,4 +242,12 @@ class BedDetailTest extends TestCase
                 'updatedAt',
             ]]);
     }
+
+    public function test_非数字id_路由不匹配返回404(): void
+    {
+        // /beds/{id} 带 whereNumber，非数字直接走路由 404（接口不存在）
+        $this->getJson('/api/v1/beds/abc')
+            ->assertStatus(404)
+            ->assertJsonPath('code', 30001);
+    }
 }

@@ -130,6 +130,7 @@ class PatientVitalsQueryService
     private function presentItem(ClinVital $vital): array
     {
         return [
+            'id' => (string) $vital->id,
             'measuredAt' => $vital->measured_at?->format('Y-m-d H:i:s'),
             'hr' => $vital->hr,
             'rr' => $vital->rr,

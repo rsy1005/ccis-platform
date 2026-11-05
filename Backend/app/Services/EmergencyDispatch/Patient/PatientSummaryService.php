@@ -14,6 +14,7 @@ use App\Models\PatPatient;
 use App\Models\TrfTransfer;
 use App\Models\WrnWarning;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * 患者统一情况摘要（GET /api/v1/patients/{patientId}/summary，接口文档 01 §4.4.17）。
@@ -25,6 +26,10 @@ class PatientSummaryService
 {
     /** 每个信息块最大条数 */
     private const BLOCK_LIMIT = 5;
+
+    public function __construct(
+        private readonly PatientSummaryRecordBlocksService $recordBlocks
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -39,7 +44,7 @@ class PatientSummaryService
         $patient = PatPatient::query()->find($patientId);
 
         if ($patient === null) {
-            throw new BusinessException('患者不存在', ResponseCode::DATA_NOT_FOUND);
+            throw new BusinessException('患者不存在', ResponseCode::DATA_NOT_FOUND, null, ResponseCode::DATA_NOT_FOUND->httpStatus());
         }
 
         $chiefComplaint = ClinRecord::query()
@@ -75,10 +80,15 @@ class PatientSummaryService
             ->orderBy('calculated_at')
             ->get();
 
-        $exam = $this->records($patientId, $eventId, ['EXAM']);
-        $treatment = $this->records($patientId, $eventId, ['TREATMENT', 'MEDICATION']);
-        $opinions = $this->opinions($patientId);
-        $todo = $this->todos($patientId);
+        // 4.4.17：blocks 固定顺序 EXAM / TREATMENT / OPINION / RISK / TODO；
+        // 各段独立取数，任一段失败不影响其他段（missingReason=SOURCE_UNAVAILABLE）。
+        $blocks = [
+            'EXAM' => $this->safeBlock('EXAM', '检查', fn () => $this->records($patientId, $eventId, ['EXAM'])),
+            'TREATMENT' => $this->safeBlock('TREATMENT', '处置', fn () => $this->records($patientId, $eventId, ['TREATMENT', 'MEDICATION'])),
+            'OPINION' => $this->safeBlock('OPINION', '会诊意见', fn () => $this->opinions($patientId)),
+            'RISK' => $this->safeBlock('RISK', '风险', fn () => $this->riskBlock($warnings)),
+            'TODO' => $this->safeBlock('TODO', '未完成事项', fn () => $this->todos($patientId)),
+        ];
 
         return [
             'patientId' => (string) $patient->id,
@@ -94,13 +104,13 @@ class PatientSummaryService
                 'newsLatest' => $latestNews?->total_score === null ? null : (int) $latestNews->total_score,
                 'newsRisk' => $this->newsRisk($latestNews?->risk_level),
                 'riskLevel' => $this->riskLevel($warnings),
-                'openTodoCount' => count($todo['items']),
+                'openTodoCount' => count($blocks['TODO']['items']),
             ],
             'vitalsTrend' => [
                 'windowHours' => $windowHours,
                 'latest' => $this->latestVital($patientId),
                 'series' => $vitals->map(fn (ClinVital $vital) => [
-                    'time' => $vital->measured_at?->format('Y-m-d H:i:s'),
+                    'at' => $vital->measured_at?->format('Y-m-d H:i:s'),
                     'hr' => $vital->hr,
                     'rr' => $vital->rr,
                     'spo2' => $vital->spo2,
@@ -109,21 +119,53 @@ class PatientSummaryService
                     'dbp' => $vital->dbp,
                 ])->values()->all(),
                 'newsSeries' => $newsSeries->map(fn (ClinNewsScore $score) => [
-                    'time' => $score->calculated_at?->format('Y-m-d H:i:s'),
+                    'at' => $score->calculated_at?->format('Y-m-d H:i:s'),
                     'score' => (int) $score->total_score,
                 ])->values()->all(),
                 'missingReason' => $vitals->isEmpty() ? 'NO_RECORD' : null,
             ],
-            'blocks' => [
-                'EXAM' => $exam,
-                'TREATMENT' => $treatment,
-                'OPINION' => $opinions,
-                'RISK' => $this->riskBlock($warnings),
-                'TODO' => $todo,
-            ],
+            // 外层保持按 key 索引的关联数组（既有前端与测试契约），每段内含 key 字段。
+            'blocks' => $blocks,
+            // 4.4.17 契约扩展：记录类子块（NEWS 历史/院前病历/病程/用药/护理），
+            // 聚合逻辑在 PatientSummaryRecordBlocksService，详见其类注释
+            ...$this->recordBlocks->build($patientId),
             'sources' => $this->sources($patientId),
             'generatedAt' => now()->format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * 段级兜底：单段取数失败不影响整体（4.4.17 业务规则），
+     * 失败段返回 missingReason=SOURCE_UNAVAILABLE。
+     *
+     * @param  callable(): array<string, mixed>  $resolver
+     * @return array<string, mixed>
+     */
+    private function safeBlock(string $key, string $title, callable $resolver): array
+    {
+        try {
+            $block = $resolver();
+        } catch (\Throwable $e) {
+            Log::channel('business')->warning('患者摘要分段取数失败', [
+                'key' => $key,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'key' => $key,
+                'title' => $title,
+                'summary' => null,
+                'items' => [],
+                'truncated' => false,
+                'sources' => [],
+                'missingReason' => 'SOURCE_UNAVAILABLE',
+            ];
+        }
+
+        return array_merge([
+            'key' => $key,
+            'title' => $title,
+        ], $block);
     }
 
     /**
@@ -144,18 +186,25 @@ class PatientSummaryService
         $items = $query->limit(self::BLOCK_LIMIT + 1)->get()
             ->take(self::BLOCK_LIMIT)
             ->map(fn (ClinRecord $record) => [
-                'id' => (string) $record->id,
-                'title' => $record->chief_complaint ?? mb_substr((string) $record->content, 0, 50),
-                'content' => $record->content,
-                'occurredAt' => $record->occurred_at?->format('Y-m-d H:i:s'),
-                'sourceSystem' => $record->source_system ?? 'LOCAL',
+                'label' => $record->record_type,
+                'value' => $record->chief_complaint ?? mb_substr((string) $record->content, 0, 50),
+                'at' => $record->occurred_at?->format('Y-m-d H:i:s'),
             ])
             ->values();
 
         return [
-            'items' => $items,
+            'summary' => $items->isNotEmpty() ? $items->first()['value'] : null,
+            'items' => $items->all(),
             'truncated' => $total > self::BLOCK_LIMIT,
-            'sources' => $items->pluck('sourceSystem')->unique()->values()->all(),
+            'sources' => $query->limit(self::BLOCK_LIMIT)->get()
+                ->map(fn (ClinRecord $record) => [
+                    'system' => $record->source_system ?? 'LOCAL',
+                    'recordId' => $record->record_no,
+                    'at' => $record->occurred_at?->format('Y-m-d H:i:s'),
+                ])
+                ->values()
+                ->all(),
+            'missingReason' => $total === 0 ? 'NO_RECORD' : null,
         ];
     }
 
@@ -175,24 +224,28 @@ class PatientSummaryService
             ->toBase()
             ->count();
 
-        $items = CstOpinion::query()
+        $rows = CstOpinion::query()
             ->whereIn('consultation_id', $consultationIds)
             ->orderByDesc('recorded_at')
             ->limit(self::BLOCK_LIMIT)
-            ->get()
-            ->map(fn (CstOpinion $opinion) => [
-                'id' => (string) $opinion->id,
-                'consultationId' => (string) $opinion->consultation_id,
-                'content' => $opinion->content,
-                'recorderName' => $opinion->recorder_name,
-                'recordedAt' => $opinion->recorded_at?->format('Y-m-d H:i:s'),
-            ])
-            ->values();
+            ->get();
+
+        $items = $rows->map(fn (CstOpinion $opinion) => [
+            'label' => $opinion->recorder_name ?? '会诊意见',
+            'value' => $opinion->content,
+            'at' => $opinion->recorded_at?->format('Y-m-d H:i:s'),
+        ])->values();
 
         return [
-            'items' => $items,
+            'summary' => $items->isNotEmpty() ? $items->first()['value'] : null,
+            'items' => $items->all(),
             'truncated' => $total > self::BLOCK_LIMIT,
-            'sources' => ['LOCAL'],
+            'sources' => $rows->map(fn (CstOpinion $opinion) => [
+                'system' => 'LOCAL',
+                'recordId' => (string) $opinion->id,
+                'at' => $opinion->recorded_at?->format('Y-m-d H:i:s'),
+            ])->values()->all(),
+            'missingReason' => $total === 0 ? 'NO_RECORD' : null,
         ];
     }
 
@@ -207,20 +260,22 @@ class PatientSummaryService
         $items = $warnings
             ->take(self::BLOCK_LIMIT)
             ->map(fn (WrnWarning $warning) => [
-                'id' => (string) $warning->id,
-                'warningNo' => $warning->warning_no,
-                'severity' => $warning->severity?->value,
-                'warningName' => $warning->warning_name,
-                'description' => $warning->description,
-                'triggeredAt' => $warning->triggered_at?->format('Y-m-d H:i:s'),
-                'status' => $warning->status?->value,
+                'label' => $warning->warning_name,
+                'value' => $warning->description,
+                'at' => $warning->triggered_at?->format('Y-m-d H:i:s'),
             ])
             ->values();
 
         return [
-            'items' => $items,
+            'summary' => $items->isNotEmpty() ? $items->first()['value'] : null,
+            'items' => $items->all(),
             'truncated' => $warnings->count() > self::BLOCK_LIMIT,
-            'sources' => ['LOCAL'],
+            'sources' => $warnings->take(self::BLOCK_LIMIT)->map(fn (WrnWarning $warning) => [
+                'system' => 'LOCAL',
+                'recordId' => $warning->warning_no,
+                'at' => $warning->triggered_at?->format('Y-m-d H:i:s'),
+            ])->values()->all(),
+            'missingReason' => $warnings->isEmpty() ? 'NO_RECORD' : null,
         ];
     }
 
@@ -243,10 +298,9 @@ class PatientSummaryService
 
         foreach ($pendingExams as $exam) {
             $items[] = [
-                'id' => (string) $exam->id,
-                'item' => $exam->chief_complaint ?? mb_substr((string) $exam->content, 0, 50),
-                'status' => 'PENDING',
-                'dueAt' => null,
+                'label' => '检验',
+                'value' => $exam->chief_complaint ?? mb_substr((string) $exam->content, 0, 50),
+                'at' => null,
             ];
         }
 
@@ -259,17 +313,22 @@ class PatientSummaryService
 
         foreach ($transfers as $transfer) {
             $items[] = [
-                'id' => (string) $transfer->id,
-                'item' => '转运交接确认',
-                'status' => $transfer->status,
-                'dueAt' => null,
+                'label' => '转运交接确认',
+                'value' => (string) $transfer->status,
+                'at' => null,
             ];
         }
 
+        $total = count($items);
+
         return [
+            'summary' => $items !== []
+                ? implode('；', array_slice(array_map(fn (array $item) => $item['value'], $items), 0, 2))
+                : null,
             'items' => array_slice($items, 0, self::BLOCK_LIMIT),
-            'truncated' => count($items) > self::BLOCK_LIMIT,
-            'sources' => ['LOCAL', 'EMR'],
+            'truncated' => $total > self::BLOCK_LIMIT,
+            'sources' => [],
+            'missingReason' => $total === 0 ? 'NO_RECORD' : null,
         ];
     }
 
@@ -289,7 +348,7 @@ class PatientSummaryService
         }
 
         return [
-            'measuredAt' => $vital->measured_at?->format('Y-m-d H:i:s'),
+            'recordedAt' => $vital->measured_at?->format('Y-m-d H:i:s'),
             'hr' => $vital->hr,
             'rr' => $vital->rr,
             'spo2' => $vital->spo2,

@@ -2,6 +2,8 @@ import type {
   CreatedDispatchTask,
   CreateDispatchTaskPayload,
   DispatchTaskDetail,
+  DispatchVehicleOptionQuery,
+  DispatchVehicleOptionResult,
   PendingDispatchTask,
   PendingDispatchTaskPage,
   PendingDispatchTaskQuery,
@@ -9,6 +11,7 @@ import type {
 import {
   mockCreateDispatchTask,
   mockFetchDispatchTaskDetail,
+  mockFetchVehicleOptions,
   mockPendingDispatchTaskPage,
 } from '@/mocks/realtime-dispatch-mock'
 import { isMockEnabled } from '@/utils/env'
@@ -18,6 +21,8 @@ export type {
   CreatedDispatchTask,
   CreateDispatchTaskPayload,
   DispatchTaskDetail,
+  DispatchVehicleOptionQuery,
+  DispatchVehicleOptionResult,
   PendingDispatchTask,
   PendingDispatchTaskPage,
   PendingDispatchTaskQuery,
@@ -37,8 +42,27 @@ export function fetchPendingDispatchTaskPage(
 }
 
 /**
- * 调度任务创建 · POST /v1/dispatch/tasks。
- * 手工兜底入口：为已接警事件建任务并指派车辆，source 固定 MANUAL。
+ * 派车车辆下拉 · GET /v1/dispatch/vehicle-options（01A §4.1）。
+ * 只返回在线、待命且无进行中任务的车辆，供手动建单弹窗使用。
+ */
+export function fetchVehicleOptions(
+  query: DispatchVehicleOptionQuery = {},
+): Promise<DispatchVehicleOptionResult> {
+  if (!isMockEnabled()) {
+    return httpGet<DispatchVehicleOptionResult>('/v1/dispatch/vehicle-options', {
+      params: {
+        ...(query.orgId ? { orgId: query.orgId } : {}),
+        ...(query.keyword?.trim() ? { keyword: query.keyword.trim() } : {}),
+        ...(query.limit ? { limit: query.limit } : {}),
+      },
+    })
+  }
+  return mockFetchVehicleOptions(query)
+}
+
+/**
+ * 调度任务创建 · POST /v1/dispatch/tasks（01A §4.2）。
+ * 手动建单不传 eventId，由后端同时建事件；source 固定 MANUAL。
  */
 export function createDispatchTask(
   payload: CreateDispatchTaskPayload,

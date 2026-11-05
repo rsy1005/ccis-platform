@@ -17,7 +17,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/app/layouts/AdminLayout.vue'),
-    redirect: '/dispatch',
+    redirect: '/login',
     children: [
       // 智慧急救调度
       {
@@ -435,10 +435,6 @@ router.beforeEach((to) => {
   const metaTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
   const title = metaTitle || navItem?.label || ''
   document.title = title ? `${title} · ${APP_DOCUMENT_TITLE}` : APP_DOCUMENT_TITLE
-
-  if (to.name === 'login' && userStore.token) {
-    return { path: '/dispatch' }
-  }
 
   if (to.meta.public) {
     return true

@@ -130,7 +130,7 @@ class NewsEvaluateService
                 'value' => $this->stringify($item['value']),
                 'score' => $item['score'],
             ], array_values($known)),
-            'inputsSnapshot' => array_map(fn ($value) => $this->stringify($value), array_filter($inputs, fn ($value) => $value !== null)),
+            'inputsSnapshot' => array_filter($inputs, fn ($value) => $value !== null),
             'calculatedAt' => $score->calculated_at?->format('Y-m-d H:i:s'),
             'ruleVersion' => $score->rule_version,
         ];

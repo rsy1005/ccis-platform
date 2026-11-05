@@ -140,6 +140,32 @@ const VITALS: RemoteVitalRow[] = [
     news: 7,
     severity: 'CRITICAL',
   },
+  {
+    id: 'vr-06',
+    source: '远程/观察床 04',
+    patientName: '何桂香 71岁',
+    diagnosis: '心力衰竭利尿期',
+    hr: 96,
+    spo2: 93,
+    rr: 20,
+    temp: 37,
+    nibp: '142/86',
+    news: 5,
+    severity: 'ATTENTION',
+  },
+  {
+    id: 'vr-07',
+    source: '基层 刘医生',
+    patientName: '罗世海 66岁',
+    diagnosis: '2型糖尿病伴酮症',
+    hr: 108,
+    spo2: 91,
+    rr: 23,
+    temp: 38,
+    nibp: '96/58',
+    news: 7,
+    severity: 'CRITICAL',
+  },
 ]
 
 function buildStats() {

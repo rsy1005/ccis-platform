@@ -144,4 +144,12 @@ class GrassrootsMonitorAdmissionDetailTest extends TestCase
         $this->assertNull($data['camera']);
         $this->assertSame([], $data['devices']);
     }
+
+    public function test_非数字id_路由不匹配返回404(): void
+    {
+        // /admissions/{admissionId} 带 whereNumber，非数字直接走路由 404
+        $this->getJson('/api/v1/grassroots-monitor/admissions/abc', $this->authHeaders())
+            ->assertStatus(404)
+            ->assertJsonPath('code', 30001);
+    }
 }
