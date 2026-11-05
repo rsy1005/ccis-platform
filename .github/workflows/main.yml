@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'Front/**'
-      - '.github/workflows/deploy-front.yml'
+      - '.github/workflows/main.yml'
   workflow_dispatch:
 
 concurrency:
@@ -50,7 +50,7 @@ jobs:
       - name: Prepare SSH
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '47.108.175.101' }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY || secrets.SSH_PRIVATE_KEY }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
         run: |
           mkdir -p ~/.ssh

@@ -277,11 +277,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104001',
     extTaskNo: '120-20261104-0088',
     status: 'PENDING',
-    callTime: minutesAgoText(12),
+    callTime: minutesAgo(12),
     address: '威远县严陵镇建设路9号',
     patientSummary: '张建国，男，56岁，胸痛伴呼吸急促',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(10),
+    syncedAt: minutesAgo(10),
     syncStatus: 'OK',
   },
   {
@@ -289,11 +289,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104002',
     extTaskNo: '120-20261104-0089',
     status: 'PENDING',
-    callTime: minutesAgoText(20),
+    callTime: minutesAgo(20),
     address: '内江市市中区交通路18号',
     patientSummary: '李秀兰，女，72岁，头晕伴恶心30分钟',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(18),
+    syncedAt: minutesAgo(18),
     syncStatus: 'STALE',
   },
   {
@@ -301,11 +301,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104003',
     extTaskNo: null,
     status: 'PENDING',
-    callTime: minutesAgoText(28),
+    callTime: minutesAgo(28),
     address: '威远县连界镇连界街88号',
     patientSummary: '王强，男，34岁，车祸外伤、右腿疼痛',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(26),
+    syncedAt: minutesAgo(26),
     syncStatus: 'FAILED',
   },
   {
@@ -313,7 +313,7 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104004',
     extTaskNo: '120-20261104-0091',
     status: 'PENDING',
-    callTime: minutesAgoText(35),
+    callTime: minutesAgo(35),
     address: '威远县新场镇新兴街6号',
     patientSummary: null,
     source: 'EXT_120',
@@ -469,8 +469,8 @@ export async function mockDispatchScreen(): Promise<DispatchScreen> {
   )
 
   return {
-    serverTime: minutesAgoText(0),
-    syncedAt: minutesAgoText(1),
+    serverTime: minutesAgo(0),
+    syncedAt: minutesAgo(1),
     syncStatus: 'OK',
     kpis: {
       inTransitCount: activeTasks.length,
@@ -737,7 +737,7 @@ export async function mockFetchVehicleOptions(
     online: true,
     currentDriverName: vehicle.crewNames[0] ?? null,
     crewNames: [...vehicle.crewNames],
-    lastLocatedAt: minutesAgoText(3),
+    lastLocatedAt: minutesAgo(3),
   }))
 
   return {
@@ -816,6 +816,6 @@ export async function mockCreateDispatchTask(
     ambulanceId: String(vehicle.id),
     status: 'PENDING',
     syncStatus: 'NONE',
-    createdAt: minutesAgoText(0),
+    createdAt: minutesAgo(0),
   }
 }
