@@ -28,7 +28,7 @@ import { fetchConsultationList } from '@/shared/api/consultation-api'
 import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
-import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
+import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
 import { fetchScreenOverviewApi } from '@/shared/api/screen-api'
 import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
@@ -63,6 +63,15 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
   closed: '已闭环',
   escalated: '已升级',
   ignored: '已忽略',
+}
+
+const SCREEN_EVENT_STATUS_LABEL: Record<string, string> = {
+  ACCEPTED: '已接警',
+  DISPATCHED: '已派车',
+  ON_SCENE: '已到场',
+  TRANSPORTING: '转运中',
+  ARRIVED: '已到院',
+  CLOSED: '已关闭',
 }
 
 // 监控大屏数据（复用各板块页面的数据源）
@@ -183,11 +192,11 @@ const kpiEmergency = computed(() => eventPage.value?.total ?? '—')
 const kpiClosed = computed(() => eventPage.value?.stats.closedTodayCount ?? '—')
 
 const dispatchFeed = computed(() =>
-  dispatchTasks.value.map((task) => ({
-    key: task.id,
-    time: formatDate(task.occurredAt, 'HH:mm'),
-    date: task.occurredAt,
-    text: `${task.source === 'external' ? '120信息同步' : '现场信息登记'}，${task.address}，主诉：${task.chiefComplaint}`,
+  dispatchEvents.value.map((event) => ({
+    key: event.eventId,
+    time: event.lastLocatedAt ? formatDate(event.lastLocatedAt, 'HH:mm') : '',
+    date: event.lastLocatedAt ?? undefined,
+    text: `${event.eventNo} · ${SCREEN_EVENT_STATUS_LABEL[event.status] ?? event.status} · ${event.address ?? '地址待补充'} · 患者：${event.patientName ?? '未登记'}`,
   })),
 )
 

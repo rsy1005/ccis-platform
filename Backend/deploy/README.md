@@ -1,6 +1,6 @@
 # ECCIS 部署说明（宝塔服务器 47.108.175.101）
 
-自动化链路：`push main` → GitHub Actions 构建（前端）→ rsync 上传 → 服务器执行 `Backend/deploy/deploy.sh`。
+自动化链路：`push main` → GitHub Actions rsync 后端源码 → 服务器执行 `Backend/deploy/deploy.sh`。前端由前端同学另行部署，不在本流水线内。
 
 ## 一、仓库 Secrets（Settings → Secrets and variables → Actions）
 
