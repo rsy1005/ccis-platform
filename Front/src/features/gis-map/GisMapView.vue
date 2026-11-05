@@ -22,6 +22,7 @@ import MonitorEventFeed from '@/features/gis-map/components/MonitorEventFeed.vue
 import MonitorVehiclePanel from '@/features/gis-map/components/MonitorVehiclePanel.vue'
 import ScreenOverviewPanel from '@/features/gis-map/components/ScreenOverviewPanel.vue'
 import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
+import { toAmbulanceStatusFromScreenEvent } from '@/features/gis-map/utils/screen-status'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
 import { fetchConsultationList } from '@/shared/api/consultation-api'
@@ -108,19 +109,19 @@ usePolling(
     }
     ambulances.value = ambulanceList
     dispatchEvents.value = dispatchScreen.inTransitEvents
-    dispatchTasks.value = dispatchScreen.inTransitEvents.map((event) => ({
+    dispatchTasks.value = dispatchScreen.inTransitEvents.map((event): DispatchTask => ({
       id: Number(event.eventId) || 0,
       taskNo: event.eventNo,
       hospitalName: '',
-      crewNames: [] as string[],
+      crewNames: [],
       chiefComplaint: event.patientName ? `患者 ${event.patientName}` : '待补充',
       address: event.address ?? '',
       occurredAt: event.lastLocatedAt ?? event.eventId,
-      status: event.status,
-      source: 'external' as const,
+      status: toAmbulanceStatusFromScreenEvent(event.status),
+      source: 'external',
       vehicleId: 0,
       plateNo: event.plateNo ?? '',
-    })) as unknown as DispatchTask[]
+    }))
     events.value = eventList
     bedOverview.value = beds
     icuBeds.value = icu
