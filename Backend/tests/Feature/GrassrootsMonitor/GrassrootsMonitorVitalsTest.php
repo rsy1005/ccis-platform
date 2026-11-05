@@ -195,4 +195,10 @@ class GrassrootsMonitorVitalsTest extends TestCase
         $this->assertSame(1, $byInstitution['total']);
         $this->assertSame(1, $byOrg['total']);
     }
+
+    public function test_参数非法_severity取值受限_返回422(): void
+    {
+        $this->getJson(self::URI.'?severity=INVALID', $this->authHeaders())->assertStatus(422);
+        $this->getJson(self::URI.'?orgId=abc', $this->authHeaders())->assertStatus(422);
+    }
 }

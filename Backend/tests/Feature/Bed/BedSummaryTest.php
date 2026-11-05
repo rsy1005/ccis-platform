@@ -220,4 +220,15 @@ class BedSummaryTest extends TestCase
         $this->getJson('/api/v1/beds/hospitals')->assertStatus(401);
         $this->getJson('/api/v1/beds/departments')->assertStatus(401);
     }
+
+    public function test_参数非法_关键字超长_返回参数错误(): void
+    {
+        $this->getJson('/api/v1/beds/hospitals?keyword='.str_repeat('x', 192))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+
+        $this->getJson('/api/v1/beds/departments?keyword='.str_repeat('x', 192))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+    }
 }

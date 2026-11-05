@@ -268,4 +268,13 @@ class BedListTest extends TestCase
                 'updatedAt',
             ]]]]);
     }
+
+    public function test_无床位_返回空分页(): void
+    {
+        $this->getJson(self::ENDPOINT)
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonCount(0, 'data.list');
+    }
 }

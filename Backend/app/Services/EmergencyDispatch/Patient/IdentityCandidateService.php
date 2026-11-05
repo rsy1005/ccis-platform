@@ -60,8 +60,9 @@ class IdentityCandidateService
             'patientId' => (string) $patient->id,
             'patientName' => $patient->name,
             'idCardLast4' => $patient->id_card_last4,
+            'total' => $candidates->count(),
             'searchedBy' => $searchedBy,
-            'candidates' => $candidates,
+            'list' => $candidates,
             'missingReason' => $candidates->isEmpty() ? 'NOT_FOUND' : null,
         ];
     }
@@ -153,11 +154,15 @@ class IdentityCandidateService
             'gender' => $formalGender ?? 'UNKNOWN',
             'age' => $formalAge,
             'idCardNo' => Masker::idCard($profile->id_card_no),
+            'idCardLast4' => $formalIdLast4,
+            'phone' => $profile->telecom !== null ? Masker::phone($profile->telecom) : null,
             'medicalRecordNo' => $profile->medical_record_no,
             'patientStatus' => (int) $profile->status === 1 ? 'ACTIVE' : 'INACTIVE',
             'currentEncounter' => $encounter === null ? null : [
                 'healthcareRecordNo' => $encounter->healthcare_record_no,
+                'healthcareType' => $encounter->healthcare_type,
                 'encounterTime' => $encounter->encounter_time?->format('Y-m-d H:i:s'),
+                'admittedAt' => $encounter->encounter_time?->format('Y-m-d H:i:s'),
                 'deptName' => $encounter->dept_name,
                 'doctorName' => $encounter->doctor_name,
                 'mainDiagnosisName' => $encounter->main_diagnosis_name,
