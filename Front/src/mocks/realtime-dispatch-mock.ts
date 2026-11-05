@@ -39,6 +39,11 @@ function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60000).toISOString()
 }
 
+/** 演示用：生成“多少分钟前”的本地时间文案（Y-m-d H:i:s）。 */
+function minutesAgoText(minutes: number) {
+  return dbTime(new Date(Date.now() - minutes * 60000))
+}
+
 /** 以「今天」为基准生成当日固定时刻的本地 ISO 时间，保证「今日调度事件」筛选默认可见。 */
 function todayAt(hour: number, minute: number) {
   const now = new Date()

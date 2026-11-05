@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
-import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
-import type { DispatchScreenEvent } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { EventListPage } from '@/features/emergency-dispatch/event-list/types/event'
 import type { DispatchTask } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import type { SituationCategory } from '@/features/gis-map/components/MonitorCurrentPanel.vue'
 import type { FeedDetail } from '@/features/gis-map/components/MonitorEventFeed.vue'
@@ -26,7 +25,7 @@ import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
 import { fetchConsultationList } from '@/shared/api/consultation-api'
-import { fetchEventList } from '@/shared/api/event-api'
+import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
@@ -68,8 +67,8 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
 
 // 监控大屏数据（复用各板块页面的数据源）
 const ambulances = ref<AmbulanceRow[]>([])
-const dispatchEvents = ref<DispatchScreenEvent[]>([])
-const events = ref<EventRow[]>([])
+const dispatchTasks = ref<DispatchTask[]>([])
+const eventPage = ref<EventListPage | null>(null)
 const bedOverview = ref<BedOverview | null>(null)
 const icuBeds = ref<IcuBedRow[]>([])
 const warnings = ref<WarningLedgerRow[]>([])
@@ -82,11 +81,11 @@ const consultations = ref<ConsultationRequest[]>([])
 
 usePolling(
   async (signal) => {
-    const [ambulanceList, snapshot, eventList, beds, icu, warningRows, overview, screen, consults] =
+    const [ambulanceList, snapshot, events, beds, icu, warningRows, overview, screen, consults] =
       await Promise.all([
         fetchAmbulanceList(),
         fetchRealtimeDispatchSnapshot(),
-        fetchEventList(),
+        fetchEventListPage({ pageNum: 1, pageSize: 50 }),
         fetchBedOverview(),
         fetchIcuBeds(),
         fetchWarningLedger(),
@@ -98,8 +97,8 @@ usePolling(
       return
     }
     ambulances.value = ambulanceList
-    dispatchEvents.value = screen.inTransitEvents
-    events.value = eventList
+    dispatchTasks.value = snapshot.tasks
+    eventPage.value = events
     bedOverview.value = beds
     icuBeds.value = icu
     warnings.value = warningRows
@@ -110,12 +109,21 @@ usePolling(
   { interval: 5000 },
 )
 
+/** 在岗医护总数（医生 + 护士） */
+const staffTotal = computed(() => {
+  const staff = screenOverview.value?.staffOnDuty
+  return staff ? staff.doctors + staff.nurses : '—'
+})
+
 const centerMetrics = computed(() => {
   const stats = bedOverview.value?.stats
   return [
     { label: '协作机构', value: grassroots.value?.stats.institutionCount ?? '—' },
     { label: '住院病人数', value: stats?.occupied ?? '—' },
-    { label: '医生护士数', value: '—' },
+    {
+      label: '医生护士数',
+      value: staffTotal.value,
+    },
     { label: '剩余床位数', value: stats?.available ?? '—' },
     { label: '床位总数', value: stats?.total ?? '—' },
     {
@@ -171,10 +179,8 @@ const currentMetrics = computed(() => {
   ]
 })
 
-const kpiEmergency = computed(() => events.value.length || '—')
-const kpiClosed = computed(
-  () => events.value.filter((event) => event.status === 'closed').length || '—',
-)
+const kpiEmergency = computed(() => eventPage.value?.total ?? '—')
+const kpiClosed = computed(() => eventPage.value?.stats.closedTodayCount ?? '—')
 
 const dispatchFeed = computed(() =>
   dispatchTasks.value.map((task) => ({
@@ -215,7 +221,7 @@ const dispatchDetail = computed<FeedDetail>(() => ({
     {
       name: '刷新间隔',
       range: '5000ms（固定）',
-      desc: 'usePolling 并发拉取 8 个数据源，含调度快照与事件列表',
+      desc: 'usePolling 并发拉取 9 个数据源，含调度快照与事件列表',
     },
     {
       name: '时间筛选',
