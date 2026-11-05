@@ -94,12 +94,12 @@ function onDispatch(status: AmbulanceStatus) {
   border-radius: 6px;
 
   span {
-    font-size: 12px;
+    font-size: 0.92em;
     color: var(--gis-muted);
   }
 
   strong {
-    font-size: 22px;
+    font-size: 1.69em;
     font-weight: 600;
     color: var(--gis-cyan);
     font-variant-numeric: tabular-nums;
@@ -112,7 +112,7 @@ function onDispatch(status: AmbulanceStatus) {
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 0.92em;
   }
 
   th {
