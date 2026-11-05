@@ -1,0 +1,39 @@
+# Nginx 站点参考配置（宝塔添加站点 eccis 后按此调整）
+# 前端：/www/wwwroot/eccis-platform/Front/dist（SPA history 路由）
+# 后端：/api 转发到 Laravel（Backend/public/index.php，PHP-FPM 8.4）
+
+server {
+    listen 80;
+    server_name 47.108.175.101;
+    client_max_body_size 20m;   # 与上传接口上限一致
+
+    # 前端 SPA
+    root /www/wwwroot/eccis-platform/Front/dist;
+    index index.html;
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 后端 API → Laravel
+    location /api {
+        root /www/wwwroot/eccis-platform/Backend/public;
+        try_files $uri $uri/ /index.php?$query_string;
+
+        location ~ \.php$ {
+            fastcgi_pass unix:/tmp/php-cgi-84.sock;   # 宝塔 PHP 8.4 默认 sock 路径
+            fastcgi_index index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            include fastcgi_params;
+        }
+    }
+
+    # Laravel 存储软链（storage:link 生成的公开文件）
+    location /storage {
+        alias /www/wwwroot/eccis-platform/Backend/storage/app/public;
+        expires 7d;
+    }
+
+    location ~ /\.(env|git) {
+        deny all;
+    }
+}
