@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
-import type { DispatchScreenEvent } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { DispatchScreenEvent, DispatchTask } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import type { SituationCategory } from '@/features/gis-map/components/MonitorCurrentPanel.vue'
 import type { FeedDetail } from '@/features/gis-map/components/MonitorEventFeed.vue'
 import type { CollabNode } from '@/features/gis-map/types/gis-map'
@@ -28,7 +28,7 @@ import { fetchConsultationList } from '@/shared/api/consultation-api'
 import { fetchEventList } from '@/shared/api/event-list-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
-import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
+import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
 import { fetchScreenOverviewApi } from '@/shared/api/screen-api'
 import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
@@ -68,6 +68,7 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
 // 监控大屏数据（复用各板块页面的数据源）
 const ambulances = ref<AmbulanceRow[]>([])
 const dispatchEvents = ref<DispatchScreenEvent[]>([])
+const dispatchTasks = ref<DispatchTask[]>([])
 const events = ref<EventRow[]>([])
 const bedOverview = ref<BedOverview | null>(null)
 const icuBeds = ref<IcuBedRow[]>([])
@@ -107,6 +108,19 @@ usePolling(
     }
     ambulances.value = ambulanceList
     dispatchEvents.value = dispatchScreen.inTransitEvents
+    dispatchTasks.value = dispatchScreen.inTransitEvents.map((event) => ({
+      id: Number(event.eventId) || 0,
+      taskNo: event.eventNo,
+      hospitalName: '',
+      crewNames: [] as string[],
+      chiefComplaint: event.patientName ? `患者 ${event.patientName}` : '待补充',
+      address: event.address ?? '',
+      occurredAt: event.lastLocatedAt ?? event.eventId,
+      status: event.status,
+      source: 'external' as const,
+      vehicleId: 0,
+      plateNo: event.plateNo ?? '',
+    })) as unknown as DispatchTask[]
     events.value = eventList
     bedOverview.value = beds
     icuBeds.value = icu
