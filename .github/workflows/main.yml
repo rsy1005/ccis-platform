@@ -76,8 +76,15 @@ jobs:
             "echo CONNECTED; whoami; command -v rsync || echo RSYNC_MISSING; command -v tar || echo TAR_MISSING"
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
             "mkdir -p '$DEPLOY_PATH' && find '$DEPLOY_PATH' -mindepth 1 -maxdepth 1 ! -name '.user.ini' ! -name '.well-known' -exec rm -rf {} +"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "test -w '$DEPLOY_PATH' || { echo 'PERMISSION_DENIED: $DEPLOY_PATH 不可写'; exit 1; }"
           tar -C dist -czf - . \
             | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C '$DEPLOY_PATH'"
+          REMOTE_TAR_STATUS=${PIPESTATUS[1]}
+          if [ "$REMOTE_TAR_STATUS" -ne 0 ]; then
+            echo "远端解压失败，退出码: $REMOTE_TAR_STATUS"
+            exit 1
+          fi
 
           echo "===== 部署自检 ====="
           LOCAL_MD5=$(md5sum dist/index.html | awk '{print $1}')
