@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
-import type { EventListPage } from '@/features/emergency-dispatch/event-list/types/event'
-import type { DispatchTask } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
+import type { DispatchScreenEvent } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import type { SituationCategory } from '@/features/gis-map/components/MonitorCurrentPanel.vue'
 import type { FeedDetail } from '@/features/gis-map/components/MonitorEventFeed.vue'
 import type { CollabNode } from '@/features/gis-map/types/gis-map'
@@ -25,10 +25,10 @@ import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
 import { fetchConsultationList } from '@/shared/api/consultation-api'
-import { fetchEventListPage } from '@/shared/api/event-api'
+import { fetchEventList } from '@/shared/api/event-list-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
-import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
+import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { fetchScreenOverviewApi } from '@/shared/api/screen-api'
 import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
@@ -65,19 +65,10 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
   ignored: '已忽略',
 }
 
-const SCREEN_EVENT_STATUS_LABEL: Record<string, string> = {
-  ACCEPTED: '已接警',
-  DISPATCHED: '已派车',
-  ON_SCENE: '已到场',
-  TRANSPORTING: '转运中',
-  ARRIVED: '已到院',
-  CLOSED: '已关闭',
-}
-
 // 监控大屏数据（复用各板块页面的数据源）
 const ambulances = ref<AmbulanceRow[]>([])
-const dispatchTasks = ref<DispatchTask[]>([])
-const eventPage = ref<EventListPage | null>(null)
+const dispatchEvents = ref<DispatchScreenEvent[]>([])
+const events = ref<EventRow[]>([])
 const bedOverview = ref<BedOverview | null>(null)
 const icuBeds = ref<IcuBedRow[]>([])
 const warnings = ref<WarningLedgerRow[]>([])
@@ -90,24 +81,33 @@ const consultations = ref<ConsultationRequest[]>([])
 
 usePolling(
   async (signal) => {
-    const [ambulanceList, snapshot, events, beds, icu, warningRows, overview, screen, consults] =
-      await Promise.all([
-        fetchAmbulanceList(),
-        fetchRealtimeDispatchSnapshot(),
-        fetchEventListPage({ pageNum: 1, pageSize: 50 }),
-        fetchBedOverview(),
-        fetchIcuBeds(),
-        fetchWarningLedger(),
-        fetchGrassrootsMonitor(),
-        fetchScreenOverviewApi(),
-        fetchConsultationList(),
-      ])
+    const [
+      ambulanceList,
+      eventList,
+      beds,
+      icu,
+      warningRows,
+      overview,
+      screen,
+      consults,
+      dispatchScreen,
+    ] = await Promise.all([
+      fetchAmbulanceList(),
+      fetchEventList(),
+      fetchBedOverview(),
+      fetchIcuBeds(),
+      fetchWarningLedger(),
+      fetchGrassrootsMonitor(),
+      fetchScreenOverviewApi(),
+      fetchConsultationList(),
+      fetchDispatchScreen(),
+    ])
     if (signal.aborted) {
       return
     }
     ambulances.value = ambulanceList
-    dispatchTasks.value = snapshot.tasks
-    eventPage.value = events
+    dispatchEvents.value = dispatchScreen.inTransitEvents
+    events.value = eventList
     bedOverview.value = beds
     icuBeds.value = icu
     warnings.value = warningRows
@@ -118,21 +118,12 @@ usePolling(
   { interval: 5000 },
 )
 
-/** 在岗医护总数（医生 + 护士） */
-const staffTotal = computed(() => {
-  const staff = screenOverview.value?.staffOnDuty
-  return staff ? staff.doctors + staff.nurses : '—'
-})
-
 const centerMetrics = computed(() => {
   const stats = bedOverview.value?.stats
   return [
     { label: '协作机构', value: grassroots.value?.stats.institutionCount ?? '—' },
     { label: '住院病人数', value: stats?.occupied ?? '—' },
-    {
-      label: '医生护士数',
-      value: staffTotal.value,
-    },
+    { label: '医生护士数', value: '—' },
     { label: '剩余床位数', value: stats?.available ?? '—' },
     { label: '床位总数', value: stats?.total ?? '—' },
     {
@@ -188,15 +179,17 @@ const currentMetrics = computed(() => {
   ]
 })
 
-const kpiEmergency = computed(() => eventPage.value?.total ?? '—')
-const kpiClosed = computed(() => eventPage.value?.stats.closedTodayCount ?? '—')
+const kpiEmergency = computed(() => events.value.length || '—')
+const kpiClosed = computed(
+  () => events.value.filter((event) => event.status === 'closed').length || '—',
+)
 
 const dispatchFeed = computed(() =>
-  dispatchEvents.value.map((event) => ({
-    key: event.eventId,
-    time: event.lastLocatedAt ? formatDate(event.lastLocatedAt, 'HH:mm') : '',
-    date: event.lastLocatedAt ?? undefined,
-    text: `${event.eventNo} · ${SCREEN_EVENT_STATUS_LABEL[event.status] ?? event.status} · ${event.address ?? '地址待补充'} · 患者：${event.patientName ?? '未登记'}`,
+  dispatchTasks.value.map((task) => ({
+    key: task.id,
+    time: formatDate(task.occurredAt, 'HH:mm'),
+    date: task.occurredAt,
+    text: `${task.source === 'external' ? '120信息同步' : '现场信息登记'}，${task.address}，主诉：${task.chiefComplaint}`,
   })),
 )
 
@@ -230,7 +223,7 @@ const dispatchDetail = computed<FeedDetail>(() => ({
     {
       name: '刷新间隔',
       range: '5000ms（固定）',
-      desc: 'usePolling 并发拉取 9 个数据源，含调度快照与事件列表',
+      desc: 'usePolling 并发拉取 8 个数据源，含调度快照与事件列表',
     },
     {
       name: '时间筛选',
