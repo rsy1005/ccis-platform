@@ -104,7 +104,7 @@ async function handleSubmit() {
     <section class="form-panel">
       <div class="login-card">
         <header class="card-header">
-          <h2 class="card-title">账号登录</h2>
+          <h2 class="card-title">账登录</h2>
           <p class="card-desc">请使用医护账号登录指挥中心</p>
         </header>
         <el-form

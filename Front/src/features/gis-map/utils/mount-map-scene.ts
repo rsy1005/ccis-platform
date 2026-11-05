@@ -47,6 +47,8 @@ const INITIAL_VIEW = {
   minDistRatio: 0.55,
   maxDistRatio: 2.2,
   mapScale: 1.0,
+  /** 初始相机按目标县包围盒自适应贴合的留白系数（>1，越小越满） */
+  fitPadding: 1.22,
 } as const
 
 function tierIndex(tier: number) {
@@ -158,6 +160,27 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
       const cosLat = Math.cos(center.lat * (Math.PI / 180))
       const widthSpan = (maxLng - minLng) * scale * cosLat
 
+      // 目标县（蓝色高亮部分）包围盒：初始相机按它自适应取景，避免周边大片空白
+      let tMinLng = Infinity
+      let tMaxLng = -Infinity
+      let tMinLat = Infinity
+      let tMaxLat = -Infinity
+      for (const ring of targetRings) {
+        for (const [lng, lat] of ring) {
+          tMinLng = Math.min(tMinLng, lng)
+          tMaxLng = Math.max(tMaxLng, lng)
+          tMinLat = Math.min(tMinLat, lat)
+          tMaxLat = Math.max(tMaxLat, lat)
+        }
+      }
+      const targetCenter = projectLngLat(
+        (tMinLng + tMaxLng) / 2,
+        (tMinLat + tMaxLat) / 2,
+        center,
+        scale,
+        cosLat,
+      )
+
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       const w0 = Math.max(mount.clientWidth, 320)
@@ -175,9 +198,26 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
 
       const scene = new THREE.Scene()
       const camera = new THREE.PerspectiveCamera(view.fov, w0 / h0, 0.1, 200)
-      // 俯视视角：相机位于地图正上方，向下看到全貌；初始拉到最远（最小状态）
-      camera.position.set(0, widthSpan * view.maxDistRatio, 0)
-      camera.lookAt(0, 0, 0)
+      // 初始视角：按蓝色目标县包围盒自适应贴合（只保留蓝色部分，画布不被空白稀释）；
+      // 用户仍可缩小到 maxDistRatio 查看周边区县底图
+      const vTan = Math.tan((view.fov * Math.PI) / 360)
+      const targetSpanY = (tMaxLat - tMinLat) * scale
+      const targetWidthSpan = (tMaxLng - tMinLng) * scale * cosLat
+      const fitDistance = Math.max(
+        targetWidthSpan / (2 * vTan * camera.aspect),
+        targetSpanY / (2 * vTan),
+      ) * view.fitPadding
+      const focus = new THREE.Vector3(targetCenter.x, 0, -targetCenter.y)
+      camera.position.set(
+        focus.x,
+        THREE.MathUtils.clamp(
+          fitDistance,
+          widthSpan * view.minDistRatio,
+          widthSpan * view.maxDistRatio,
+        ),
+        focus.z,
+      )
+      camera.lookAt(focus.x, 0, focus.z)
 
       const controls = new OrbitControls(camera, renderer.domElement)
       controls.enableDamping = true
@@ -186,7 +226,7 @@ export function mountMapScene(mount: HTMLDivElement, options: MountMapSceneOptio
       controls.maxDistance = widthSpan * view.maxDistRatio
       controls.minPolarAngle = 0.05
       controls.maxPolarAngle = Math.PI * 0.49
-      controls.target.set(0, 0, 0)
+      controls.target.copy(focus)
       controls.update()
 
       // 右下角缩放按钮

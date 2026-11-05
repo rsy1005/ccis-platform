@@ -3,12 +3,13 @@ import type {
   EventCreatePayload,
   EventDeleteResult,
   EventDetail,
+  EventInfoUpdatePayload,
+  EventInfoUpdateResult,
   EventListPage,
   EventListQuery,
   EventRow,
   EventStatusAction,
   EventStatusAdvanceResult,
-  EventUpdatePayload,
   TreatmentPlan,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import type { PageQuery } from '@/shared/types/page-result'
@@ -17,11 +18,10 @@ import {
   mockCloseEvent,
   mockEventDetail,
   mockEventTreatmentPlan,
-  mockUpdateEvent,
   mockVoidEvent,
 } from '@/mocks/event-mock'
 import { isMockEnabled } from '@/utils/env'
-import { httpDelete, httpGet, httpPost } from '@/utils/request'
+import { httpDelete, httpGet, httpPost, httpPut } from '@/utils/request'
 
 export type { EventCreated, EventDeleteResult, EventDetail, EventRow, TreatmentPlan }
 
@@ -74,9 +74,12 @@ export function advanceEventStage(id: number): Promise<EventRow> {
   return mockAdvanceEventStage(id)
 }
 
-/** 事件信息修改 · PUT /dispatch/events/{id} */
-export function updateEvent(id: number, payload: EventUpdatePayload): Promise<EventRow> {
-  return mockUpdateEvent(id, payload)
+/** 事件信息修改 · PUT /api/v1/events/{id}（接口文档 4.1.6） */
+export function updateEvent(
+  id: string,
+  payload: EventInfoUpdatePayload,
+): Promise<EventInfoUpdateResult> {
+  return httpPut<EventInfoUpdateResult>(`/v1/events/${encodeURIComponent(id)}`, payload)
 }
 
 /** 关闭事件 · POST /dispatch/events/{id}/close */

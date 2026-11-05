@@ -1,7 +1,12 @@
 <script setup lang="ts">
-defineProps<{
-  title: string
-}>()
+withDefaults(
+  defineProps<{
+    title: string
+    /** body 是否内部滚动；false 时交给 AutoRollList 等子元素接管滚动（隐藏滚动条、裁切内容） */
+    scroll?: boolean
+  }>(),
+  { scroll: true },
+)
 </script>
 
 <template>
@@ -13,7 +18,7 @@ defineProps<{
         <slot name="action" />
       </div>
     </header>
-    <div class="m-panel__body">
+    <div class="m-panel__body" :class="{ 'm-panel__body--clip': !scroll }">
       <slot />
     </div>
   </section>
@@ -22,7 +27,12 @@ defineProps<{
 <style scoped lang="scss">
 .m-panel {
   display: flex;
-  flex: 1;
+  /* 作为聚焦工具条（绝对定位）的定位基准 */
+  position: relative;
+  /* 内容为基准高度、可伸展可收缩，但不低于最小高度；
+     各面板最小高度之和超出侧栏时，侧栏整体可滚（滚动条隐藏、滚轮可用） */
+  flex: 1 1 auto;
+  min-height: 160px;
   flex-direction: column;
   overflow: hidden;
   background: var(--gis-panel);
@@ -50,7 +60,7 @@ defineProps<{
 
 .m-panel__title {
   margin: 0;
-  font-size: 14px;
+  font-size: 1.08em;
   font-weight: 600;
   color: var(--gis-text);
 }
@@ -64,5 +74,17 @@ defineProps<{
   min-height: 0;
   padding: 12px 14px;
   overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 滚动交给 AutoRollList 接管：body 只做裁切容器 */
+.m-panel__body--clip {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 </style>

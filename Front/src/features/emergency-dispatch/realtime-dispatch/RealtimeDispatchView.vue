@@ -6,7 +6,6 @@ import type {
   DispatchTask,
   DispatchTaskStatusCode,
   ManualDispatchTaskForm,
-  ManualEventOption,
   PendingDispatchTask,
   RealtimeVehicle,
   StatusTone,
@@ -28,7 +27,6 @@ import RealtimeTaskCard from '@/features/emergency-dispatch/realtime-dispatch/co
 import VehicleCabinDialog from '@/features/emergency-dispatch/realtime-dispatch/components/VehicleCabinDialog.vue'
 import { mockSetDispatchChannelOnline } from '@/mocks/realtime-dispatch-mock'
 import { createDispatchTask, fetchPendingDispatchTaskPage } from '@/shared/api/dispatch-task-api'
-import { fetchEventListPage } from '@/shared/api/event-api'
 import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
 import { useMessageCenterStore } from '@/stores/message-center-store'
 import { isMockEnabled } from '@/utils/env'
@@ -97,8 +95,8 @@ const cabinVisible = ref(false)
 const cabinVehicle = ref<RealtimeVehicle | null>(null)
 const manualVisible = ref(false)
 const manualSubmitting = ref(false)
-/** 手动建单可选事件：仅未关闭/未作废的事件。 */
-const eventOptions = ref<ManualEventOption[]>([])
+/** 本地截断自动同步。打开后才允许手动建单，不改变后端同步任务。 */
+const syncCutOff = ref(false)
 const taskDetailVisible = ref(false)
 /** 详情弹窗按任务主键拉取 GET /v1/dispatch/tasks/{id}。 */
 const detailTaskId = ref<string | number | null>(null)
@@ -200,11 +198,6 @@ const activeTasks = computed(() =>
   tasks.value.filter((task) => ACTIVE_STATUSES.includes(task.status)),
 )
 
-/** 手动建单只能指派待命车辆；离线/维保/返程中的车辆不可派。 */
-const availableVehicles = computed(() =>
-  vehicles.value.filter((vehicle) => vehicle.status === 'standby'),
-)
-
 function statusMeta(status: AmbulanceStatus) {
   return STATUS_META[status]
 }
@@ -248,46 +241,36 @@ function handlePendingTaskDetail(task: PendingDispatchTask) {
 function toggleChannelDemo() {
   const goingOnline = !channel.value.online
   mockSetDispatchChannelOnline(goingOnline)
-  ElMessage.info(goingOnline ? '已模拟 120 通道恢复' : '已模拟 120 通道中断，可手动建单')
+  ElMessage.info(goingOnline ? '已模拟 120 通道恢复' : '已模拟 120 通道中断')
   void refreshSnapshot()
 }
 
-/** 打开手动建单时拉取未关闭事件，作为任务的关联对象。 */
-async function loadEventOptions() {
-  try {
-    const page = await fetchEventListPage({ pageNum: 1, pageSize: 100 })
-    eventOptions.value = page.list
-      .filter((event) => event.status !== 'CLOSED')
-      .map((event) => ({
-        id: event.id,
-        eventNo: event.eventNo,
-        patientName: event.patient?.name ?? null,
-        chiefComplaint: event.chiefComplaint,
-        address: '',
-        occurredAt: event.callTime,
-      }))
-  } catch (error) {
-    showActionError(error)
+function toggleSyncCutOff() {
+  syncCutOff.value = !syncCutOff.value
+  if (!syncCutOff.value) {
+    manualVisible.value = false
   }
 }
 
-watch(manualVisible, (opened) => {
-  if (opened) {
-    void loadEventOptions()
-  }
-})
-
 async function handleManualCreate(form: ManualDispatchTaskForm) {
+  if (!syncCutOff.value || form.ambulanceId === undefined) {
+    return
+  }
+  const targetOrgId = form.targetOrgId.trim()
   manualSubmitting.value = true
   try {
     const task = await createDispatchTask({
       source: 'MANUAL',
-      eventId: form.eventId,
-      ambulanceId: form.vehicleId,
+      ambulanceId: form.ambulanceId,
+      extTaskNo: form.extTaskNo.trim(),
+      chiefComplaint: form.chiefComplaint.trim(),
+      address: form.address.trim(),
+      occurredAt: form.occurredAt,
+      ...(targetOrgId ? { targetOrgId } : {}),
     })
     manualVisible.value = false
-    selectedId.value = form.vehicleId
-    ElMessage.success(`手动调度任务 ${task.taskNo} 已创建`)
+    selectedId.value = Number(form.ambulanceId)
+    ElMessage.success(`调度任务 ${task.taskNo} 已创建`)
     await Promise.all([refreshSnapshot(), refreshPendingTasks()])
   } catch (error) {
     showActionError(error)
@@ -340,12 +323,21 @@ function handleSceneRegister() {
             size="small"
             type="warning"
             plain
-            :disabled="!channel.manualAllowed"
+            :disabled="!syncCutOff"
             @click="manualVisible = true"
           >
             手动建单
           </el-button>
         </header>
+
+        <div class="sync-cut-row">
+          <span class="sync-cut-row__hint">
+            {{ syncCutOff ? '已截断自动同步，可手动建单' : '自动同步开启时不可手动建单' }}
+          </span>
+          <el-button size="small" :type="syncCutOff ? 'warning' : 'default'" plain @click="toggleSyncCutOff">
+            {{ syncCutOff ? '恢复同步' : '截断同步' }}
+          </el-button>
+        </div>
 
         <div class="channel-bar" :class="{ 'channel-bar--offline': !channel.online }">
           <span class="channel-bar__dot" />
@@ -454,8 +446,6 @@ function handleSceneRegister() {
 
     <ManualTaskCreateDialog
       v-model="manualVisible"
-      :events="eventOptions"
-      :vehicles="availableVehicles"
       :submitting="manualSubmitting"
       @submit="handleManualCreate"
     />
@@ -509,6 +499,24 @@ function handleSceneRegister() {
 
 .column-head__action {
   margin-left: auto;
+}
+
+.sync-cut-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  padding: 0 16px 10px;
+}
+
+.sync-cut-row__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .channel-bar {

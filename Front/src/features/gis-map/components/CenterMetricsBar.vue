@@ -54,13 +54,13 @@ defineProps<{
 }
 
 .center-metrics__label {
-  font-size: 11px;
+  font-size: 0.85em;
   color: var(--gis-muted);
   white-space: nowrap;
 }
 
 .center-metrics__value {
-  font-size: 18px;
+  font-size: 1.38em;
   font-weight: 600;
   line-height: 1.2;
   color: var(--gis-text);

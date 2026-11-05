@@ -1,6 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
-import VueDevTools from 'vite-plugin-vue-devtools'
 import { defineConfig } from 'vitest/config'
 
 /** 本次构建版本号，用于前端比对部署包是否已更新 */
@@ -9,7 +8,6 @@ const BUILD_VERSION = Date.now().toString(36)
 export default defineConfig({
   plugins: [
     vue(),
-    VueDevTools(),
     {
       name: 'app-version-manifest',
       apply: 'build',
@@ -35,7 +33,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'https://notevenanything.nat100.top',
+        target: 'http://47.108.175.101',
         changeOrigin: true,
       },
     },

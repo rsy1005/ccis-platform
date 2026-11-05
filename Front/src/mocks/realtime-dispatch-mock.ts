@@ -9,6 +9,9 @@ import type {
   DispatchTaskNode,
   DispatchTaskNodeCode,
   DispatchTaskStatusCode,
+  DispatchVehicleOption,
+  DispatchVehicleOptionQuery,
+  DispatchVehicleOptionResult,
   PendingDispatchTask,
   PendingDispatchTaskPage,
   PendingDispatchTaskQuery,
@@ -36,9 +39,14 @@ function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60000).toISOString()
 }
 
-/** 演示用：生成后端统一格式（Y-m-d H:i:s）的“多少分钟前”时间。 */
-function minutesAgoText(minutes: number) {
-  return dbTime(new Date(Date.now() - minutes * 60000))
+/** 以「今天」为基准生成当日固定时刻的本地 ISO 时间，保证「今日调度事件」筛选默认可见。 */
+function todayAt(hour: number, minute: number) {
+  const now = new Date()
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+  const hh = String(hour).padStart(2, '0')
+  const mi = String(minute).padStart(2, '0')
+  return `${now.getFullYear()}-${mm}-${dd}T${hh}:${mi}:00`
 }
 
 /**
@@ -136,7 +144,7 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['王建国', '陈静'],
     chiefComplaint: '胸痛伴呼吸急促',
     address: '威远县严陵镇建设路9号',
-    occurredAt: '2026-10-15T20:18:00',
+    occurredAt: todayAt(20, 18),
     status: 'dispatched',
     source: 'external',
   },
@@ -149,7 +157,7 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['张伟', '李娜'],
     chiefComplaint: '孕晚期胸痛、阴道流血',
     address: '内江市市中区交通路18号',
-    occurredAt: '2026-10-15T19:03:00',
+    occurredAt: todayAt(19, 3),
     status: 'on_scene',
     source: 'external',
   },
@@ -162,9 +170,100 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['孙丽', '罗护士'],
     chiefComplaint: '意识模糊伴呕吐2小时',
     address: '威远县连界镇连界街88号',
-    occurredAt: '2026-10-15T17:05:00',
+    occurredAt: todayAt(17, 5),
     status: 'dispatched',
     source: 'external',
+  },
+  {
+    id: 4,
+    taskNo: 'EVT-20261015-06',
+    vehicleId: 2,
+    plateNo: '川K1202',
+    hospitalName: '威远县人民医院',
+    crewNames: ['张伟', '李娜'],
+    chiefComplaint: '车祸外伤、右腿疼痛',
+    address: '威远县连界镇连界街88号',
+    occurredAt: todayAt(16, 42),
+    status: 'on_scene',
+    source: 'external',
+  },
+  {
+    id: 5,
+    taskNo: 'EVT-20261015-07',
+    vehicleId: 4,
+    plateNo: '川K1204',
+    hospitalName: '新场镇卫生院',
+    crewNames: ['何医生', '杨护士'],
+    chiefComplaint: '胸闷伴气促',
+    address: '威远县新场镇新兴街6号',
+    occurredAt: todayAt(16, 10),
+    status: 'on_scene',
+    source: 'manual',
+  },
+  {
+    id: 6,
+    taskNo: 'EVT-20261015-08',
+    vehicleId: 5,
+    plateNo: '川K1205',
+    hospitalName: '四川大学华西医院',
+    crewNames: ['刘敏', '赵敏'],
+    chiefComplaint: '上消化道出血',
+    address: '威远县严陵镇人民路18号',
+    occurredAt: todayAt(15, 38),
+    status: 'dispatched',
+    source: 'external',
+  },
+  {
+    id: 7,
+    taskNo: 'EVT-20261015-09',
+    vehicleId: 3,
+    plateNo: '川K1203',
+    hospitalName: '连界镇中心卫生院',
+    crewNames: ['李明', '王芳'],
+    chiefComplaint: '摔伤右腕',
+    address: '威远县龙会镇新民街5号',
+    occurredAt: todayAt(15, 2),
+    status: 'on_scene',
+    source: 'manual',
+  },
+  {
+    id: 8,
+    taskNo: 'EVT-20261015-10',
+    vehicleId: 1,
+    plateNo: '川K1201',
+    hospitalName: '威远县人民医院',
+    crewNames: ['王建国', '陈静'],
+    chiefComplaint: '头晕伴恶心30分钟',
+    address: '威远县新场镇新兴街6号',
+    occurredAt: todayAt(14, 26),
+    status: 'dispatched',
+    source: 'external',
+  },
+  {
+    id: 9,
+    taskNo: 'EVT-20261015-11',
+    vehicleId: 6,
+    plateNo: '川K1206',
+    hospitalName: '内江市第一人民医院',
+    crewNames: ['孙丽', '罗护士'],
+    chiefComplaint: '孕晚期腹痛',
+    address: '内江市市中区交通路18号',
+    occurredAt: todayAt(13, 50),
+    status: 'on_scene',
+    source: 'external',
+  },
+  {
+    id: 10,
+    taskNo: 'EVT-20261015-12',
+    vehicleId: 4,
+    plateNo: '川K1204',
+    hospitalName: '新场镇卫生院',
+    crewNames: ['何医生', '杨护士'],
+    chiefComplaint: '小儿高热惊厥',
+    address: '威远县越溪镇越溪村3组',
+    occurredAt: todayAt(13, 12),
+    status: 'dispatched',
+    source: 'manual',
   },
 ]
 
@@ -178,11 +277,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104001',
     extTaskNo: '120-20261104-0088',
     status: 'PENDING',
-    callTime: minutesAgoText(12),
+    callTime: minutesAgo(12),
     address: '威远县严陵镇建设路9号',
     patientSummary: '张建国，男，56岁，胸痛伴呼吸急促',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(10),
+    syncedAt: minutesAgo(10),
     syncStatus: 'OK',
   },
   {
@@ -190,11 +289,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104002',
     extTaskNo: '120-20261104-0089',
     status: 'PENDING',
-    callTime: minutesAgoText(20),
+    callTime: minutesAgo(20),
     address: '内江市市中区交通路18号',
     patientSummary: '李秀兰，女，72岁，头晕伴恶心30分钟',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(18),
+    syncedAt: minutesAgo(18),
     syncStatus: 'STALE',
   },
   {
@@ -202,11 +301,11 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104003',
     extTaskNo: null,
     status: 'PENDING',
-    callTime: minutesAgoText(28),
+    callTime: minutesAgo(28),
     address: '威远县连界镇连界街88号',
     patientSummary: '王强，男，34岁，车祸外伤、右腿疼痛',
     source: 'EXT_120',
-    syncedAt: minutesAgoText(26),
+    syncedAt: minutesAgo(26),
     syncStatus: 'FAILED',
   },
   {
@@ -214,7 +313,7 @@ const pendingDispatchTasks: PendingDispatchTask[] = [
     taskNo: 'TSK20261104004',
     extTaskNo: '120-20261104-0091',
     status: 'PENDING',
-    callTime: minutesAgoText(35),
+    callTime: minutesAgo(35),
     address: '威远县新场镇新兴街6号',
     patientSummary: null,
     source: 'EXT_120',
@@ -370,8 +469,8 @@ export async function mockDispatchScreen(): Promise<DispatchScreen> {
   )
 
   return {
-    serverTime: minutesAgoText(0),
-    syncedAt: minutesAgoText(1),
+    serverTime: minutesAgo(0),
+    syncedAt: minutesAgo(1),
     syncStatus: 'OK',
     kpis: {
       inTransitCount: activeTasks.length,
@@ -606,17 +705,54 @@ export async function mockFetchVehicleTrack(vehicleId: number): Promise<VehicleT
   return points
 }
 
-/** 演示用：手动补录调度任务（POST /v1/dispatch/tasks），为事件建任务并指派车辆。 */
+/** 演示用：派车车辆下拉 · GET /v1/dispatch/vehicle-options。 */
+export async function mockFetchVehicleOptions(
+  query: DispatchVehicleOptionQuery = {},
+): Promise<DispatchVehicleOptionResult> {
+  await mockDelay(200)
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), 200)
+  const keyword = query.keyword?.trim().toLowerCase() ?? ''
+  const matched = realtimeVehicles
+    .filter((vehicle) => vehicle.status === 'standby' && vehicle.online !== false)
+    .filter((vehicle) => {
+      if (!keyword) {
+        return true
+      }
+      return (
+        vehicle.plateNo.toLowerCase().includes(keyword) ||
+        vehicle.vehicleCode.toLowerCase().includes(keyword)
+      )
+    })
+    .sort((left, right) => left.plateNo.localeCompare(right.plateNo, 'zh-CN'))
+
+  const list: DispatchVehicleOption[] = matched.slice(0, limit).map((vehicle) => ({
+    id: String(vehicle.id),
+    vehicleCode: vehicle.vehicleCode,
+    plateNo: vehicle.plateNo,
+    vehicleType: null,
+    orgId: null,
+    orgName: vehicle.hospitalName,
+    status: 'STANDBY',
+    statusName: '待命',
+    online: true,
+    currentDriverName: vehicle.crewNames[0] ?? null,
+    crewNames: [...vehicle.crewNames],
+    lastLocatedAt: minutesAgo(3),
+  }))
+
+  return {
+    total: matched.length,
+    list,
+  }
+}
+
+/** 演示用：手动补录调度任务（POST /v1/dispatch/tasks）。未传事件时按表单字段建一条本地任务。 */
 export async function mockCreateDispatchTask(
   payload: CreateDispatchTaskPayload,
 ): Promise<CreatedDispatchTask> {
   await mockDelay(300)
 
-  if (channelOnline) {
-    throw new Error('120 通道正常，无需手动建单')
-  }
-
-  const vehicle = realtimeVehicles.find((item) => item.id === payload.ambulanceId)
+  const vehicle = realtimeVehicles.find((item) => String(item.id) === payload.ambulanceId)
   if (!vehicle) {
     throw new Error('救护车不存在')
   }
@@ -624,12 +760,25 @@ export async function mockCreateDispatchTask(
     throw new Error('该车辆正在出警中')
   }
 
-  const event = (await mockEventList()).find((item) => String(item.id) === payload.eventId)
-  if (!event) {
-    throw new Error('关联急救事件不存在')
-  }
-  if (event.status !== 'ongoing') {
-    throw new Error('事件已关闭，无法创建调度任务')
+  let chiefComplaint = payload.chiefComplaint?.trim() ?? ''
+  let address = payload.address?.trim() ?? ''
+  let occurredAt = payload.occurredAt ?? ''
+  let linkedEventId = 900000 + nextTaskId
+
+  if (payload.eventId) {
+    const event = (await mockEventList()).find((item) => String(item.id) === payload.eventId)
+    if (!event) {
+      throw new Error('关联急救事件不存在')
+    }
+    if (event.status !== 'ongoing') {
+      throw new Error('事件已关闭，无法创建调度任务')
+    }
+    chiefComplaint = event.chiefComplaint
+    address = event.address
+    occurredAt = event.occurredAt
+    linkedEventId = event.id
+  } else if (!payload.extTaskNo?.trim() || !chiefComplaint || !address || !occurredAt) {
+    throw new Error('手动建事件缺少必填项')
   }
 
   const taskNo = nextTaskNo('TSK')
@@ -638,7 +787,7 @@ export async function mockCreateDispatchTask(
   vehicle.status = 'dispatched'
   vehicle.statusSince = new Date().toISOString()
   vehicle.taskNo = taskNo
-  vehicle.eventId = event.id
+  vehicle.eventId = linkedEventId
   vehicle.location = location
   if (index >= 0) {
     baseLocations[index] = { ...location }
@@ -651,9 +800,9 @@ export async function mockCreateDispatchTask(
     plateNo: vehicle.plateNo,
     hospitalName: vehicle.hospitalName,
     crewNames: [...vehicle.crewNames],
-    chiefComplaint: event.chiefComplaint,
-    address: event.address,
-    occurredAt: event.occurredAt,
+    chiefComplaint,
+    address,
+    occurredAt,
     status: 'dispatched',
     source: 'manual',
   }
@@ -663,10 +812,10 @@ export async function mockCreateDispatchTask(
     id: String(task.id),
     taskNo,
     source: 'MANUAL',
-    eventId: String(event.id),
+    eventId: String(linkedEventId),
     ambulanceId: String(vehicle.id),
     status: 'PENDING',
     syncStatus: 'NONE',
-    createdAt: minutesAgoText(0),
+    createdAt: minutesAgo(0),
   }
 }
