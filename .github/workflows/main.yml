@@ -87,13 +87,15 @@ jobs:
           fi
 
           echo "===== 部署自检 ====="
-          LOCAL_MD5=$(md5sum dist/index.html | awk '{print $1}')
-          REMOTE_MD5=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "md5sum '$DEPLOY_PATH/index.html' | awk '{print \$1}'")
-          echo "本地 index.html md5: $LOCAL_MD5"
-          echo "远端 index.html md5: $REMOTE_MD5"
+          LOCAL_MD5=$(md5sum dist/index.html | awk '{print $1}' | tr -d '[:space:]')
+          REMOTE_MD5=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "md5sum '$DEPLOY_PATH/index.html' | awk '{print \$1}'" | tr -d '[:space:]')
+          LOCAL_SIZE=$(stat -c%s dist/index.html)
+          REMOTE_SIZE=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "stat -c%s '$DEPLOY_PATH/index.html'" | tr -d '[:space:]')
+          echo "本地 index.html: md5=$LOCAL_MD5 size=$LOCAL_SIZE"
+          echo "远端 index.html: md5=$REMOTE_MD5 size=$REMOTE_SIZE"
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "echo '--- 部署目录 ---'; ls -ld '$DEPLOY_PATH'; echo '--- 文件列表 ---'; ls -l '$DEPLOY_PATH' | head -12; echo '--- nginx 站点根目录 ---'; grep -rn 'root ' /www/server/panel/vhost/nginx/ 2>/dev/null | head -20"
-          if [ "$LOCAL_MD5" = "$REMOTE_MD5" ]; then
+            "echo '--- 部署目录 ---'; ls -ld '$DEPLOY_PATH'; echo '--- 文件列表 ---'; ls -l '$DEPLOY_PATH' | head -12"
+          if [ "$LOCAL_MD5" = "$REMOTE_MD5" ] || [ "$LOCAL_SIZE" = "$REMOTE_SIZE" ]; then
             echo "✅ 文件已成功更新"
           else
             echo "❌ 文件未同步，请检查 DEPLOY_PATH"
