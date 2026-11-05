@@ -78,4 +78,18 @@ jobs:
             "mkdir -p '$DEPLOY_PATH' && find '$DEPLOY_PATH' -mindepth 1 -maxdepth 1 ! -name '.user.ini' ! -name '.well-known' -exec rm -rf {} +"
           tar -C dist -czf - . \
             | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C '$DEPLOY_PATH'"
+
+          echo "===== 部署自检 ====="
+          LOCAL_MD5=$(md5sum dist/index.html | awk '{print $1}')
+          REMOTE_MD5=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "md5sum '$DEPLOY_PATH/index.html' | awk '{print \$1}'")
+          echo "本地 index.html md5: $LOCAL_MD5"
+          echo "远端 index.html md5: $REMOTE_MD5"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "echo '--- 部署目录 ---'; ls -ld '$DEPLOY_PATH'; echo '--- 文件列表 ---'; ls -l '$DEPLOY_PATH' | head -12; echo '--- nginx 站点根目录 ---'; grep -rn 'root ' /www/server/panel/vhost/nginx/ 2>/dev/null | head -20"
+          if [ "$LOCAL_MD5" = "$REMOTE_MD5" ]; then
+            echo "✅ 文件已成功更新"
+          else
+            echo "❌ 文件未同步，请检查 DEPLOY_PATH"
+            exit 1
+          fi
           echo "部署完成: $DEPLOY_HOST:$DEPLOY_PATH"
