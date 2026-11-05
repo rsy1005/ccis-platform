@@ -39,9 +39,14 @@ function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60000).toISOString()
 }
 
-/** 演示用：生成后端统一格式（Y-m-d H:i:s）的“多少分钟前”时间。 */
-function minutesAgoText(minutes: number) {
-  return dbTime(new Date(Date.now() - minutes * 60000))
+/** 以「今天」为基准生成当日固定时刻的本地 ISO 时间，保证「今日调度事件」筛选默认可见。 */
+function todayAt(hour: number, minute: number) {
+  const now = new Date()
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+  const hh = String(hour).padStart(2, '0')
+  const mi = String(minute).padStart(2, '0')
+  return `${now.getFullYear()}-${mm}-${dd}T${hh}:${mi}:00`
 }
 
 /**
@@ -139,7 +144,7 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['王建国', '陈静'],
     chiefComplaint: '胸痛伴呼吸急促',
     address: '威远县严陵镇建设路9号',
-    occurredAt: '2026-10-15T20:18:00',
+    occurredAt: todayAt(20, 18),
     status: 'dispatched',
     source: 'external',
   },
@@ -152,7 +157,7 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['张伟', '李娜'],
     chiefComplaint: '孕晚期胸痛、阴道流血',
     address: '内江市市中区交通路18号',
-    occurredAt: '2026-10-15T19:03:00',
+    occurredAt: todayAt(19, 3),
     status: 'on_scene',
     source: 'external',
   },
@@ -165,9 +170,100 @@ const dispatchTasks: DispatchTask[] = [
     crewNames: ['孙丽', '罗护士'],
     chiefComplaint: '意识模糊伴呕吐2小时',
     address: '威远县连界镇连界街88号',
-    occurredAt: '2026-10-15T17:05:00',
+    occurredAt: todayAt(17, 5),
     status: 'dispatched',
     source: 'external',
+  },
+  {
+    id: 4,
+    taskNo: 'EVT-20261015-06',
+    vehicleId: 2,
+    plateNo: '川K1202',
+    hospitalName: '威远县人民医院',
+    crewNames: ['张伟', '李娜'],
+    chiefComplaint: '车祸外伤、右腿疼痛',
+    address: '威远县连界镇连界街88号',
+    occurredAt: todayAt(16, 42),
+    status: 'on_scene',
+    source: 'external',
+  },
+  {
+    id: 5,
+    taskNo: 'EVT-20261015-07',
+    vehicleId: 4,
+    plateNo: '川K1204',
+    hospitalName: '新场镇卫生院',
+    crewNames: ['何医生', '杨护士'],
+    chiefComplaint: '胸闷伴气促',
+    address: '威远县新场镇新兴街6号',
+    occurredAt: todayAt(16, 10),
+    status: 'on_scene',
+    source: 'manual',
+  },
+  {
+    id: 6,
+    taskNo: 'EVT-20261015-08',
+    vehicleId: 5,
+    plateNo: '川K1205',
+    hospitalName: '四川大学华西医院',
+    crewNames: ['刘敏', '赵敏'],
+    chiefComplaint: '上消化道出血',
+    address: '威远县严陵镇人民路18号',
+    occurredAt: todayAt(15, 38),
+    status: 'dispatched',
+    source: 'external',
+  },
+  {
+    id: 7,
+    taskNo: 'EVT-20261015-09',
+    vehicleId: 3,
+    plateNo: '川K1203',
+    hospitalName: '连界镇中心卫生院',
+    crewNames: ['李明', '王芳'],
+    chiefComplaint: '摔伤右腕',
+    address: '威远县龙会镇新民街5号',
+    occurredAt: todayAt(15, 2),
+    status: 'on_scene',
+    source: 'manual',
+  },
+  {
+    id: 8,
+    taskNo: 'EVT-20261015-10',
+    vehicleId: 1,
+    plateNo: '川K1201',
+    hospitalName: '威远县人民医院',
+    crewNames: ['王建国', '陈静'],
+    chiefComplaint: '头晕伴恶心30分钟',
+    address: '威远县新场镇新兴街6号',
+    occurredAt: todayAt(14, 26),
+    status: 'dispatched',
+    source: 'external',
+  },
+  {
+    id: 9,
+    taskNo: 'EVT-20261015-11',
+    vehicleId: 6,
+    plateNo: '川K1206',
+    hospitalName: '内江市第一人民医院',
+    crewNames: ['孙丽', '罗护士'],
+    chiefComplaint: '孕晚期腹痛',
+    address: '内江市市中区交通路18号',
+    occurredAt: todayAt(13, 50),
+    status: 'on_scene',
+    source: 'external',
+  },
+  {
+    id: 10,
+    taskNo: 'EVT-20261015-12',
+    vehicleId: 4,
+    plateNo: '川K1204',
+    hospitalName: '新场镇卫生院',
+    crewNames: ['何医生', '杨护士'],
+    chiefComplaint: '小儿高热惊厥',
+    address: '威远县越溪镇越溪村3组',
+    occurredAt: todayAt(13, 12),
+    status: 'dispatched',
+    source: 'manual',
   },
 ]
 
