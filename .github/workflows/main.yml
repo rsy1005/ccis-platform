@@ -65,8 +65,17 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/www/wwwroot/huaxi' }}
         run: |
-          rsync -avz --delete \
-            --exclude='.user.ini' \
-            --exclude='.well-known' \
-            -e "ssh -p $DEPLOY_PORT -i ~/.ssh/id_rsa -o StrictHostKeyChecking=yes" \
-            dist/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+          set -euo pipefail
+          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "/" ]; then
+            echo "DEPLOY_PATH 非法: '$DEPLOY_PATH'"
+            exit 1
+          fi
+          echo "host=$DEPLOY_HOST user=$DEPLOY_USER port=$DEPLOY_PORT path=$DEPLOY_PATH"
+          SSH_OPTS=(-p "$DEPLOY_PORT" -i "$HOME/.ssh/id_rsa" -o StrictHostKeyChecking=yes)
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "echo CONNECTED; whoami; command -v rsync || echo RSYNC_MISSING; command -v tar || echo TAR_MISSING"
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "mkdir -p '$DEPLOY_PATH' && find '$DEPLOY_PATH' -mindepth 1 -maxdepth 1 ! -name '.user.ini' ! -name '.well-known' -exec rm -rf {} +"
+          tar -C dist -czf - . \
+            | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C '$DEPLOY_PATH'"
+          echo "部署完成: $DEPLOY_HOST:$DEPLOY_PATH"
