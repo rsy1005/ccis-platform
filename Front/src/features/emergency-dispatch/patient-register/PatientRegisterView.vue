@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { EventListItem } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   RegisterChannel,
   RegisterResult,
@@ -15,6 +16,7 @@ import PatientVitalSignsForm from '@/features/emergency-dispatch/patient-registe
 import RegisterDraftBanner from '@/features/emergency-dispatch/patient-register/components/RegisterDraftBanner.vue'
 import RegisterProcessAside from '@/features/emergency-dispatch/patient-register/components/RegisterProcessAside.vue'
 import RegisterSuccessDialog from '@/features/emergency-dispatch/patient-register/components/RegisterSuccessDialog.vue'
+import { useRegisterEvents } from '@/features/emergency-dispatch/patient-register/composables/use-register-events'
 import { useRegisterDraft } from '@/features/emergency-dispatch/patient-register/composables/useRegisterDraft'
 import { useRegisterForm } from '@/features/emergency-dispatch/patient-register/composables/useRegisterForm'
 import {
@@ -53,6 +55,40 @@ const {
 const registerRules = computed(() =>
   activeChannel.value === 'sync' ? SYNC_REGISTER_RULES : REGISTER_RULES,
 )
+
+// ---- 关联急救事件：只有现场登记渠道需要，进入渠道时按需加载 ----
+const {
+  events: eventOptions,
+  loading: eventLoading,
+  failed: eventFailed,
+  load: loadEvents,
+} = useRegisterEvents()
+
+watch(
+  activeChannel,
+  (channel) => {
+    if (channel === 'scene' && eventOptions.value.length === 0 && !eventLoading.value) {
+      void loadEvents()
+    }
+  },
+  { immediate: true },
+)
+
+/** 已关闭的事件后端拒绝绑定患者；已绑定患者的事件会在登记时覆盖原患者，同样置灰。 */
+function eventOptionDisabled(item: EventListItem) {
+  return item.status === 'CLOSED' || item.patient !== null
+}
+
+function eventOptionLabel(item: EventListItem) {
+  return `${item.eventNo} · ${item.chiefComplaint || '无主诉'}`
+}
+
+function eventOptionNote(item: EventListItem) {
+  if (item.patient) {
+    return `已绑定 ${item.patient.name}`
+  }
+  return item.status === 'CLOSED' ? '事件已关闭' : ''
+}
 
 // ---- 数据层：草稿暂存与提交（useRegisterDraft）----
 const draft = useRegisterDraft(form, {
@@ -200,6 +236,36 @@ function handleCancel() {
           size="large"
         >
           <div v-if="activeChannel === 'scene'" class="form-grid">
+            <el-form-item class="form-item--full" label="关联急救事件" prop="eventId">
+              <el-select
+                v-model="form.eventId"
+                placeholder="选填，绑定后该患者归属到此事件"
+                :loading="eventLoading"
+                clearable
+                filterable
+              >
+                <el-option
+                  v-for="item in eventOptions"
+                  :key="item.id"
+                  :label="eventOptionLabel(item)"
+                  :value="item.id"
+                  :disabled="eventOptionDisabled(item)"
+                >
+                  <div class="event-option">
+                    <span class="event-option__no">{{ item.eventNo }}</span>
+                    <span class="event-option__desc">{{ item.chiefComplaint || '无主诉' }}</span>
+                    <span v-if="eventOptionNote(item)" class="event-option__note">
+                      {{ eventOptionNote(item) }}
+                    </span>
+                  </div>
+                </el-option>
+              </el-select>
+              <div v-if="eventFailed" class="field-hint">
+                事件列表加载失败
+                <el-button link type="primary" size="small" @click="loadEvents">重试</el-button>
+              </div>
+            </el-form-item>
+
             <el-form-item label="登记机构" prop="organizationName">
               <el-input v-model="form.organizationName" placeholder="请输入登记机构" clearable>
                 <template #suffix>
@@ -501,6 +567,43 @@ function handleCancel() {
 
 .form-grid :deep(.el-form-item) {
   margin-bottom: 0;
+}
+
+.form-item--full {
+  grid-column: 1 / -1;
+}
+
+.register-form :deep(.el-select) {
+  width: 100%;
+}
+
+.event-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.event-option__no {
+  flex: none;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.event-option__desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-option__note {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-placeholder);
 }
 
 .register-form :deep(.el-form-item__label) {
