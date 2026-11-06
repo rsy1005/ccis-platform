@@ -5,7 +5,6 @@ namespace App\Services\Vehicle;
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Http\Requests\Vehicle\VehicleTrackRequest;
-use App\Models\Ambulance;
 use App\Models\VehicleTrack;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -20,26 +19,27 @@ class VehicleTrackQueryService
     /** 轨迹回放最大时间跨度（秒）：24 小时。 */
     public const MAX_RANGE_SECONDS = 86400;
 
+    public function __construct(
+        private readonly SimHubTrackBackfillService $simHubBackfill,
+        private readonly SimHubVehicleContextResolver $vehicles,
+    ) {}
+
     public function replay(VehicleTrackRequest $request): array
     {
-        $vehicle = Ambulance::query()
-            ->select(['id', 'vehicle_code'])
-            ->findOrFail($request->validated('id'));
+        $vehicle = $this->vehicles->vehicle($request->validated('id'));
 
         $page = $request->paginationData();
         $maxPoints = min(1000, max(1, (int) ($request->input('maxPoints') ?? 500)));
 
         [$startTime, $endTime] = $this->resolveRange($request);
 
-        $points = VehicleTrack::query()
-            ->select([
-                'id', 'task_id', 'located_at', 'longitude', 'latitude',
-                'speed', 'direction', 'accuracy', 'source',
-            ])
-            ->where('ambulance_id', $vehicle->id)
-            ->whereBetween('located_at', [$startTime, $endTime])
-            ->orderBy('located_at')
-            ->get();
+        $points = $this->loadPoints($vehicle->id, $startTime, $endTime);
+
+        if ($points->isEmpty()) {
+            // 本地查询窗口内无轨迹：回源 SimHub 拉取并落 ems_vehicle_track 后重新读取
+            $this->simHubBackfill->backfill($vehicle, $startTime, $endTime, $maxPoints);
+            $points = $this->loadPoints($vehicle->id, $startTime, $endTime);
+        }
 
         $downsampled = $this->downsample($points, $maxPoints);
 
@@ -58,6 +58,22 @@ class VehicleTrackQueryService
             'latestLocation' => $this->presentLocation($points->last()),
             'list' => array_map(fn (VehicleTrack $point) => $this->presentPoint($point), $pageItems),
         ];
+    }
+
+    /**
+     * @return Collection<int, VehicleTrack>
+     */
+    private function loadPoints(int $ambulanceId, Carbon $startTime, Carbon $endTime): Collection
+    {
+        return VehicleTrack::query()
+            ->select([
+                'id', 'task_id', 'located_at', 'longitude', 'latitude',
+                'speed', 'direction', 'accuracy', 'source',
+            ])
+            ->where('ambulance_id', $ambulanceId)
+            ->whereBetween('located_at', [$startTime, $endTime])
+            ->orderBy('located_at')
+            ->get();
     }
 
     /**

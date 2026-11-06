@@ -30,8 +30,8 @@ use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorIcuAlertsController;
-use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionWorkflowController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionWorkflowController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
 use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
@@ -61,7 +61,9 @@ use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Vehicle\VehicleMileageQueryController;
 use App\Http\Controllers\Vehicle\VehicleQueryController;
+use App\Http\Controllers\Vehicle\VehicleVitalLatestQueryController;
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
 use Illuminate\Http\Request;
@@ -501,8 +503,14 @@ Route::prefix('v1')->group(function () {
         // 4.5.3 班组排班查询
         Route::get('/vehicles/{id}/shifts', [VehicleQueryController::class, 'shifts'])->whereNumber('id');
 
-        // 4.5.4 车辆轨迹查询回放
+        // 4.5.4 车辆轨迹查询回放（本地为空时回源 SimHub G-02 并落库）
         Route::get('/vehicles/{id}/track', [VehicleQueryController::class, 'track'])->whereNumber('id');
+
+        // 车辆里程与工时（SimHub G-04，主系统调用模拟器接口文档 §5.5，透传不入库）
+        Route::get('/vehicles/{id}/mileage', [VehicleMileageQueryController::class, 'show'])->whereNumber('id');
+
+        // 车载监护最新一条（SimHub M-01 GET，主系统调用模拟器接口文档 §5.6）
+        Route::get('/vehicles/{id}/vitals/latest', [VehicleVitalLatestQueryController::class, 'show'])->whereNumber('id');
 
         // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
         Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
