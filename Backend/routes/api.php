@@ -41,15 +41,27 @@ use App\Http\Controllers\EmergencyDispatch\Event\EventCommandController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventQueryController;
 use App\Http\Controllers\EmergencyDispatch\Event\EventWorkflowController;
 use App\Http\Controllers\EmergencyDispatch\ExternalCase\ExternalCaseController;
+use App\Http\Controllers\EmergencyDispatch\Patient\IdentityLinkController;
+use App\Http\Controllers\EmergencyDispatch\Patient\OcrController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
+use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionDetailController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionRecordsController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionVitalsController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorSummaryController;
+use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorVitalsController;
 use App\Http\Controllers\Message\MessageQueryController;
 use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
+use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Vehicle\VehicleQueryController;
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
 use Illuminate\Http\Request;
@@ -226,6 +238,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/events', [EventQueryController::class, 'index']);
         // 接警建档
         Route::post('/events', [EventCommandController::class, 'store']);
+        // 新增急救事件（手动创建，只报事件不派车）
+        Route::post('/events/manual', [EventCommandController::class, 'storeManual']);
         // 事件详情
         Route::get('/events/{id}', [EventQueryController::class, 'show']);
         // 状态推进
@@ -246,6 +260,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/dispatch/tasks', [DispatchTaskQueryController::class, 'index']);
         // 手工创建
         Route::post('/dispatch/tasks', [DispatchTaskCommandController::class, 'store']);
+        // 派车车辆下拉
+        Route::get('/dispatch/vehicle-options', [DispatchTaskQueryController::class, 'vehicleOptions']);
         // 任务详情
         Route::get('/dispatch/tasks/{id}', [DispatchTaskQueryController::class, 'show']);
         // 实时调度大屏
@@ -255,6 +271,78 @@ Route::prefix('v1')->group(function () {
 
         // 调度患者登记
         Route::post('/patients', [PatientCommandController::class, 'store']);
+
+        /*
+        |----------------------------------------------------------------------
+        | 患者登记（接口文档 01 §4.4）
+        |----------------------------------------------------------------------
+        |
+        | 44 列表 / 45 现场建档 / 46 修改 / 47 证件 OCR / 48 120 推送登记 /
+        | 49、50 院前病历 / 51 体征时序 / 54、55 NEWS / 56 病历子记录 /
+        | 57 用药 / 58 护理 / 59 临时编号预取 / 60 统一摘要 /
+        | 61~64 身份关联；52、53 为内部接口，注册在 routes/internal.php。
+        | 静态路由（/patients/temp-no 等）先于参数路由注册。
+        |
+        */
+        // 4.4.1 患者列表查询
+        Route::get('/patients', [PatientQueryController::class, 'index']);
+
+        // 4.4.16 临时编号预取（静态路由，先于 /patients/{id} 注册）
+        Route::post('/patients/temp-no', [PatientCommandController::class, 'tempNo']);
+
+        // 4.4.3 患者信息修改
+        Route::put('/patients/{id}', [PatientCommandController::class, 'update'])->whereNumber('id');
+
+        // 4.4.2 现场登记建档
+        Route::post('/registrations', [RegistrationCommandController::class, 'store']);
+
+        // 4.4.5 120 患者推送登记
+        Route::post('/registrations/120-push', [RegistrationCommandController::class, 'push120']);
+
+        // 证件图片上传（返回 imageUrl，供 4.4.4 证件 OCR 识别使用）
+        Route::post('/uploads/id-card', [UploadController::class, 'store']);
+
+        // 4.4.4 证件 OCR 识别
+        Route::post('/ocr/id-card', [OcrController::class, 'idCard']);
+
+        // 4.4.6 院前病历列表查询
+        Route::get('/prehospital-records', [PrehospitalRecordQueryController::class, 'index']);
+
+        // 4.4.7 院前病历详情查询
+        Route::get('/prehospital-records/{id}', [PrehospitalRecordQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.4.8 体征时序查询
+        Route::get('/patients/{patientId}/vitals', [PatientQueryController::class, 'vitals'])->whereNumber('patientId');
+
+        // 4.4.11 获取最新 NEWS 评分
+        Route::get('/patients/{patientId}/news/latest', [PatientQueryController::class, 'newsLatest'])->whereNumber('patientId');
+
+        // 4.4.12 NEWS 评分历史查询
+        Route::get('/patients/{patientId}/news/history', [PatientQueryController::class, 'newsHistory'])->whereNumber('patientId');
+
+        // 4.4.13 病历子记录查询
+        Route::get('/patients/{patientId}/clinical-records', [PatientQueryController::class, 'clinicalRecords'])->whereNumber('patientId');
+
+        // 4.4.14 用药记录列表
+        Route::get('/patients/{patientId}/medication-records', [PatientQueryController::class, 'medicationRecords'])->whereNumber('patientId');
+
+        // 4.4.15 护理记录列表
+        Route::get('/patients/{patientId}/nursing-records', [PatientQueryController::class, 'nursingRecords'])->whereNumber('patientId');
+
+        // 4.4.17 患者统一情况摘要
+        Route::get('/patients/{patientId}/summary', [PatientQueryController::class, 'summary'])->whereNumber('patientId');
+
+        // 4.4.18 正式档案候选查询
+        Route::get('/patients/{patientId}/identity-candidates', [PatientQueryController::class, 'identityCandidates'])->whereNumber('patientId');
+
+        // 4.4.19 确认身份关联
+        Route::post('/patients/{patientId}/identity-link', [IdentityLinkController::class, 'store'])->whereNumber('patientId');
+
+        // 4.4.20 关联记录查询
+        Route::get('/patients/{patientId}/identity-links', [PatientQueryController::class, 'identityLinks'])->whereNumber('patientId');
+
+        // 4.4.21 更正关联
+        Route::post('/patients/{patientId}/identity-links/{linkId}/correct', [IdentityLinkController::class, 'correct'])->whereNumber('patientId', 'linkId');
 
         // ========== 人员管理 ==========
         // 4.3.1 医务人员列表
@@ -395,6 +483,33 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
+    | 车辆监控（接口文档 01 §4.5）
+    |----------------------------------------------------------------------
+    |
+    | 台账、排班、轨迹、车载设备均为只读；写入走 /internal/v1（routes/internal.php）。
+    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
+    | 页面级权限暂缓（agent.md 第二节「RBAC 暂缓」口径一致）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+        // 4.5.1 车辆台账列表查询
+        Route::get('/vehicles', [VehicleQueryController::class, 'list']);
+
+        // 4.5.2 车辆详情查询；非数字 ID 走路由 404，避免 pgsql bigint 类型转换 500
+        Route::get('/vehicles/{id}', [VehicleQueryController::class, 'detail'])->whereNumber('id');
+
+        // 4.5.3 班组排班查询
+        Route::get('/vehicles/{id}/shifts', [VehicleQueryController::class, 'shifts'])->whereNumber('id');
+
+        // 4.5.4 车辆轨迹查询回放
+        Route::get('/vehicles/{id}/track', [VehicleQueryController::class, 'track'])->whereNumber('id');
+
+        // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
+        Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
     | 科室监控（接口文档 02 §4.2）
     |----------------------------------------------------------------------
     |
@@ -423,5 +538,31 @@ Route::prefix('v1')->group(function () {
 
         // 4.2.7 干预记录归档（乐观锁）
         Route::post('/interventions/{id}/archive', [DepartmentMonitorInterventionWorkflowController::class, 'archive'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 基层重症监护（接口文档 02 §4.6）
+    |----------------------------------------------------------------------
+    |
+    | 基层远程监护维度：汇总、体征一览、住院监护详情、分类记录、体征时序。
+    | /admissions/{admissionId} 参数路由必须注册在其静态子路径之后。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('grassroots-monitor')->group(function () {
+        // 4.6.1 获取基层监护汇总
+        Route::get('/summary', [GrassrootsMonitorSummaryController::class, 'summary']);
+
+        // 4.6.2 获取体征一览
+        Route::get('/vitals', [GrassrootsMonitorVitalsController::class, 'index']);
+
+        // 4.6.4 获取分类记录（静态子路径必须先于 /admissions/{admissionId} 注册）
+        Route::get('/admissions/{admissionId}/records', [GrassrootsMonitorAdmissionRecordsController::class, 'index'])->whereNumber('admissionId');
+
+        // 4.6.5 获取体征时序（静态子路径必须先于 /admissions/{admissionId} 注册）
+        Route::get('/admissions/{admissionId}/vitals', [GrassrootsMonitorAdmissionVitalsController::class, 'index'])->whereNumber('admissionId');
+
+        // 4.6.3 获取住院监护详情；admissionId 限制数字，非数字走路由 404
+        Route::get('/admissions/{admissionId}', [GrassrootsMonitorAdmissionDetailController::class, 'show'])->whereNumber('admissionId');
     });
 });
