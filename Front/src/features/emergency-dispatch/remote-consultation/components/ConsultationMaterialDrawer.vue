@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ConsultationListItem,
   ConsultationMaterial,
   ConsultationMaterialForm,
   ConsultationRequest,
@@ -17,7 +18,7 @@ import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
-  consultation: ConsultationRequest | null
+  consultation: ConsultationRequest | ConsultationListItem | null
 }>()
 
 const emit = defineEmits<{
@@ -57,7 +58,7 @@ async function load() {
   }
   loading.value = true
   try {
-    materials.value = await mockConsultationMaterials(consultation.id)
+    materials.value = await mockConsultationMaterials(Number(consultation.id))
   } finally {
     loading.value = false
   }
@@ -87,7 +88,7 @@ async function handleAdd() {
   }
   submitting.value = true
   try {
-    await mockAddMaterial(props.consultation.id, { ...draft.value, fileSize: 860_000 })
+    await mockAddMaterial(Number(props.consultation.id), { ...draft.value, fileSize: 860_000 })
     adding.value = false
     draft.value = { fileName: '', category: '病历文书', fileSize: 0 }
     ElMessage.success('素材已添加')
@@ -114,7 +115,7 @@ async function handleDelete(row: ConsultationMaterial) {
   }
   deletingId.value = row.id
   try {
-    await mockDeleteMaterial(props.consultation.id, row.id)
+    await mockDeleteMaterial(Number(props.consultation.id), row.id)
     ElMessage.success('素材已删除')
     await load()
   } catch (error) {
@@ -135,14 +136,13 @@ async function handleDelete(row: ConsultationMaterial) {
             <span class="material-drawer__gender">{{ genderText }}</span>
           </h3>
           <p class="material-drawer__meta">
-            {{ consultation?.organizationName || '—' }} /
-            {{ consultation?.departmentName || '—' }} · 主诉：{{
-              consultation?.chiefComplaint || '—'
-            }}
+            {{ (consultation as any)?.organizationName ?? (consultation as any)?.applicantOrgName ?? '—' }} /
+            {{ (consultation as any)?.departmentName ?? (consultation as any)?.targetDeptName ?? '—' }} ·
+            主诉：{{ (consultation as any)?.chiefComplaint ?? (consultation as any)?.title ?? '—' }}
           </p>
         </div>
         <el-tag type="info" size="small" effect="plain">
-          {{ consultation?.consultationNo || '—' }}
+          {{ (consultation as any)?.consultationNo ?? (consultation as any)?.consultNo ?? '—' }}
         </el-tag>
       </header>
 

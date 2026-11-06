@@ -3,6 +3,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
   ConsultationForm,
+  ConsultationListItem,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { Clock } from '@element-plus/icons-vue'
@@ -14,7 +15,7 @@ const props = defineProps<{
   modelValue: boolean
   patient: PatientRow | null
   /** 传入会诊详情时切换为编辑模式 */
-  consultation?: ConsultationRequest | null
+  consultation?: ConsultationRequest | ConsultationListItem | null
   submitting: boolean
 }>()
 
@@ -64,7 +65,7 @@ watch(
       return
     }
     form.value = { ...EMPTY_FORM }
-    if (props.consultation) {
+    if (props.consultation && 'chiefComplaint' in props.consultation) {
       const detail = props.consultation
       form.value = {
         patientName: detail.patientName,

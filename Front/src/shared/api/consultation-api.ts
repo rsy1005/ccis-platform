@@ -1,10 +1,13 @@
 import type {
   ConsultationAction,
   ConsultationForm,
+  ConsultationListItem,
+  ConsultationListQuery,
   ConsultationOpinion,
   ConsultationRequest,
   ConsultationRoomDetail,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type { PageData } from '@/shared/types/page-result'
 import {
   mockConsultationAction,
   mockConsultationByVehicle,
@@ -21,6 +24,8 @@ import {
 export type {
   ConsultationAction,
   ConsultationForm,
+  ConsultationListItem,
+  ConsultationListQuery,
   ConsultationOpinion,
   ConsultationRequest,
   ConsultationRoomDetail,
@@ -32,9 +37,15 @@ export interface ConsultationOrigin {
   eventId?: number | null
 }
 
-/** 会诊列表 · GET /consultations，默认返回远程会诊（bizCategory=CONSULT）。 */
-export function fetchConsultationList(): Promise<ConsultationRequest[]> {
-  return mockConsultationList()
+/** 会诊列表 · GET /api/v1/consultations（接口文档 4.3.1）。
+ *
+ * 支持 scope（承接视角）/ assignmentStatus / status / keyword 等 11 个 query 参数，
+ * 返回标准分页对象 PageData<ConsultationListItem>。列表不返回 participants / handoffHistory 等明细。
+ */
+export function fetchConsultationList(
+  query: ConsultationListQuery = { pageNum: 1, pageSize: 20 },
+): Promise<PageData<ConsultationListItem>> {
+  return mockConsultationList(query)
 }
 
 /** 发起会诊 · POST /consultations（演练环境使用本地 mock）。 */

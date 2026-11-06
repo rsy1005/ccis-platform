@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type {
+  ConsultationListItem,
+  ConsultationRequest,
+} from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { mockAddParticipants, mockConsultationDoctors } from '@/mocks/remote-consultation-mock'
@@ -7,7 +10,7 @@ import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
-  consultation: ConsultationRequest | null
+  consultation: ConsultationRequest | ConsultationListItem | null
 }>()
 
 const emit = defineEmits<{
@@ -25,9 +28,16 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
-const existingNames = computed(
-  () => props.consultation?.participants.map((item) => item.name) ?? [],
-)
+const existingNames = computed(() => {
+  const c = props.consultation
+  if (!c) {
+    return []
+  }
+  if ('participants' in c) {
+    return c.participants.map((item) => item.name)
+  }
+  return []
+})
 
 watch(
   () => props.modelValue,
@@ -62,7 +72,7 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    await mockAddParticipants(props.consultation.id, {
+    await mockAddParticipants(Number(props.consultation.id), {
       participantNames: [...selectedNames.value],
     })
     ElMessage.success('参与人已追加')
@@ -80,7 +90,7 @@ async function handleSubmit() {
   <el-dialog v-model="visible" title="追加参与人" width="520px" :close-on-click-modal="false">
     <el-form label-width="90px">
       <el-form-item label="会诊编号">
-        <span class="participant-text">{{ consultation?.consultationNo || '—' }}</span>
+        <span class="participant-text">{{ (consultation as any)?.consultationNo ?? (consultation as any)?.consultNo ?? '—' }}</span>
       </el-form-item>
       <el-form-item label="现有参与人">
         <span class="participant-text">{{ existingNames.join('、') || '暂无' }}</span>

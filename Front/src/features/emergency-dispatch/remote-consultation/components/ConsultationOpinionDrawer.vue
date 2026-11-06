@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ConsultationListItem,
   ConsultationOpinion,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
@@ -12,7 +13,7 @@ import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
-  consultation: ConsultationRequest | null
+  consultation: ConsultationRequest | ConsultationListItem | null
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +35,7 @@ const visible = computed({
 
 const canSubmit = computed(() => {
   const status = props.consultation?.status
-  return status === 'ONGOING' || status === 'FINISHED'
+  return status === 'ONGOING' || status === 'IN_PROGRESS' || status === 'FINISHED'
 })
 
 watch(
@@ -61,7 +62,7 @@ async function load() {
   loading.value = true
   try {
     const result = await mockConsultationOpinions({
-      consultationId: consultation.id,
+      consultationId: Number(consultation.id),
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     })
@@ -86,7 +87,7 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    await mockSubmitOpinion(props.consultation.id, { content: content.value })
+    await mockSubmitOpinion(Number(props.consultation.id), { content: content.value })
     content.value = ''
     resetPage()
     await load()
@@ -109,7 +110,7 @@ function timeText(value: string) {
         <div>
           <h3 class="opinion-drawer__name">{{ consultation?.patientName || '—' }}</h3>
           <p class="opinion-drawer__meta">
-            {{ consultation?.consultationNo || '—' }} ·
+            {{ (consultation as any)?.consultationNo ?? (consultation as any)?.consultNo ?? '—' }} ·
             {{ consultation ? consultationStatusText(consultation.status) : '—' }}
           </p>
         </div>
