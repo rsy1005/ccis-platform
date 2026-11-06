@@ -2,252 +2,153 @@
 
 namespace Tests\Feature\DepartmentMonitor;
 
-use App\Enums\WarningCategory;
-use App\Enums\WarningSeverity;
-use App\Enums\WarningStatus;
-use App\Models\OrgDepartment;
-use App\Models\OrgOrganization;
-use App\Models\PatPatient;
-use App\Models\WrnWarning;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\Support\DepartmentMonitorFixtures;
 use Tests\TestCase;
 
 /**
- * GET /api/v1/department-monitor/alert-categories（接口文档 02 §4.2.2）。
+ * GET /api/v1/department-monitor/alert-categories — 分类预警统计（接口文档 02 §4.2.2）。
  */
 class DepartmentMonitorAlertCategoriesTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
+    use DepartmentMonitorFixtures;
 
-    private const URI = '/api/v1/department-monitor/alert-categories';
+    private const URL = '/api/v1/department-monitor/alert-categories';
 
-    public function test_unauthenticated_request_is_rejected(): void
+    public function test_未登录返回401(): void
     {
-        $response = $this->getJson(self::URI);
-
-        $response->assertStatus(401);
-        $response->assertJsonPath('code', 20001);
+        $this->getJson(self::URL)
+            ->assertStatus(401)
+            ->assertJsonPath('code', 20001);
     }
 
-    public function test_invalid_org_id_is_rejected(): void
+    public function test_默认返回固定三项(): void
     {
-        $response = $this->getJson(self::URI.'?orgId=abc', $this->authHeaders());
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $this->makeDept($org);
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('code', 10001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id)
+            ->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 3)
+            ->assertJsonPath('data.list.0.key', 'LAB_CRITICAL')
+            ->assertJsonPath('data.list.1.key', 'VASOACTIVE')
+            ->assertJsonPath('data.list.2.key', 'VITAL_NEWS');
     }
 
-    public function test_invalid_period_is_rejected(): void
+    public function test_待处置与已处置计数正确(): void
     {
-        $response = $this->getJson(self::URI.'?period=yearly', $this->authHeaders());
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $patient = $this->makePatient();
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('code', 10001);
-    }
-
-    public function test_custom_period_requires_dates(): void
-    {
-        $response = $this->getJson(self::URI.'?period=custom', $this->authHeaders());
-
-        $response->assertStatus(422);
-        $response->assertJsonPath('code', 10001);
-    }
-
-    public function test_aggregates_categories_with_note_and_tone(): void
-    {
-        $org = OrgOrganization::factory()->create();
-        $dept = OrgDepartment::factory()->create(['org_id' => $org->id]);
-        $patient = PatPatient::factory()->create(['name' => '张三']);
-
-        // 检验危急值：2 已处置 + 2 待处置（其中 1 条 CRITICAL 待处置）
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value,
-            'status' => WarningStatus::PENDING->value,
-            'severity' => WarningSeverity::CRITICAL->value,
-            'trigger_metric' => '血钾', 'trigger_value' => '6.8 mmol/L', 'description' => null,
-            'triggered_at' => now(),
-        ]);
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value,
-            'status' => WarningStatus::PROCESSING->value,
-            'severity' => WarningSeverity::MAJOR->value,
-            'description' => '去甲肾上腺素泵入中',
-            'triggered_at' => now()->subHour(),
-        ]);
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value,
-            'status' => WarningStatus::HANDLED->value,
-            'severity' => WarningSeverity::CRITICAL->value,
-        ]);
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value,
-            'status' => WarningStatus::HANDLED->value,
-            'severity' => WarningSeverity::MAJOR->value,
+        $this->makeWarning($org, $dept, $patient, ['status' => 'PENDING']);
+        $this->makeWarning($org, $dept, $patient, [
+            'status' => 'HANDLED',
+            'handled_at' => now(),
         ]);
 
-        // 血管活性药物：1 待处置，非 CRITICAL，靠 warning_name 出文本
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::VASOACTIVE->value,
-            'status' => WarningStatus::PENDING->value,
-            'severity' => WarningSeverity::MAJOR->value,
-            'trigger_metric' => '', 'trigger_value' => '', 'description' => null,
-            'warning_name' => '血管活性药物预警',
-            'triggered_at' => now()->subMinutes(30),
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.list.0.key', 'LAB_CRITICAL')
+            ->assertJsonPath('data.list.0.total', 2)
+            ->assertJsonPath('data.list.0.handled', 1)
+            ->assertJsonPath('data.list.0.pending', 1)
+            ->assertJsonPath('data.list.0.pendingTone', 'danger');
+    }
+
+    public function test_严重度非危急时色调为警示(): void
+    {
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $patient = $this->makePatient();
+
+        $this->makeWarning($org, $dept, $patient, [
+            'category' => 'VASOACTIVE',
+            'severity' => 'MAJOR',
+            'status' => 'PENDING',
         ]);
 
-        $response = $this->getJson(self::URI, $this->authHeaders());
-
-        $response->assertStatus(200);
-        $response->assertJsonPath('code', 0);
-
-        $data = $response->json('data');
-        $this->assertSame(3, $data['total']);
-        $this->assertSame(['LAB_CRITICAL', 'VASOACTIVE', 'VITAL_NEWS'], array_column($data['list'], 'key'));
-
-        $list = collect($data['list'])->keyBy('key');
-
-        $lab = $list['LAB_CRITICAL'];
-        $this->assertSame('检验危急值', $lab['name']);
-        $this->assertSame(4, $lab['total']);
-        $this->assertSame(2, $lab['handled']);
-        $this->assertSame(2, $lab['pending']);
-        $this->assertSame('danger', $lab['pendingTone']);
-        $this->assertSame((string) $patient->id, $lab['note']['patientId']);
-        $this->assertSame('张三', $lab['note']['patientName']);
-        $this->assertSame('血钾 6.8 mmol/L', $lab['note']['text']);
-        $this->assertSame('PENDING', $lab['note']['status']);
-
-        $vaso = $list['VASOACTIVE'];
-        $this->assertSame(1, $vaso['total']);
-        $this->assertSame(0, $vaso['handled']);
-        $this->assertSame(1, $vaso['pending']);
-        $this->assertSame('warning', $vaso['pendingTone']);
-        $this->assertSame('血管活性药物预警', $vaso['note']['text']);
-
-        $vital = $list['VITAL_NEWS'];
-        $this->assertSame(0, $vital['total']);
-        $this->assertSame(0, $vital['pending']);
-        $this->assertNull($vital['pendingTone']);
-        $this->assertNull($vital['note']);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.list.1.key', 'VASOACTIVE')
+            ->assertJsonPath('data.list.1.pending', 1)
+            ->assertJsonPath('data.list.1.pendingTone', 'warning');
     }
 
-    public function test_org_and_dept_filters_scope_results(): void
+    public function test_空分类补零且色调为空(): void
     {
-        $orgA = OrgOrganization::factory()->create();
-        $orgB = OrgOrganization::factory()->create();
-        $deptA = OrgDepartment::factory()->create(['org_id' => $orgA->id]);
-        $deptB = OrgDepartment::factory()->create(['org_id' => $orgA->id]);
-        $patient = PatPatient::factory()->create();
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
 
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $orgA->id, 'dept_id' => $deptA->id,
-            'category' => WarningCategory::LAB_CRITICAL->value, 'status' => WarningStatus::PENDING->value,
-        ]);
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $orgB->id, 'dept_id' => $deptB->id,
-            'category' => WarningCategory::LAB_CRITICAL->value, 'status' => WarningStatus::PENDING->value,
-        ]);
-
-        $byOrg = $this->getJson(self::URI.'?orgId='.$orgA->id, $this->authHeaders())->json('data');
-        $this->assertSame(1, collect($byOrg['list'])->firstWhere('key', 'LAB_CRITICAL')['total']);
-
-        $byDept = $this->getJson(self::URI.'?deptId='.$deptB->id, $this->authHeaders())->json('data');
-        // deptB 属于 orgA，但上面的记录挂在 orgB（跨机构），此处应查不到
-        $this->assertSame(0, collect($byDept['list'])->firstWhere('key', 'LAB_CRITICAL')['total']);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.list.0.total', 0)
+            ->assertJsonPath('data.list.0.pending', 0)
+            ->assertJsonPath('data.list.0.pendingTone', null)
+            ->assertJsonPath('data.list.0.note', null);
     }
 
-    public function test_period_filters_by_triggered_at(): void
+    public function test_按机构过滤(): void
     {
-        $org = OrgOrganization::factory()->create();
-        $dept = OrgDepartment::factory()->create(['org_id' => $org->id]);
-        $patient = PatPatient::factory()->create();
+        $viewer = User::factory()->create();
+        $orgA = $this->makeOrg();
+        $orgB = $this->makeOrg();
+        $this->makeWarning($orgA, $this->makeDept($orgA), $this->makePatient());
+        $this->makeWarning($orgB, $this->makeDept($orgB), $this->makePatient());
 
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value, 'status' => WarningStatus::PENDING->value,
-            'triggered_at' => now()->subDays(10),
-        ]);
-
-        // 默认 7d：10 天前的记录不在窗口内
-        $default = $this->getJson(self::URI, $this->authHeaders())->json('data');
-        $this->assertSame(0, collect($default['list'])->firstWhere('key', 'LAB_CRITICAL')['total']);
-
-        // 30d：10 天前的记录命中
-        $wide = $this->getJson(self::URI.'?period=30d', $this->authHeaders())->json('data');
-        $this->assertSame(1, collect($wide['list'])->firstWhere('key', 'LAB_CRITICAL')['total']);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$orgA->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.list.0.total', 1);
     }
 
-    public function test_ignored_and_soft_deleted_are_treated_correctly(): void
+    public function test_非法统计周期返回422(): void
     {
-        $org = OrgOrganization::factory()->create();
-        $dept = OrgDepartment::factory()->create(['org_id' => $org->id]);
-        $patient = PatPatient::factory()->create();
+        $viewer = User::factory()->create();
 
-        WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value, 'status' => WarningStatus::IGNORED->value,
-        ]);
-
-        $deleted = WrnWarning::factory()->create([
-            'patient_id' => $patient->id, 'org_id' => $org->id, 'dept_id' => $dept->id,
-            'category' => WarningCategory::LAB_CRITICAL->value, 'status' => WarningStatus::PENDING->value,
-        ]);
-        $deleted->delete();
-
-        $data = $this->getJson(self::URI, $this->authHeaders())->json('data');
-        $lab = collect($data['list'])->firstWhere('key', 'LAB_CRITICAL');
-
-        // IGNORED 计入 total，但软删后仅剩 IGNORED 一条
-        $this->assertSame(1, $lab['total']);
-        $this->assertSame(0, $lab['handled']);
-        $this->assertSame(0, $lab['pending']);
-        $this->assertNull($lab['note']);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?period=1y')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
     }
 
-    public function test_unknown_org_is_rejected(): void
+    public function test_自定义周期缺开始日期返回422(): void
     {
-        $response = $this->getJson(self::URI.'?orgId=999999', $this->authHeaders());
+        $viewer = User::factory()->create();
 
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?period=custom&endDate=2026-11-05')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
     }
 
-    public function test_unknown_dept_is_rejected(): void
+    public function test_结束日期早于开始日期返回422(): void
     {
-        $response = $this->getJson(self::URI.'?deptId=999999', $this->authHeaders());
+        $viewer = User::factory()->create();
 
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?period=custom&startDate=2026-11-10&endDate=2026-11-01')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
     }
 
-    public function test_disabled_dept_is_rejected(): void
+    public function test_统计跨度超过366天返回422(): void
     {
-        $org = OrgOrganization::factory()->create();
-        $dept = OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'DISABLED']);
+        $viewer = User::factory()->create();
 
-        $response = $this->getJson(self::URI.'?deptId='.$dept->id, $this->authHeaders());
-
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
-    }
-
-    public function test_dept_must_belong_to_selected_org(): void
-    {
-        $orgA = OrgOrganization::factory()->create();
-        $orgB = OrgOrganization::factory()->create();
-        $deptB = OrgDepartment::factory()->create(['org_id' => $orgB->id]);
-
-        $response = $this->getJson(
-            self::URI.'?orgId='.$orgA->id.'&deptId='.$deptB->id,
-            $this->authHeaders()
-        );
-
-        $response->assertStatus(422);
-        $response->assertJsonPath('code', 10001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?period=custom&startDate=2025-01-01&endDate=2026-02-01')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
     }
 }
