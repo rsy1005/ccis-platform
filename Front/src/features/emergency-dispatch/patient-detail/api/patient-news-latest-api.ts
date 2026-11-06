@@ -22,7 +22,8 @@ export interface LatestNewsScore {
   ruleVersion: string
   source: 'SYSTEM' | 'HIS'
   insufficientData: boolean
-  calculatedAt: string
+  /** 后端时间为空时可能返回 null，映射层按空串处理。 */
+  calculatedAt: string | null
 }
 
 const NEWS_LEVEL_OF_RISK: Record<NewsRiskLevel, NewsRecord['level']> = {
@@ -61,9 +62,10 @@ export async function fetchLatestNewsScore(patientId: number): Promise<LatestNew
 export function toLatestNewsRecord(score: LatestNewsScore): NewsRecord {
   return {
     id: Number(score.id),
-    scoredAt: score.calculatedAt,
+    scoredAt: score.calculatedAt ?? '',
     score: score.totalScore,
-    level: NEWS_LEVEL_OF_RISK[score.riskLevel],
+    // 未收录的风险等级按低危兜底，避免下游面板按等级查表时抛错。
+    level: NEWS_LEVEL_OF_RISK[score.riskLevel] ?? 'low',
     scorerName: '',
     note: score.insufficientData ? '数据不足' : '',
   }
