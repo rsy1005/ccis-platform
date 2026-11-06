@@ -2,6 +2,10 @@ import type {
   ConsultationAction,
   ConsultationAssignment,
   ConsultationBizCategory,
+  ConsultationCreatePayload,
+  ConsultationCreateResult,
+  ConsultationDoctor,
+  ConsultationDoctorQuery,
   ConsultationForm,
   ConsultationListItem,
   ConsultationListQuery,
@@ -584,7 +588,14 @@ const opinionStore: ConsultationOpinion[] = [
   },
 ]
 
-const doctors = ['刘洋', '陈静', '王建华', '李敏', '周雯', '赵铁军']
+const doctors: ConsultationDoctor[] = [
+  { userId: '101', name: '刘洋', jobTitle: '主任医师', orgId: '1001', orgName: '华西医院', deptId: '2001', deptName: '急诊科', online: true },
+  { userId: '102', name: '陈静', jobTitle: '副主任医师', orgId: '1001', orgName: '华西医院', deptId: '2002', deptName: '心血管内科', online: true },
+  { userId: '103', name: '王建华', jobTitle: '主任医师', orgId: '1001', orgName: '华西医院', deptId: '2003', deptName: '神经内科', online: false },
+  { userId: '104', name: '李敏', jobTitle: '主治医师', orgId: '1002', orgName: '市第一人民医院', deptId: '2001', deptName: '急诊科', online: true },
+  { userId: '105', name: '周雯', jobTitle: '副主任医师', orgId: '1002', orgName: '市第一人民医院', deptId: '2002', deptName: '心血管内科', online: true },
+  { userId: '106', name: '赵铁军', jobTitle: '主任医师', orgId: '1003', orgName: '威远县人民医院', deptId: '2001', deptName: '急诊科', online: true },
+]
 
 let nextConsultationId = 6
 let nextMaterialId = 7
@@ -621,7 +632,8 @@ function paginate<T>(rows: T[], pageNum: number, pageSize: number): PageData<T> 
 
 // —— 4.3.1 列表映射：ConsultationRequest → ConsultationListItem ——
 
-/** 旧状态枚举 → 文档枚举（4.3.1 列表用）
+/**
+ * 旧状态枚举 → 文档枚举（4.3.1 列表用）
  *
  * 语义对照：
  * - PENDING（已指定医生，待开始）→ ACCEPTED
@@ -880,10 +892,40 @@ export async function mockConsultationRoomDetail(id: number): Promise<Consultati
   }
 }
 
-/** 会诊可分配医生 · GET /consultations/doctors */
-export async function mockConsultationDoctors(): Promise<string[]> {
+/**
+ * 会诊可分配医生 · GET /consultations/doctors（4.3.19）。
+ *
+ * 按 orgId / deptId / keyword 过滤（接口文档字段），
+ * 额外支持 orgName / deptName 辅助 mock 层按名称匹配（前端表单是自由输入，没有 ID）。
+ * 不传任何筛选条件时返回全量。
+ */
+export async function mockConsultationDoctors(
+  query?: ConsultationDoctorQuery,
+): Promise<ConsultationDoctor[]> {
   await mockDelay(200)
-  return [...doctors]
+  if (!query) {
+    return [...doctors]
+  }
+  const { orgId, deptId, keyword, orgName, deptName } = query
+  const kw = keyword?.trim().toLowerCase()
+  return doctors.filter((d) => {
+    if (orgId) {
+      if (d.orgId !== orgId) { return false }
+    }
+    if (deptId) {
+      if (d.deptId !== deptId) { return false }
+    }
+    if (orgName) {
+      if (!d.orgName?.includes(orgName.trim())) { return false }
+    }
+    if (deptName) {
+      if (!d.deptName?.includes(deptName.trim())) { return false }
+    }
+    if (kw) {
+      if (!d.name.toLowerCase().includes(kw)) { return false }
+    }
+    return true
+  })
 }
 
 /** 修改会诊 · PUT /consultations/{id} */
@@ -1065,10 +1107,110 @@ export interface ConsultationCreateOptions {
   eventId?: number | null
 }
 
-/** 发起会诊 · POST /consultations */
+/**
+ * 发起会诊 · POST /consultations（4.3.2）。
+ *
+ * 两种调用方式：
+ *  1) 新接口：传入 ConsultationCreatePayload，返回 ConsultationCreateResult（带 assignment / reused / ownerJoinUrl）
+ *  2) 兼容旧接口：传入 ConsultationForm + ConsultationCreateOptions，返回 ConsultationRequest（基层 MONITOR 业务用）
+ */
+export async function mockCreateConsultation(
+  payload: ConsultationCreatePayload,
+): Promise<ConsultationCreateResult>
 export async function mockCreateConsultation(
   form: ConsultationForm,
-  options: ConsultationCreateOptions = {},
+  options: ConsultationCreateOptions,
+): Promise<ConsultationRequest>
+export async function mockCreateConsultation(
+  first: ConsultationCreatePayload | ConsultationForm,
+  second?: ConsultationCreateOptions,
+): Promise<ConsultationCreateResult | ConsultationRequest> {
+  // —— 分支：ConsultationCreatePayload（新接口） ——
+  if ('source' in first && typeof first.source === 'string' && second === undefined) {
+    return mockCreateConsultationNew(first)
+  }
+  // —— 分支：ConsultationForm + ConsultationCreateOptions（旧接口，基层 MONITOR） ——
+  const form = first as ConsultationForm
+  const options = second ?? {}
+  return mockCreateConsultationLegacy(form, options)
+}
+
+/** 新接口内部实现（4.3.2） */
+async function mockCreateConsultationNew(
+  payload: ConsultationCreatePayload,
+): Promise<ConsultationCreateResult> {
+  await mockDelay(400)
+
+  // 幂等：同车同事件且未结束时复用
+  const reuseKey = vehicleKey(payload.originVehicleId ?? null, payload.originEventId ?? null)
+  if (payload.originVehicleId != null || payload.originEventId != null) {
+    const existingId = vehicleConsultationIndex.get(reuseKey)
+    if (existingId !== undefined) {
+      const existing = consultationStore.find((item) => item.id === existingId)
+      if (existing && existing.status !== 'FINISHED' && existing.status !== 'CANCELED') {
+        return toCreateResultFromRequest(existing, true)
+      }
+    }
+  }
+
+  const today = new Date()
+  const datePart = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(
+    today.getDate(),
+  ).padStart(2, '0')}`
+
+  // 创建新的 ConsultationRequest 入库，同时返回 ConsultationCreateResult
+  const created: ConsultationRequest = {
+    id: nextConsultationId,
+    consultationNo: `CNS${datePart}${String(nextConsultationId).padStart(3, '0')}`,
+    patientNo: payload.patientId ?? '',
+    patientName: '临时患者',
+    gender: 'male',
+    age: 0,
+    organizationName: '发起机构',
+    departmentName: '发起科室',
+    chiefComplaint: payload.title ?? '',
+    applicantName: '本院医生',
+    targetHospitalName: '',
+    targetDepartmentName: '',
+    doctorName: '',
+    note: payload.remark ?? '',
+    appointmentTime: '',
+    status: 'PENDING',
+    participants: [],
+    createdAt: today.toISOString(),
+    startedAt: null,
+    finishedAt: null,
+    canceledAt: null,
+    version: 0,
+    bizCategory: 'CONSULT',
+    source: payload.source === 'AMBULANCE' ? 'HOSPITAL' : payload.source === 'EMERGENCY' ? 'HOSPITAL' : payload.source,
+    rtcStatus: 'ONLINE',
+  }
+
+  // 若指定了医生，填充名称
+  if (payload.targetDoctorId) {
+    const doc = doctors.find((d) => d.userId === payload.targetDoctorId)
+    if (doc) {
+      created.doctorName = doc.name
+      created.targetHospitalName = doc.orgName ?? ''
+      created.targetDepartmentName = doc.deptName ?? ''
+    }
+  }
+
+  nextConsultationId += 1
+  consultationStore.unshift(created)
+
+  if (payload.originVehicleId != null || payload.originEventId != null) {
+    vehicleConsultationIndex.set(reuseKey, created.id)
+  }
+
+  return toCreateResultFromRequest(created, false)
+}
+
+/** 旧接口内部实现（ConsultationForm + ConsultationCreateOptions，基层 MONITOR 业务用） */
+async function mockCreateConsultationLegacy(
+  form: ConsultationForm,
+  options: ConsultationCreateOptions,
 ): Promise<ConsultationRequest> {
   await mockDelay(400)
   const today = new Date()
@@ -1112,6 +1254,71 @@ export async function mockCreateConsultation(
     )
   }
   return cloneConsultation(created)
+}
+
+/** 内部工具：把 ConsultationRequest 转成 4.3.2 发起响应结构 */
+function toCreateResultFromRequest(
+  row: ConsultationRequest,
+  reused: boolean,
+): ConsultationCreateResult {
+  const now = new Date()
+  // 计算 SLA 截止时间：30 分钟后
+  const slaDeadline = new Date(now.getTime() + 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19)
+  // 若有指定医生，先看 assignment；否则创建 PENDING 承接块
+  const assignment: ConsultationAssignment = row.acceptedBy
+    ? {
+        status: 'ACCEPTED',
+        assigneeId: 'mock',
+        assigneeName: row.acceptedBy,
+        queueId: null,
+        queueName: row.assignedQueue ?? null,
+        fallbackDoctorId: null,
+        fallbackDoctorName: row.queueContact ?? null,
+        fallbackDoctorPhone: row.queuePhone ?? null,
+        assignedAt: row.acceptedAt ?? now.toISOString(),
+        slaDeadline,
+        waitingSeconds: row.waitingSeconds ?? 0,
+        slaStatus: 'NORMAL',
+      }
+    : {
+        status: 'PENDING',
+        assigneeId: null,
+        assigneeName: null,
+        queueId: '801',
+        queueName: row.assignedQueue ?? '华西医院·急诊科值班',
+        fallbackDoctorId: null,
+        fallbackDoctorName: row.queueContact ?? CURRENT_DUTY_DOCTOR,
+        fallbackDoctorPhone: row.queuePhone ?? '138****0000',
+        assignedAt: null,
+        slaDeadline,
+        waitingSeconds: 0,
+        slaStatus: 'NORMAL',
+      }
+
+  return {
+    id: String(row.id),
+    consultNo: row.consultationNo,
+    title: row.chiefComplaint,
+    status: row.status === 'PENDING' ? 'WAITING' : mapStatusToListItem(row.status),
+    source: (row.source ?? 'HOSPITAL') as ConsultationCreateResult['source'],
+    patientId: row.patientNo || null,
+    eventId: null,
+    targetOrgId: null,
+    targetDeptId: null,
+    targetDoctorId: row.doctorName ? doctors.find((d) => d.name === row.doctorName)?.userId ?? null : null,
+    mediaMode: 'RTC',
+    rtcSyncStatus: 1,
+    // ConsultationRequest.rtcStatus 是 ONLINE/OFFLINE，ConsultationCreateResult 用 NOT_CONNECTED/CONNECTED
+    rtcStatus: row.rtcStatus === 'ONLINE' ? 'CONNECTED' : 'NOT_CONNECTED',
+    rtcSessionId: `sess-cns-${row.id}`,
+    roomId: `room-cns-${row.id}`,
+    roomStatus: 'CREATED',
+    ownerJoinUrl: `https://localhost:5173/#/join/sess-cns-${row.id}?ownerTicket=mock&userId=101&name=康焰`,
+    assignment,
+    reused,
+    version: row.version,
+    createdAt: row.createdAt,
+  }
 }
 
 /** 同一车辆 / 急救事件已发起的会诊 · 车辆发起会诊时优先复用（GET /consultations?vehicleId=&eventId=） */

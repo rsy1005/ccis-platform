@@ -1,11 +1,14 @@
+<!-- 追加参与人弹窗 · 从可呼医生名录选择或手动输入 · 仅会诊详情页/列表详情弹框触发 -->
 <script setup lang="ts">
 import type {
+  ConsultationDoctor,
   ConsultationListItem,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
-import { mockAddParticipants, mockConsultationDoctors } from '@/mocks/remote-consultation-mock'
+import { mockAddParticipants } from '@/mocks/remote-consultation-mock'
+import { fetchConsultationDoctors } from '@/shared/api/consultation-api'
 import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
@@ -18,7 +21,7 @@ const emit = defineEmits<{
   saved: []
 }>()
 
-const doctorOptions = ref<string[]>([])
+const doctorOptions = ref<ConsultationDoctor[]>([])
 const doctorsLoading = ref(false)
 const selectedNames = ref<string[]>([])
 const submitting = ref(false)
@@ -56,7 +59,7 @@ async function loadDoctors() {
   }
   doctorsLoading.value = true
   try {
-    doctorOptions.value = await mockConsultationDoctors()
+    doctorOptions.value = await fetchConsultationDoctors()
   } finally {
     doctorsLoading.value = false
   }
@@ -108,9 +111,9 @@ async function handleSubmit() {
         >
           <el-option
             v-for="doctor in doctorOptions"
-            :key="doctor"
-            :label="doctor"
-            :value="doctor"
+            :key="doctor.userId"
+            :label="doctor.name"
+            :value="doctor.name"
           />
         </el-select>
       </el-form-item>

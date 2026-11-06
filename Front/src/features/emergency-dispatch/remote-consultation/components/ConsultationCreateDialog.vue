@@ -2,6 +2,7 @@
 import type { FormInstance, FormRules } from 'element-plus'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
+  ConsultationDoctor,
   ConsultationForm,
   ConsultationListItem,
   ConsultationRequest,
@@ -9,7 +10,7 @@ import type {
 import { Clock } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredText } from '@/constants/validation'
-import { mockConsultationDoctors } from '@/mocks/remote-consultation-mock'
+import { fetchConsultationDoctors } from '@/shared/api/consultation-api'
 
 const props = defineProps<{
   modelValue: boolean
@@ -48,7 +49,7 @@ const rules: FormRules<ConsultationForm> = {
 
 const formRef = ref<FormInstance>()
 const form = ref<ConsultationForm>({ ...EMPTY_FORM })
-const doctorOptions = ref<string[]>([])
+const doctorOptions = ref<ConsultationDoctor[]>([])
 const doctorsLoading = ref(false)
 
 const visible = computed({
@@ -95,13 +96,21 @@ watch(
   },
 )
 
+/** 表单目标医院/科室变化后重新拉可呼医生（级联过滤）。 */
+watch(
+  () => [form.value.targetHospitalName, form.value.targetDepartmentName],
+  () => {
+    void loadDoctors()
+  },
+)
+
 async function loadDoctors() {
-  if (doctorsLoading.value || doctorOptions.value.length > 0) {
-    return
-  }
   doctorsLoading.value = true
   try {
-    doctorOptions.value = await mockConsultationDoctors()
+    doctorOptions.value = await fetchConsultationDoctors({
+      orgName: form.value.targetHospitalName || undefined,
+      deptName: form.value.targetDepartmentName || undefined,
+    })
   } finally {
     doctorsLoading.value = false
   }
@@ -177,9 +186,9 @@ async function handleSubmit() {
         >
           <el-option
             v-for="doctor in doctorOptions"
-            :key="doctor"
-            :label="doctor"
-            :value="doctor"
+            :key="doctor.userId"
+            :label="doctor.name"
+            :value="doctor.name"
           />
         </el-select>
       </el-form-item>
