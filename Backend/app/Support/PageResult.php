@@ -15,15 +15,16 @@ class PageResult
     /**
      * 将 Laravel 分页器转换为统一分页结构。
      *
+     * @param  array|null  $list  已格式化的列表数据；为空时直接使用分页器条目
      * @return array{pageNum: int, pageSize: int, total: int, list: array}
      */
-    public static function from(LengthAwarePaginator $paginator): array
+    public static function from(LengthAwarePaginator $paginator, ?array $list = null): array
     {
         return [
             'pageNum' => (int) $paginator->currentPage(),
             'pageSize' => (int) $paginator->perPage(),
             'total' => (int) $paginator->total(),
-            'list' => $paginator->items(),
+            'list' => $list ?? $paginator->items(),
         ];
     }
 }

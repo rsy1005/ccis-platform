@@ -20,13 +20,7 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
-        <!-- 测试用独立本地库（127.0.0.1 eccis_test），禁止触碰业务库（critical_care）与远程测试库（critical_care_test） -->
-        <env name="DB_CONNECTION" value="pgsql"/>
-        <env name="DB_HOST" value="127.0.0.1"/>
-        <env name="DB_PORT" value="5432"/>
-        <env name="DB_DATABASE" value="eccis_test"/>
-        <env name="DB_USERNAME" value="eccis"/>
-        <env name="DB_PASSWORD" value="eccis2026"/>
+        <!-- DB_* 完整连接由 .env.testing 提供，禁止在此覆盖任何 DB_* 变量 -->
         <env name="CACHE_DRIVER" value="array"/>
         <env name="MAIL_MAILER" value="array"/>
         <!-- 默认同步执行队列，便于在断言里直接看到"应用"的结果 -->

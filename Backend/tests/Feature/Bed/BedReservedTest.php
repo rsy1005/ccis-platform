@@ -173,4 +173,20 @@ class BedReservedTest extends TestCase
             ->assertJsonPath('data.total', 3)
             ->assertJsonCount(2, 'data.list');
     }
+
+    public function test_无预留床位_返回空列表(): void
+    {
+        $this->getJson(self::ENDPOINT)
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonCount(0, 'data.list');
+    }
+
+    public function test_参数非法_关键字超长_返回参数错误(): void
+    {
+        $this->getJson(self::ENDPOINT.'?keyword='.str_repeat('x', 192))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+    }
 }

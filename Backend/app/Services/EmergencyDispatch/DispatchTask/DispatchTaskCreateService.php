@@ -19,6 +19,7 @@ use App\Services\EmergencyDispatch\Support\CodeGenerator;
 use App\Services\EmergencyDispatch\Support\DispatchTaskSynchronizer;
 use App\Services\EmergencyDispatch\Support\EventTimelineWriter;
 use App\Support\Context\RequestContext;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -44,6 +45,15 @@ class DispatchTaskCreateService
     public function create(array $data): array
     {
         $source = $data['source'] ?? EventSource::MANUAL->value;
+
+        // 自动建事件时校验事发时间不得晚于当前时间
+        if (empty($data['eventId']) && ! empty($data['occurredAt'])) {
+            $occurredAt = Carbon::createFromFormat('Y-m-d H:i:s', $data['occurredAt']);
+
+            if ($occurredAt->gt(now())) {
+                throw new BusinessException('事发时间不得晚于当前时间', ResponseCode::PARAM_ILLEGAL, null, 422);
+            }
+        }
 
         return DB::transaction(function () use ($data, $source): array {
             // extTaskNo 已存在时按派车处理：复用该任务，不新建
@@ -88,7 +98,7 @@ class DispatchTaskCreateService
                 'event_created' => $eventCreated,
             ]);
 
-            return $this->payload($task, $event, $eventCreated);
+            return $this->payload($task, $event, $eventCreated, $ambulance);
         });
     }
 
@@ -167,11 +177,11 @@ class DispatchTaskCreateService
         $event = EmsEvent::query()->create([
             'event_no' => CodeGenerator::eventNo(),
             'status' => EventStatus::ACCEPTED->value,
-            'risk_level' => RiskLevel::MEDIUM->value,
+            'risk_level' => $data['riskLevel'] ?? RiskLevel::MEDIUM->value,
             'chief_complaint' => $data['chiefComplaint'],
             'address' => $data['address'],
             'occurred_at' => $data['occurredAt'],
-            'call_time' => now(),
+            'call_time' => null,
             'target_org_id' => $data['targetOrgId'] ?? null,
             'source' => $source,
             'ext_task_no' => $data['extTaskNo'],
@@ -290,21 +300,22 @@ class DispatchTaskCreateService
     /**
      * @return array<string, mixed>
      */
-    private function payload(EmsDispatchTask $task, EmsEvent $event, bool $eventCreated): array
+    private function payload(EmsDispatchTask $task, EmsEvent $event, bool $eventCreated, EmsAmbulance $ambulance): array
     {
         return [
-            'id' => (string) $task->id,
+            'taskId' => (string) $task->id,
             'taskNo' => $task->task_no,
-            'source' => $task->source,
+            'taskStatus' => $task->status,
             'extTaskNo' => $task->ext_task_no,
-            'status' => $task->status,
+            'source' => $task->source,
             'ambulanceId' => $task->ambulance_id === null ? null : (string) $task->ambulance_id,
+            'vehicleCode' => $ambulance->vehicle_code,
+            'plateNo' => $ambulance->plate_no,
             'eventId' => (string) $event->id,
             'eventNo' => $event->event_no,
             'eventStatus' => $event->status,
             'eventCreated' => $eventCreated,
             'dispatchedAt' => $task->dispatched_at?->format('Y-m-d H:i:s'),
-            'syncStatus' => (SyncStatus::tryFrom((string) $task->sync_status) ?? SyncStatus::NONE)->apiLabel(),
             'createdAt' => $task->created_at?->format('Y-m-d H:i:s'),
         ];
     }

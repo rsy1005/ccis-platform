@@ -108,6 +108,7 @@ class NewsQueryService
             'riskLevel' => $score->risk_level,
             'insufficientData' => (bool) $score->insufficient_data,
             'calculatedAt' => $score->calculated_at?->format('Y-m-d H:i:s'),
+            'ruleVersion' => $score->rule_version,
             'source' => $score->source,
         ];
 

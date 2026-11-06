@@ -11,6 +11,7 @@ import {
   mockConsultationDetail,
   mockConsultationDoctors,
   mockConsultationJoinUrl,
+  mockConsultationList,
   mockConsultationOpinions,
   mockConsultationRoomDetail,
   mockCreateConsultation,
@@ -29,6 +30,11 @@ export type {
 export interface ConsultationOrigin {
   vehicleId?: number | null
   eventId?: number | null
+}
+
+/** 会诊列表 · GET /consultations，默认返回远程会诊（bizCategory=CONSULT）。 */
+export function fetchConsultationList(): Promise<ConsultationRequest[]> {
+  return mockConsultationList()
 }
 
 /** 发起会诊 · POST /consultations（演练环境使用本地 mock）。 */

@@ -163,6 +163,28 @@ export interface EventDetail {
   ambulance: EventAmbulanceSummary | null
 }
 
+/** 4.1.6 事件信息修改请求体。version 必填，其余为白名单可选字段。 */
+export interface EventInfoUpdatePayload {
+  version: number
+  riskLevel?: EventDetailRiskLevel
+  targetOrgId?: string | null
+  chiefComplaint?: string | null
+  sceneNote?: string | null
+}
+
+/** 4.1.6 事件信息修改响应 data */
+export interface EventInfoUpdateResult {
+  id: string
+  eventNo: string
+  status: EventDetailStatus
+  riskLevel: EventDetailRiskLevel
+  targetOrgId: string | null
+  chiefComplaint: string
+  sceneNote: string | null
+  version: number
+  updatedAt: string | null
+}
+
 /** 4.1.1 急救事件列表查询：事件状态（与详情状态同枚举） */
 export type EventListStatus = EventDetailStatus
 

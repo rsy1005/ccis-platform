@@ -1,0 +1,35 @@
+{
+  "_comment": "每日前端开发变更与复盘记录 · 自动生成配置",
+  "enabled": true,
+  "schedule": {
+    "triggerTime": "08:30",
+    "_note": "每日触发时间（24h 制 HH:mm），注册到 Windows 任务计划程序"
+  },
+  "output": {
+    "dir": "docs/每日检查",
+    "fileNamePattern": "YYYY-MM-DD 前端开发变更与复盘记录.md",
+    "templatePath": "docs/每日检查/TEMPLATE.md",
+    "_note": "输出路径相对仓库根；文件名自动用当日日期替换 YYYY-MM-DD"
+  },
+  "repo": {
+    "owner": "yds-medical",
+    "name": "eccis-platform",
+    "path": "Front/",
+    "_note": "GitHub 仓库标识，写入每日文档头部"
+  },
+  "retry": {
+    "maxAttempts": 3,
+    "intervalMs": 3000,
+    "_note": "生成失败时的重试策略"
+  },
+  "logs": {
+    "dir": "scripts/logs",
+    "fileNamePattern": "daily-log-YYYY-MM-DD.log",
+    "_note": "每次生成执行日志，包含成功/失败/重试详情"
+  },
+  "contentRules": {
+    "gitSinceDays": 1,
+    "includeUncommitted": true,
+    "_note": "变更文件扫描：N 天内 commit + 未提交变更一并统计"
+  }
+}

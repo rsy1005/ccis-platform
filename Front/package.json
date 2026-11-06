@@ -10,12 +10,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "build-only": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
     "test": "vitest run",
     "check:filenames": "node scripts/check-filenames.mjs",
+    "daily-log": "node scripts/generate-daily-log.mjs",
+    "daily-log:schedule": "powershell -ExecutionPolicy Bypass -File scripts/register-daily-schedule.ps1",
+    "daily-log:unschedule": "powershell -ExecutionPolicy Bypass -File scripts/unregister-daily-schedule.ps1",
     "prepare": "husky"
   },
   "dependencies": {

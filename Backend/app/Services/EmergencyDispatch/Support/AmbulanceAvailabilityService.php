@@ -84,11 +84,11 @@ class AmbulanceAvailabilityService
     }
 
     /**
-     * 已被进行中任务占用的车辆 ID。
+     * 已被进行中任务占用的车辆 ID（供下拉过滤与派车校验复用）。
      *
      * @return array<int, string>
      */
-    private function occupiedAmbulanceIds(): array
+    public function occupiedAmbulanceIds(): array
     {
         return EmsDispatchTask::query()
             ->whereIn('status', DispatchTaskStatus::activeValues())

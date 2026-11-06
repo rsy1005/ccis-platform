@@ -14,6 +14,7 @@ import { useTable } from '@/composables/useTable'
 import { closeEvent } from '@/features/emergency-dispatch/event-list/api/event-close-api'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
 import EventDetailDrawer from '@/features/emergency-dispatch/event-list/components/EventDetailDrawer.vue'
+import EventEditDialog from '@/features/emergency-dispatch/event-list/components/EventEditDialog.vue'
 import { advanceEventStatus, fetchEventListPage, voidEvent } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
@@ -86,6 +87,8 @@ const stats = ref<EventListStats>({
 })
 const updatedAt = ref(formatDate(new Date(), 'YYYY-MM-DD HH:mm'))
 const createVisible = ref(false)
+const editVisible = ref(false)
+const editRow = ref<EventListItem | null>(null)
 const detailVisible = ref(false)
 const detailId = ref<string | null>(null)
 const busy = ref<{ id: string; kind: ActionKind } | null>(null)
@@ -156,6 +159,11 @@ async function handleCreated() {
 function handleDetail(row: EventListItem) {
   detailId.value = row.id
   detailVisible.value = true
+}
+
+function handleEdit(row: EventListItem) {
+  editRow.value = row
+  editVisible.value = true
 }
 
 async function handleAdvance(row: EventListItem) {
@@ -354,11 +362,20 @@ async function handleVoid(row: EventListItem) {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <el-button link type="primary" :disabled="busy !== null" @click="handleDetail(row)">
                 详情
+              </el-button>
+              <el-button
+                v-if="row.status !== 'CLOSED'"
+                link
+                type="primary"
+                :disabled="busy !== null"
+                @click="handleEdit(row)"
+              >
+                修改
               </el-button>
               <el-button
                 v-if="nextAction(row)"
@@ -410,6 +427,7 @@ async function handleVoid(row: EventListItem) {
     </div>
 
     <EventCreateDialog v-model="createVisible" @created="handleCreated" />
+    <EventEditDialog v-model="editVisible" :row="editRow" @updated="refresh" />
     <EventDetailDrawer v-model="detailVisible" :event-id="detailId" />
   </section>
 </template>
