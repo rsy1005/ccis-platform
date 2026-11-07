@@ -60,8 +60,9 @@ function timeText(value: string) {
   return formatDate(value, 'MM-DD HH:mm')
 }
 
-function sortByTimeDesc<T>(rows: T[], pick: (row: T) => string): T[] {
-  return [...rows].sort((a, b) => pick(b).localeCompare(pick(a)))
+/** 时间字段可能为空：空值当空串比较，避免排序时抛错中断整页渲染。 */
+function sortByTimeDesc<T>(rows: T[], pick: (row: T) => string | null | undefined): T[] {
+  return [...rows].sort((a, b) => (pick(b) ?? '').localeCompare(pick(a) ?? ''))
 }
 
 function deltaText(latest?: number, earliest?: number, unit = ''): string {

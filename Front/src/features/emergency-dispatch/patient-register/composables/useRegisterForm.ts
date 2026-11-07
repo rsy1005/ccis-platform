@@ -60,6 +60,7 @@ export function useRegisterForm() {
     vitalSigns: {},
     patientType: 'named',
     temporaryNo: '',
+    eventId: '',
     sourceId: '',
     extTaskNo: '',
   })

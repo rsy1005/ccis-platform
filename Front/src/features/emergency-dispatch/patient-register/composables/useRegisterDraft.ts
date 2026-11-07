@@ -40,6 +40,7 @@ function toScenePayload(source: RegisterForm): SceneRegistrationPayload {
     ageUnit: 'YEAR',
     phone: phone || undefined,
     source: 'MANUAL',
+    eventId: source.eventId.trim() || undefined,
   }
 }
 

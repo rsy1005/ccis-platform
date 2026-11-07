@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { AmbulanceRow } from '@/features/emergency-dispatch/dispatch-list/types/ambulance'
 import type { EventRow } from '@/features/emergency-dispatch/event-list/types/event'
-import type { DispatchScreenEvent } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { DispatchScreenEvent, DispatchTask } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
 import type { SituationCategory } from '@/features/gis-map/components/MonitorCurrentPanel.vue'
 import type { FeedDetail } from '@/features/gis-map/components/MonitorEventFeed.vue'
 import type { CollabNode } from '@/features/gis-map/types/gis-map'
 import type { BedOverview } from '@/shared/api/bed-overview-api'
-import type { ConsultationRequest } from '@/shared/api/consultation-api'
+import type { ConsultationListItem } from '@/shared/api/consultation-api'
 import type { GrassrootsMonitorOverview } from '@/shared/api/grassroots-monitor-api'
 import type { IcuBedRow } from '@/shared/api/icu-api'
 import type { ScreenOverview } from '@/shared/api/screen-api'
@@ -22,13 +22,14 @@ import MonitorEventFeed from '@/features/gis-map/components/MonitorEventFeed.vue
 import MonitorVehiclePanel from '@/features/gis-map/components/MonitorVehiclePanel.vue'
 import ScreenOverviewPanel from '@/features/gis-map/components/ScreenOverviewPanel.vue'
 import { mountMapScene } from '@/features/gis-map/utils/mount-map-scene'
+import { toAmbulanceStatusFromScreenEvent } from '@/features/gis-map/utils/screen-status'
 import { fetchAmbulanceList } from '@/shared/api/ambulance-api'
 import { fetchBedOverview } from '@/shared/api/bed-overview-api'
 import { fetchConsultationList } from '@/shared/api/consultation-api'
 import { fetchEventList } from '@/shared/api/event-list-api'
 import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
-import { fetchRealtimeDispatchSnapshot } from '@/shared/api/realtime-dispatch-api'
+import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
 import { fetchScreenOverviewApi } from '@/shared/api/screen-api'
 import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
@@ -68,6 +69,7 @@ const WARNING_STATUS_LABEL: Record<string, string> = {
 // 监控大屏数据（复用各板块页面的数据源）
 const ambulances = ref<AmbulanceRow[]>([])
 const dispatchEvents = ref<DispatchScreenEvent[]>([])
+const dispatchTasks = ref<DispatchTask[]>([])
 const events = ref<EventRow[]>([])
 const bedOverview = ref<BedOverview | null>(null)
 const icuBeds = ref<IcuBedRow[]>([])
@@ -77,7 +79,7 @@ const grassroots = ref<GrassrootsMonitorOverview | null>(null)
 const screenOverview = ref<ScreenOverview | null>(null)
 const nodeNames = ref<Record<string, string>>({})
 // 远程会诊列表（用于「当前情况」面板的会诊状态统计）
-const consultations = ref<ConsultationRequest[]>([])
+const consultations = ref<ConsultationListItem[]>([])
 
 usePolling(
   async (signal) => {
@@ -99,7 +101,7 @@ usePolling(
       fetchWarningLedger(),
       fetchGrassrootsMonitor(),
       fetchScreenOverviewApi(),
-      fetchConsultationList(),
+      fetchConsultationList().then((p) => p.list),
       fetchDispatchScreen(),
     ])
     if (signal.aborted) {
@@ -107,6 +109,19 @@ usePolling(
     }
     ambulances.value = ambulanceList
     dispatchEvents.value = dispatchScreen.inTransitEvents
+    dispatchTasks.value = dispatchScreen.inTransitEvents.map((event): DispatchTask => ({
+      id: Number(event.eventId) || 0,
+      taskNo: event.eventNo,
+      hospitalName: '',
+      crewNames: [],
+      chiefComplaint: event.patientName ? `患者 ${event.patientName}` : '待补充',
+      address: event.address ?? '',
+      occurredAt: event.lastLocatedAt ?? event.eventId,
+      status: toAmbulanceStatusFromScreenEvent(event.status),
+      source: 'external',
+      vehicleId: 0,
+      plateNo: event.plateNo ?? '',
+    }))
     events.value = eventList
     bedOverview.value = beds
     icuBeds.value = icu
@@ -135,14 +150,14 @@ const centerMetrics = computed(() => {
 
 const icuPatientCount = computed(() => icuBeds.value.filter((bed) => bed.patientName).length)
 
-/** 远程会诊状态统计：待会诊（含待接单）/ 会诊中 / 已会诊 */
+/** 远程会诊状态统计（使用列表接口新枚举：WAITING / IN_PROGRESS / FINISHED） */
 const consultationChips = computed<SituationCategory[]>(() => {
   const rows = consultations.value
   const countBy = (statuses: string[]) =>
     rows.filter((row) => statuses.includes(row.status)).length
   return [
-    { label: '待会诊', value: countBy(['PENDING', 'WAITING_ACCEPT']), tone: 'warn' },
-    { label: '会诊中', value: countBy(['ONGOING']), tone: 'accent' },
+    { label: '待会诊', value: countBy(['WAITING']), tone: 'warn' },
+    { label: '会诊中', value: countBy(['IN_PROGRESS']), tone: 'accent' },
     { label: '已会诊', value: countBy(['FINISHED']), tone: 'ok' },
   ]
 })

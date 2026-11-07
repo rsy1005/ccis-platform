@@ -6,10 +6,11 @@ import type {
   EventDetailStatus,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
+import type { ConsultationCreateSource, ConsultationDoctor } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type { ConsultationForm } from '@/shared/api/consultation-api'
 import { ArrowLeft, Clock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { requiredSelect, requiredText } from '@/constants/validation'
 import { fetchAmbulanceDetail } from '@/shared/api/ambulance-api'
@@ -86,7 +87,7 @@ const form = ref<ConsultationForm>({
   age: queryAge ? Number(queryAge) : undefined,
   chiefComplaint: queryText('chiefComplaint'),
 })
-const doctorOptions = ref<string[]>([])
+const doctorOptions = ref<ConsultationDoctor[]>([])
 const submitting = ref(false)
 
 /** 发起会诊时带入的来源：车辆 / 救治事件 / 患者，用于页面内核对与复用会诊。 */
@@ -114,8 +115,20 @@ onMounted(() => {
   void loadOrigin()
 })
 
+/** 表单目标医院/科室变化后重新拉可呼医生（级联过滤）。 */
+watch(
+  () => [form.value.targetHospitalName, form.value.targetDepartmentName],
+  () => {
+    void loadDoctors()
+  },
+)
+
 async function loadDoctors() {
-  doctorOptions.value = await fetchConsultationDoctors()
+  const { targetHospitalName, targetDepartmentName } = form.value
+  doctorOptions.value = await fetchConsultationDoctors({
+    orgName: targetHospitalName || undefined,
+    deptName: targetDepartmentName || undefined,
+  })
 }
 
 /** 按来源带入患者：车辆发起优先，其次是患者选择。 */
@@ -146,7 +159,7 @@ async function loadVehicleOrigin() {
     }
     if (existing && (existing.status === 'PENDING' || existing.status === 'ONGOING')) {
       ElMessage.info(`该车辆已有会诊 ${existing.consultationNo}，正在进入`)
-      await router.replace({ name: 'consultation-room', params: { id: existing.id } })
+      await router.replace({ name: 'consultation-room', params: { id: String(existing.id) } })
       return
     }
     if (originEventId === null) {
@@ -214,11 +227,35 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    const created = await createConsultation(
-      { ...form.value },
-      { vehicleId: originVehicleId, eventId: originEventId },
-    )
-    const target = { name: 'consultation-room', params: { id: created.id } }
+    // 从 form.doctorName 反查 targetDoctorId
+    const matchedDoctor = doctorOptions.value.find((d) => d.name === form.value.doctorName)
+    const matchedOrg = matchedDoctor?.orgName === form.value.targetHospitalName ? matchedDoctor : undefined
+    const targetOrgId = matchedOrg?.orgId
+    const targetDeptId = matchedOrg?.deptId
+
+    // 决定 source 枚举：有 vehicleId → AMBULANCE；无 vehicleId 有 eventId → EMERGENCY；否则 HOSPITAL
+    const source: ConsultationCreateSource =
+      originVehicleId !== null ? 'AMBULANCE' : originEventId !== null ? 'EMERGENCY' : 'HOSPITAL'
+
+    const created = await createConsultation({
+      source,
+      patientId: originPatientId != null ? String(originPatientId) : undefined,
+      eventId: originEventId != null ? String(originEventId) : undefined,
+      vehicleId: originVehicleId != null ? String(originVehicleId) : undefined,
+      title: form.value.chiefComplaint,
+      targetOrgId,
+      targetDeptId,
+      targetDoctorId: matchedDoctor?.userId,
+      remark: form.value.note,
+      // 演练环境：带旧 vehicleId/eventId 让 mock 层做幂等复用
+      originVehicleId,
+      originEventId,
+    })
+
+    // 优先跳房主一次性入会链接（60 秒有效），退到常规路由
+    const target = created.ownerJoinUrl
+      ? { name: 'consultation-room', params: { id: created.id } }
+      : { name: 'consultation-room', params: { id: created.id } }
     // 带来源进入时创建页只是过渡页，替换掉，返回时直接回到来源页面。
     if (originVehicleId !== null || originPatientId !== null) {
       await router.replace(target)
@@ -384,9 +421,9 @@ async function handleSubmit() {
             <el-select v-model="form.doctorName" class="consult-create__field" placeholder="选填">
               <el-option
                 v-for="doctor in doctorOptions"
-                :key="doctor"
-                :label="doctor"
-                :value="doctor"
+                :key="doctor.userId"
+                :label="doctor.name"
+                :value="doctor.name"
               />
             </el-select>
           </el-form-item>

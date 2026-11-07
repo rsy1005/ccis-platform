@@ -29,7 +29,10 @@ pnpm check:filenames && pnpm lint:fix && pnpm build   # 提交前跑一次
 
 ## 2. Vue 单文件骨架（TypeScript · 顺序固定）
 
+**硬约束：每个 `.vue` 文件第一行必须是职责注释**，说明这个文件干什么、属于哪个路由/模块，禁止空文件或无注释直接开 `<script>`。
+
 ```vue
+<!-- 路由 /consultations · 远程会诊列表主页面 · tab 切换（待会诊 / 我的会诊 / 全部）+ 搜索筛选 + 表格操作 -->
 <script setup lang="ts">
 // ── 1. 外部依赖（Vue API 优先，第三方其次） ──
 import { ref, computed, watch, onMounted } from 'vue'
@@ -100,6 +103,22 @@ async function handleSubmit() {
 - ❌ `{{ record.status === 1 ? '启用' : record.status === 0 ? '禁用' : '未知' }}` → ✅ 字典 + computed
 - ❌ 内联样式 `:style="{ color: record.amount > 0 ? '#22c55e' : '#ef4444' }"` → ✅ 语义色变量 + 类
 - ✅ 内联样式仅限**脚本动态计算值**（如地图 marker 位置、动画参数），且必须注释原因
+
+### 文件头注释格式
+
+第一行必须是 `<!-- ... -->` 形式的 HTML 注释（Vue SFC 不支持文件级 JS doc），内容至少包含两项：
+
+```
+<!-- 路由 /consultations · 远程会诊列表主页面 · 顶部 tab 切换 + 搜索筛选 + 表格操作 -->
+<!-- 模块 事件列表 · 只读详情弹窗 · 打开时自调 GET /events/{id} -->
+<!-- 子组件 会诊专家追加弹窗 · 父组件 RemoteConsultationView.vue 调用 · Props: consultationId -->
+```
+
+| 项目 | 格式 | 必须 |
+|---|---|---|
+| 路由 | `路由 /xxx` 或 `模块 xxx` | ✅ |
+| 职责 | 一句话说清干什么 | ✅ |
+| 备注 | 子组件注明父组件、弹窗注明模式、页面注明入口 | 可选但推荐 |
 
 ---
 
@@ -232,6 +251,22 @@ export async function fetchEventListPage(params: PageQuery): Promise<ApiEnvelope
 - 对接真实接口时，只改 API 文件内部实现，页面代码不动
 - Mock 文件中**不得定义正式类型**；正式类型统一在 `features/<域>/types/` 或 `shared/types/`
 - Mock 时间要动态化（如 `new Date(Date.now() - N * 60_000).toISOString()`），避免页面永远显示同一时间戳
+
+#### 6.2.1 Mock 位置硬约束
+
+| 阶段 | 允许的 mock 位置 | 禁止 |
+|---|---|---|
+| **开发中、接口未就绪** | `src/mocks/*-mock.ts` + 组件临时 mock（仅调试） | — |
+| **接口已接入、shared/api 已有正式函数** | 只保留 `src/mocks/*-mock.ts`（api 层短路调用） | ❌ 组件内继续保留 `import { mockXxx } from '@/mocks/xxx'`、❌ 组件内自造假数组 `const list = [{...}, {...}]` |
+
+**执行规则**：当某个接口已接入 `shared/api/*.ts`（不管此时 VITE_USE_MOCK 是 true 还是 false），**当前 .vue 文件内所有调用该接口的 mock 必须立即清除**：
+
+- 删 `import { mockXxx } from '@/mocks/xxx'` 这类 import 行
+- 删调 mock 的代码块（`const data = mockConsultationList()` → 换成 `const { execute } = useRequest(fetchConsultationList)`）
+- 删组件里自己造的假数据常量
+- 重新跑 `vue-tsc -b` 确认无残留
+
+**为什么**：组件内 mock 与 api 层 mock 会造成数据口径不一致（一个返回数组、一个返回 ApiEnvelope），后端切换真实接口时组件还在吃 mock，用户会看到"列表加载不出来"。mock 只允许存在于 api 层和 `src/mocks/`，不能下沉到组件。
 
 ### 6.3 协议标准
 
@@ -634,3 +669,43 @@ schtasks /run /TN "ECCIS-Frontend-Daily-Log"
 - 如果 AI 已完成当日开发但任务计划还未触发（例如下午开发、次日早上 08:30 生成），无需手动触发
 - 模板中的**手动填写区域**（Bug 修复、优化点、技术债补充）需要开发者/AI 人工填充，脚本只自动扫 git 变更和回填已知技术债
 - 如果生成失败（exit code 1），先看 `scripts/logs/daily-log-*.log` 排查，再决定是否手动重试 `node scripts/generate-daily-log.mjs`
+
+---
+
+## 17. AI 回复固定标识
+
+**规则**：当 AI 已**完整读取并处理**本 `AGENTS.md` 的全部上下文内容后，在最终回复用户的正文结尾处，统一追加固定标识字：`呱`。
+
+### 17.1 触发条件（全部满足才添加）
+
+| # | 条件 |
+|---|---|
+| 1 | 本次任务已完整读取本文件**全部章节**（第 1 – 17 节），而非仅按关键词检索片段 |
+| 2 | 回复内容为面向用户的最终正文（不含工具调用的中间输出） |
+| 3 | 回复主体已完成，无待追问、无中断说明 |
+
+### 17.2 禁止场景（不得添加）
+
+| 场景 | 说明 |
+|---|---|
+| 仅 Grep / 局部 Read 命中了本文件个别段落 | 属于"部分读取"，未完成全文处理 |
+| 纯闲聊、纯事实问答，未涉及本仓库代码或规范 | 未进入 AGENTS 上下文处理流程 |
+| 未读取本文件即直接作答 | 未满足条件 1 |
+| 回复中途被打断或需要用户补充信息 | 非最终正文 |
+
+### 17.3 书写规范
+
+- 位置：回复正文的**最末尾**，独立成行
+- 数量：**有且仅有一个**，禁止重复、禁止在开头或段中插入
+- 形式：单独一个「呱」字，不包裹方括号、不加标点、不加解释
+- 流畅性：作为独立尾行呈现，不打断正文语义与排版
+
+### 17.4 自检清单
+
+回复前自查：
+
+- [ ] 本次是否完整读取了第 1 – 17 节全部内容？
+- [ ] 结尾是否已有且仅有一个「呱」？
+- [ ] 是否误加在中间段落或加了多次？
+
+以上三项全部为「是」才可发送。

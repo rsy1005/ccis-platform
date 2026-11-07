@@ -186,3 +186,257 @@ export interface ConsultationRoomDetail extends ConsultationRequest {
 export type ConsultationRoomView = Omit<ConsultationRoomDetail, 'id'> & {
   id: number | string
 }
+
+// —— 以下为 4.3.1 会诊列表接口专用类型（列表不返回明细） ——
+
+/** 4.3.1 列表项的会诊状态（接口文档枚举，与详情接口枚举并存） */
+export type ConsultationListItemStatus =
+  | 'WAITING'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'FINISHED'
+  | 'CANCELLED'
+
+/** 4.3.1 承接状态 */
+export type ConsultationAssignmentStatus = 'PENDING' | 'ACCEPTED' | 'TRANSFERRING'
+
+/** 4.3.1 SLA 时限状态（服务端查询时实时计算） */
+export type ConsultationSlaStatus = 'NORMAL' | 'WARNING' | 'OVERDUE'
+
+/** 4.3.1 承接块（文档字段 assignment） */
+export interface ConsultationAssignment {
+  /** 承接状态 */
+  status: ConsultationAssignmentStatus
+  /** 当前负责人 ID，未接单为 null */
+  assigneeId: string | null
+  /** 当前负责人姓名，未接单为 null */
+  assigneeName: string | null
+  /** 所属值班队列 ID */
+  queueId: string | null
+  /** 值班队列名称 */
+  queueName: string | null
+  /** 兜底值班医生 ID */
+  fallbackDoctorId: string | null
+  /** 兜底值班医生姓名 */
+  fallbackDoctorName: string | null
+  /** 兜底值班医生电话（脱敏） */
+  fallbackDoctorPhone: string | null
+  /** 接单时间，未接单为 null */
+  assignedAt: string | null
+  /** 应接单截止时间 */
+  slaDeadline: string | null
+  /** 已等待秒数 */
+  waitingSeconds: number
+  /** SLA 时限状态 */
+  slaStatus: ConsultationSlaStatus
+}
+
+/**
+ * 4.3.1 会诊单列表项（GET /api/v1/consultations）。
+ *
+ * 文档约束：**列表不返回意见/参与人/素材明细**，仅返回摘要字段 + 承接块 + 媒体/房间状态。
+ * 详情请使用 ConsultationRequest（GET /consultations/{id}）。
+ *
+ * 以下带 `?` 的可选字段**不在接口文档 4.3.1 里**，是前端列表页实际展示需要的业务字段，
+ * mock 演示数据会兜底填充；真实后端若不返回这些字段，列表卡片区会降级显示。
+ */
+export interface ConsultationListItem {
+  id: number | string
+  /** 会诊编号（接口文档叫 consultNo，列表展示用） */
+  consultNo: string
+  /** 会诊标题（主诉摘要） */
+  title: string
+  /** 会诊状态（文档枚举） */
+  status: ConsultationListItemStatus
+  /** 来源（文档枚举） */
+  source?: ConsultationSource
+  /** 患者 ID */
+  patientId: string
+  /** 患者姓名 */
+  patientName: string
+  /** 申请机构名称 */
+  applicantOrgName: string
+  /** 接收机构名称 */
+  targetOrgName: string
+  /** 接收科室名称 */
+  targetDeptName: string
+  /** 媒体模式 */
+  mediaMode?: 'RTC' | 'PLACEHOLDER'
+  /** 音视频同步状态：0 待同步 / 1 已同步 / 2 待重试 */
+  rtcSyncStatus?: 0 | 1 | 2
+  /** 房间状态（客户端 RTC 维度） */
+  rtcStatus?: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+  /** 外部房间状态 */
+  roomStatus?: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
+  /** 承接块（核心） */
+  assignment: ConsultationAssignment
+  /** 行级冗余：已等待秒数 */
+  waitingSeconds: number
+  /** 行级冗余：SLA 时限状态 */
+  slaStatus: ConsultationSlaStatus
+  /** 创建时间 */
+  createdAt: string
+
+  // —— 以下字段不在文档 4.3.1 里，前端展示需要，mock 兜底填充 ——
+
+  /** 患者编号（列表卡片区显示） */
+  patientNo?: string
+  /** 性别（列表卡片区显示） */
+  gender?: 'male' | 'female'
+  /** 年龄（列表卡片区显示） */
+  age?: number
+  /** 紧急度（列表卡片区标签） */
+  urgencyLevel?: UrgencyLevel
+  /** 申请医生（列表卡片区显示） */
+  applicantName?: string
+  /** 指定会诊医生（列表卡片区显示） */
+  doctorName?: string
+  /** 参与人数量（列表卡片区显示，仅 count，完整列表请查详情接口） */
+  participantCount?: number
+}
+
+/** 4.3.1 会诊列表查询参数（接口文档 4.3.1） */
+export interface ConsultationListQuery extends PageQuery {
+  /** 承接视角：PENDING 待接单（默认） / MINE 我的会诊 / ALL 全部会诊 */
+  scope?: 'PENDING' | 'MINE' | 'ALL'
+  /** 承接状态筛选 */
+  assignmentStatus?: ConsultationAssignmentStatus
+  /** 会诊状态筛选 */
+  status?: ConsultationListItemStatus
+  /** 来源筛选 */
+  source?: ConsultationSource
+  /** 关键字（标题/会诊编号/主诉） */
+  keyword?: string
+  /** 医院/机构 ID */
+  hospitalId?: string
+  /** 科室 ID */
+  deptId?: string
+  /** 患者 ID */
+  patientId?: string
+  /** 值班队列 ID */
+  queueId?: string
+  /** true 仅返回已超时未接单的申请 */
+  waitingOver?: boolean
+}
+
+// —— 以下为 4.3.2 发起远程会诊接口专用类型 ——
+
+/** 4.3.2 会诊来源（接口文档枚举，比旧 ConsultationSource 多 AMBULANCE / EMERGENCY） */
+export type ConsultationCreateSource = 'AMBULANCE' | 'GRASSROOTS' | 'HOSPITAL' | 'EMERGENCY'
+
+/**
+ * 4.3.2 发起远程会诊请求体（POST /api/v1/consultations）。
+ *
+ * 除 `source` 外全部可选；`applicantOrgId` / `applicantDeptId` / `applicantId`
+ * 一律由后端取当前登录用户，不接受前端传入。
+ */
+export interface ConsultationCreatePayload {
+  /** 会诊来源（唯一必填） */
+  source: ConsultationCreateSource
+  /** 患者 ID，可在申请时临时建档；临时身份也允许发起 */
+  patientId?: string
+  /** 关联急救事件 ID */
+  eventId?: string
+  /** 发起时所在救护车 ID，车上发起必填；与 eventId 组成幂等键 */
+  vehicleId?: string
+  /** 会诊标题，为空时按「{来源}-{患者姓名或临时编号}」自动生成 */
+  title?: string
+  /** 目标医院 ID，为空时取当前机构 */
+  targetOrgId?: string
+  /** 目标科室 ID，为空时按机构默认接诊科室或值班队列解析 */
+  targetDeptId?: string
+  /** 指定医生 ID；为空时进入值班队列待接单 */
+  targetDoctorId?: string
+  /** 备注 */
+  remark?: string
+  /** 演练环境标识，mock 层用 */
+  originVehicleId?: number | null
+  originEventId?: number | null
+}
+
+/** 4.3.2 发起远程会诊响应。 */
+export interface ConsultationCreateResult {
+  /** 会诊单 ID（字符串） */
+  id: string
+  /** 会诊编号 */
+  consultNo: string
+  /** 会诊标题 */
+  title: string
+  /** 会诊状态，新建返回 WAITING */
+  status: ConsultationListItemStatus
+  /** 来源 */
+  source: ConsultationCreateSource
+  /** 患者 ID */
+  patientId: string | null
+  /** 关联急救事件 ID */
+  eventId: string | null
+  /** 目标医院 ID */
+  targetOrgId: string | null
+  /** 目标科室 ID */
+  targetDeptId: string | null
+  /** 指定医生 ID */
+  targetDoctorId: string | null
+  /** 媒体模式 */
+  mediaMode: 'RTC' | 'PLACEHOLDER'
+  /** 音视频同步状态 */
+  rtcSyncStatus: 0 | 1 | 2
+  /** 房间 RTC 状态 */
+  rtcStatus?: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+  /** 外部会话 ID */
+  rtcSessionId?: string | null
+  /** 外部房间 ID */
+  roomId?: string | null
+  /** 外部房间状态 */
+  roomStatus?: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
+  /** 房主一次性入会链接（60 秒有效） */
+  ownerJoinUrl?: string
+  /** 承接块 */
+  assignment: ConsultationAssignment
+  /** 是否复用了同车同事件的进行中会诊 */
+  reused: boolean
+  /** 乐观锁版本号 */
+  version: number
+  /** 创建时间 */
+  createdAt: string
+}
+
+// —— 以下为 4.3.19 可呼医生名录接口专用类型 ——
+
+/** 4.3.19 可呼医生对象 */
+export interface ConsultationDoctor {
+  /** 医生用户 ID */
+  userId: string
+  /** 姓名 */
+  name: string
+  /** 职称 */
+  jobTitle?: string
+  /** 所属机构 ID */
+  orgId?: string
+  /** 所属机构名称 */
+  orgName?: string
+  /** 所属科室 ID */
+  deptId?: string
+  /** 所属科室名称 */
+  deptName?: string
+  /** 是否在线可呼入 */
+  online?: boolean
+}
+
+/**
+ * 4.3.19 可呼医生名录查询参数。
+ *
+ * 接口文档字段：orgId / deptId / keyword / pageNum / pageSize。
+ * mock 层额外支持 orgName / deptName（前端表单只有自由输入的机构/科室名称，没有 ID）。
+ */
+export interface ConsultationDoctorQuery {
+  /** 机构 ID */
+  orgId?: string
+  /** 科室 ID */
+  deptId?: string
+  /** 医生姓名关键字（模糊匹配） */
+  keyword?: string
+  /** 机构名称（mock 层辅助，前端没有 orgId 时按名称过滤） */
+  orgName?: string
+  /** 科室名称（mock 层辅助，前端没有 deptId 时按名称过滤） */
+  deptName?: string
+}

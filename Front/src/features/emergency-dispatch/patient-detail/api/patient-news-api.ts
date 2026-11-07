@@ -25,7 +25,8 @@ export interface NewsHistoryRecord {
   source: 'SYSTEM' | 'HIS'
   ruleVersion: string
   insufficientData: boolean
-  calculatedAt: string
+  /** 后端时间为空时可能返回 null，映射层按空串处理。 */
+  calculatedAt: string | null
 }
 
 /** NEWS 评分历史查询响应 · 接口文档 4.4.12 */
@@ -44,7 +45,7 @@ const NEWS_LEVEL_OF_RISK: Record<NewsRiskLevel, NewsLevel> = {
 }
 
 function byCalculatedAtAsc(a: NewsHistoryRecord, b: NewsHistoryRecord) {
-  return new Date(a.calculatedAt).getTime() - new Date(b.calculatedAt).getTime()
+  return new Date(a.calculatedAt ?? 0).getTime() - new Date(b.calculatedAt ?? 0).getTime()
 }
 
 /** NEWS 评分历史查询 · GET /v1/patients/{patientId}/news/history；mock 开启时返回本地演示数据。 */
@@ -84,12 +85,16 @@ export async function fetchNewsHistory(
 
 /** 映射为页面 NEWS 历史记录，按评分时间倒序（组件按最新在前展示）。 */
 export function toNewsRecords(page: NewsHistoryPage): NewsRecord[] {
-  return [...page.list].sort(byCalculatedAtAsc).reverse().map((item) => ({
-    id: Number(item.id),
-    scoredAt: item.calculatedAt,
-    score: item.totalScore,
-    level: NEWS_LEVEL_OF_RISK[item.riskLevel],
-    scorerName: '',
-    note: item.insufficientData ? '数据不足' : '',
-  }))
+  return [...page.list]
+    .sort(byCalculatedAtAsc)
+    .reverse()
+    .map((item) => ({
+      id: Number(item.id),
+      scoredAt: item.calculatedAt ?? '',
+      score: item.totalScore,
+      // 后端出现未收录的风险等级时按低危展示：面板按等级查色板，缺值会直接抛错。
+      level: NEWS_LEVEL_OF_RISK[item.riskLevel] ?? 'low',
+      scorerName: '',
+      note: item.insufficientData ? '数据不足' : '',
+    }))
 }

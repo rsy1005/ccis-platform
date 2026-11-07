@@ -172,7 +172,7 @@ class ConsultationCoordinationTest extends TestCase
     {
         $fixture = $this->seedCoordinationFixture();
 
-        // 先发生一次请求协调，产生首条记录
+        // 先请求一次产生协调记录（fixture 本身不预置记录）
         $this->actingAs($fixture['operator'], 'api')
             ->postJson(self::URL.'/'.$fixture['consultation']->id.'/coordination', [])
             ->assertStatus(200)
