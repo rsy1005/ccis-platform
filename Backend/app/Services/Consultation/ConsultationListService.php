@@ -24,7 +24,7 @@ class ConsultationListService
     private const COLUMNS = [
         'id', 'consult_no', 'title', 'status', 'source', 'patient_id',
         'media_mode', 'rtc_sync_status', 'rtc_status', 'room_status',
-        'applicant_org_id', 'target_org_id', 'target_dept_id',
+        'applicant_id', 'applicant_org_id', 'target_org_id', 'target_dept_id', 'target_doctor_id',
         'queue_id', 'assignment_status', 'assignee_id', 'assigned_at',
         'sla_deadline', 'version', 'created_at',
     ];
@@ -44,7 +44,7 @@ class ConsultationListService
         /** @var LengthAwarePaginator<CstConsultation> $paginator */
         $paginator = $this->baseQuery($filters)
             ->with([
-                'patient:id,patient_no,name',
+                'patient:id,patient_no,name,gender,age',
                 'dutyQueue:id,dept_id,name,confirm_limit_minutes,fallback_doctor_id',
                 'assignee:id,name',
             ])
@@ -163,9 +163,13 @@ class ConsultationListService
         );
         $deptNames = $this->names->departments($rows->pluck('target_dept_id')->all());
         $fallbackDoctors = $this->queueResolver->fallbackDoctorsForQueues($rows->pluck('dutyQueue')->filter());
+        // 申请人与指定医生姓名：列表卡片要展示，批量解析避免逐行查询
+        $users = $this->names->users(
+            $rows->flatMap(fn (CstConsultation $row) => [$row->applicant_id, $row->target_doctor_id])->all()
+        );
 
         return $rows
-            ->map(fn (CstConsultation $row) => $this->presentRow($row, $orgNames, $deptNames, $fallbackDoctors))
+            ->map(fn (CstConsultation $row) => $this->presentRow($row, $orgNames, $deptNames, $fallbackDoctors, $users))
             ->all();
     }
 
@@ -173,13 +177,15 @@ class ConsultationListService
      * @param  array<int, string>  $orgNames
      * @param  array<int, string>  $deptNames
      * @param  array<int, \App\Models\User>  $fallbackDoctors
+     * @param  array<int, \App\Models\User>  $users
      * @return array<string, mixed>
      */
     private function presentRow(
         CstConsultation $row,
         array $orgNames,
         array $deptNames,
-        array $fallbackDoctors
+        array $fallbackDoctors,
+        array $users
     ): array {
         $queue = $row->dutyQueue;
         $fallbackDoctor = $queue === null ? null : ($fallbackDoctors[(int) $queue->id] ?? null);
@@ -192,7 +198,12 @@ class ConsultationListService
             'status' => $row->status,
             'source' => $row->source,
             'patientId' => $row->patient_id === null ? null : (string) $row->patient_id,
+            'patientNo' => $row->patient?->patient_no,
             'patientName' => $row->patient?->name,
+            'gender' => $row->patient?->gender,
+            'age' => $row->patient?->age === null ? null : (int) $row->patient->age,
+            'applicantName' => $this->userName($users, $row->applicant_id),
+            'targetDoctorName' => $this->userName($users, $row->target_doctor_id),
             'applicantOrgName' => $this->name($orgNames, $row->applicant_org_id),
             'targetOrgName' => $this->name($orgNames, $row->target_org_id),
             'targetDeptName' => $this->name($deptNames, $row->target_dept_id),
@@ -206,6 +217,14 @@ class ConsultationListService
             'slaStatus' => $assignment['slaStatus'],
             'createdAt' => optional($row->created_at)->format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * @param  array<int, \App\Models\User>  $users  用户 ID => 模型
+     */
+    private function userName(array $users, mixed $id): ?string
+    {
+        return $id === null ? null : ($users[(int) $id]->name ?? null);
     }
 
     /**

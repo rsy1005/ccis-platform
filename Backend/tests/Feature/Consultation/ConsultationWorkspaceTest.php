@@ -173,6 +173,26 @@ class ConsultationWorkspaceTest extends TestCase
             ->assertJsonPath('data.permissions.canAccept', false);
     }
 
+    public function test_已取消并软删的会诊仍可进入查看(): void
+    {
+        $applicant = $this->makeUser();
+
+        $consultation = $this->makeConsultation([
+            'applicant_id' => $applicant->id,
+            'status' => 'CANCELLED',
+        ]);
+        $consultation->delete();
+        $cancelledAt = $consultation->deleted_at->format('Y-m-d H:i:s');
+
+        $this->actingAs($applicant, 'api')
+            ->getJson(self::URL.'/'.$consultation->id.'/workspace')
+            ->assertStatus(200)
+            ->assertJsonPath('msg', '会诊已取消，仅可查看')
+            ->assertJsonPath('data.consultation.cancelledAt', $cancelledAt)
+            ->assertJsonPath('data.joinUrl', null)
+            ->assertJsonPath('data.permissions.canAccept', false);
+    }
+
     public function test_入会链接现签失败时降级为null(): void
     {
         $applicant = $this->makeUser();

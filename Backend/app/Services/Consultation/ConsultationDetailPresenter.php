@@ -66,11 +66,16 @@ class ConsultationDetailPresenter
             'targetDeptName' => $this->name($deptNames, $consultation->target_dept_id),
             'targetDoctorId' => $this->id($consultation->target_doctor_id),
             'targetDoctorName' => $this->userName($users, $consultation->target_doctor_id),
+            'remark' => $consultation->remark,
             ...ConsultationMediaFields::fields($consultation),
             'assignment' => $this->assignmentPresenter->present($consultation, $queue, $fallbackDoctor),
             'handover' => $handover === null
                 ? null
                 : $this->handoverPresenter->present($handover, $users, $queueNames),
+            'conclusion' => $consultation->conclusion,
+            'startedAt' => $this->datetime($consultation->started_at),
+            'finishedAt' => $this->datetime($consultation->finished_at),
+            'cancelledAt' => $this->datetime($consultation->deleted_at),
             'version' => (int) $consultation->version,
             'createdAt' => optional($consultation->created_at)->format('Y-m-d H:i:s'),
             'updatedAt' => optional($consultation->updated_at)->format('Y-m-d H:i:s'),
@@ -118,6 +123,14 @@ class ConsultationDetailPresenter
     private function userName(array $users, mixed $id): ?string
     {
         return $id === null ? null : ($users[(int) $id]->name ?? null);
+    }
+
+    /**
+     * 时间统一输出 Y-m-d H:i:s；未写入时返回 null。
+     */
+    private function datetime(mixed $value): ?string
+    {
+        return $value === null ? null : $value->format('Y-m-d H:i:s');
     }
 
     private function id(mixed $value): ?string

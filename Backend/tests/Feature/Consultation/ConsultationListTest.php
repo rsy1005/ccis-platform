@@ -247,6 +247,33 @@ class ConsultationListTest extends TestCase
             ->assertJsonPath('code', 10001);
     }
 
+    public function test_列表返回患者编号性别年龄与申请人指定医生(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['name' => '申请医生', 'org_id' => $org->id, 'dept_id' => $dept->id]);
+        $doctor = $this->makeUser(['name' => '李四', 'org_id' => $org->id, 'dept_id' => $dept->id]);
+        $patient = $this->makePatient();
+
+        $consultation = $this->makeConsultation([
+            'patient_id' => $patient->id,
+            'applicant_id' => $viewer->id,
+            'target_doctor_id' => $doctor->id,
+        ]);
+
+        $row = collect($this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?scope=ALL')
+            ->assertStatus(200)
+            ->json('data.list'))
+            ->firstWhere('id', (string) $consultation->id);
+
+        $this->assertSame($patient->patient_no, $row['patientNo']);
+        $this->assertSame('MALE', $row['gender']);
+        $this->assertSame(56, $row['age']);
+        $this->assertSame('申请医生', $row['applicantName']);
+        $this->assertSame('李四', $row['targetDoctorName']);
+    }
+
     /**
      * 三行基础数据：两条待接单、一条当前用户已接单。
      *

@@ -36,7 +36,9 @@ class ConsultationWorkspaceService
         'queue_id', 'assignment_status', 'assignee_id', 'assigned_at',
         'sla_deadline', 'sla_status',
         'media_mode', 'rtc_sync_status', 'rtc_status', 'room_status',
-        'rtc_session_id', 'room_id', 'rtc_url', 'version', 'created_at', 'updated_at',
+        'rtc_session_id', 'room_id', 'rtc_url',
+        'remark', 'conclusion', 'started_at', 'finished_at', 'deleted_at',
+        'version', 'created_at', 'updated_at',
     ];
 
     /**
@@ -56,7 +58,8 @@ class ConsultationWorkspaceService
      */
     public function workspace(int $id, User $operator): array
     {
-        $consultation = CstConsultation::query()
+        // 已取消会诊是软删，工作区仍允许进入查看（文档 4.3.28）
+        $consultation = CstConsultation::withTrashed()
             ->where('biz_category', 'CONSULT')
             ->select(self::COLUMNS)
             ->with([
