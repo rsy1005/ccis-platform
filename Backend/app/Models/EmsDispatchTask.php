@@ -54,6 +54,7 @@ class EmsDispatchTask extends Model
         'hospital_arrived_at' => 'datetime',
         'completed_at' => 'datetime',
         'synced_at' => 'datetime',
+        'ext_payload' => 'array',
         'deleted_at' => 'datetime',
         'longitude' => 'float',
         'latitude' => 'float',
