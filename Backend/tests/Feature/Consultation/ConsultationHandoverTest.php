@@ -322,6 +322,82 @@ class ConsultationHandoverTest extends TestCase
             ->assertJsonPath('code', 30001);
     }
 
+    // ==================== 转交超时补偿 ====================
+
+    public function test_转交超时后接受返回409并把记录置为已过期(): void
+    {
+        $fixture = $this->seedHandoverFixture();
+        $handover = $this->createPendingHandover($fixture);
+        $handover->forceFill(['expires_at' => Carbon::now()->subMinute()])->save();
+
+        $this->actingAs($fixture['targetDoctor'], 'api')
+            ->postJson(self::URL.'/'.$fixture['consultation']->id.'/handover/accept', [
+                'handoverId' => (string) $handover->id,
+                'version' => 2,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 40002)
+            ->assertJsonPath('msg', '该转交记录已超时');
+
+        // 记录置 EXPIRED，承接状态回退 ACCEPTED（负责人不变）
+        $this->assertDatabaseHas('cst_consultation_handover', [
+            'id' => $handover->id,
+            'status' => 'EXPIRED',
+        ]);
+
+        $fresh = $fixture['consultation']->refresh();
+        $this->assertSame('ACCEPTED', $fresh->assignment_status);
+        $this->assertSame((int) $fixture['assignee']->id, (int) $fresh->assignee_id);
+    }
+
+    public function test_转交超时后可再次发起转交(): void
+    {
+        $fixture = $this->seedHandoverFixture();
+        $handover = $this->createPendingHandover($fixture);
+        $handover->forceFill(['expires_at' => Carbon::now()->subMinute()])->save();
+
+        $this->actingAs($fixture['assignee'], 'api')
+            ->postJson(self::URL.'/'.$fixture['consultation']->id.'/handover', [
+                'targetDoctorId' => (string) $fixture['targetDoctor']->id,
+                'reason' => '重新转交',
+                'version' => 2,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.assignmentStatus', 'TRANSFERRING')
+            ->assertJsonPath('data.handover.status', 'PENDING');
+
+        $this->assertDatabaseHas('cst_consultation_handover', [
+            'id' => $handover->id,
+            'status' => 'EXPIRED',
+        ]);
+
+        $this->assertSame(
+            2,
+            CstConsultationHandover::query()
+                ->where('consultation_id', $fixture['consultation']->id)
+                ->count()
+        );
+    }
+
+    public function test_定时任务收敛超时的转交记录(): void
+    {
+        $fixture = $this->seedHandoverFixture();
+        $handover = $this->createPendingHandover($fixture);
+        $handover->forceFill(['expires_at' => Carbon::now()->subMinute()])->save();
+
+        $this->artisan('consultation:handover-expire')->assertSuccessful();
+
+        $this->assertDatabaseHas('cst_consultation_handover', [
+            'id' => $handover->id,
+            'status' => 'EXPIRED',
+        ]);
+
+        $fresh = $fixture['consultation']->refresh();
+        $this->assertSame('ACCEPTED', $fresh->assignment_status);
+        $this->assertSame((int) $fixture['assignee']->id, (int) $fresh->assignee_id);
+    }
+
     // ==================== 4.3.23 拒绝承接 ====================
 
     public function test_拒绝承接后原负责人继续跟进(): void

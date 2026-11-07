@@ -172,7 +172,13 @@ class ConsultationCoordinationTest extends TestCase
     {
         $fixture = $this->seedCoordinationFixture();
 
-        // 把已有记录的创建时间挪到 11 分钟前
+        // 先发生一次请求协调，产生首条记录
+        $this->actingAs($fixture['operator'], 'api')
+            ->postJson(self::URL.'/'.$fixture['consultation']->id.'/coordination', [])
+            ->assertStatus(200)
+            ->assertJsonPath('msg', '已发送协调提醒');
+
+        // 把已有记录的创建时间挪到 11 分钟前，越过 10 分钟合并窗口
         CstConsultationCoordination::query()
             ->where('consultation_id', $fixture['consultation']->id)
             ->update(['created_at' => Carbon::now()->subMinutes(11)]);

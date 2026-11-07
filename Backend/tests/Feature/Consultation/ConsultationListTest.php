@@ -94,21 +94,42 @@ class ConsultationListTest extends TestCase
         $byTitle->assertStatus(200)->assertJsonPath('data.total', 2);
     }
 
-    public function test_waiting_over只返回已超时未接单(): void
+    public function test_waiting_over按实时口径只返回已超时且未接单的会诊(): void
     {
-        [$viewer, $pending] = $this->seedThreeRows();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $queue = $this->makeQueue($org, $dept, ['confirm_limit_minutes' => 30]);
 
-        $this->ageConsultation(
-            $this->makeConsultation(['sla_status' => 'OVERDUE']),
-            45
-        );
+        // 队列时限 30 分钟：45 分钟前建单 → 已超时未接单
+        $overdue = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+        ]), 45);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?waitingOver=true');
+        // 10 分钟前建单 → 未超时
+        $normal = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+        ]), 10);
+
+        // 已超时但已接单：不能出现（语义是「已超时**未接单**」）
+        $accepted = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+        ]), 45);
+
+        // scope=ALL：不靠 scope 过滤，只靠 waitingOver 自己的条件
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL&waitingOver=true');
 
         $response->assertStatus(200)->assertJsonPath('data.total', 1);
 
         $ids = array_column($response->json('data.list'), 'id');
-        $this->assertNotContains((string) $pending->id, $ids);
+        $this->assertContains((string) $overdue->id, $ids);
+        $this->assertNotContains((string) $normal->id, $ids);
+        $this->assertNotContains((string) $accepted->id, $ids);
     }
 
     public function test_sla_status按队列时限实时计算(): void
@@ -165,6 +186,31 @@ class ConsultationListTest extends TestCase
         $this->assertNull($row['assignment']['fallbackDoctorId']);
         $this->assertNull($row['assignment']['fallbackDoctorName']);
         $this->assertNull($row['assignment']['fallbackDoctorPhone']);
+    }
+
+    public function test_远程监护单不混入会诊列表(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $queue = $this->makeQueue($org, $dept);
+
+        $this->makeConsultation([
+            'biz_category' => 'CONSULT',
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+        ]);
+        $this->makeConsultation([
+            'biz_category' => 'MONITOR',
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+            'title' => '基层远程监护视频',
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame('急性胸痛远程会诊', $response->json('data.list.0.title'));
     }
 
     public function test_分页参数生效(): void

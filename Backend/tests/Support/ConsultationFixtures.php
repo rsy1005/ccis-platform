@@ -12,6 +12,7 @@ use App\Models\PatPatient;
 use App\Models\SysDutyQueue;
 use App\Models\SysDutyShift;
 use App\Models\User;
+use App\Services\Consultation\ConsultNoGenerator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -75,6 +76,26 @@ trait ConsultationFixtures
             'source' => 'ALL',
             'confirm_limit_minutes' => 30,
             'enabled' => true,
+        ], $attributes));
+    }
+
+    /**
+     * 可接单的值班队列：带兜底值班医生。
+     *
+     * 队列既无兜底医生又无当班人员时视为不可用（接口文档 4.3.26），
+     * 这种队列发起会诊直接 422 40020。用例要走到「未指定医生」分支时用这个。
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function makeUsableQueue(
+        OrgOrganization $org,
+        ?OrgDepartment $dept,
+        array $attributes = []
+    ): SysDutyQueue {
+        $fallback = $this->makeUser(['name' => '兜底值班医生']);
+
+        return $this->makeQueue($org, $dept, array_merge([
+            'fallback_doctor_id' => $fallback->id,
         ], $attributes));
     }
 
@@ -150,10 +171,13 @@ trait ConsultationFixtures
      */
     protected function makeConsultation(array $attributes = []): CstConsultation
     {
-        $seq = ++$this->fixtureSeq;
+        // 会诊编号必须走生产同一个生成器（PostgreSQL 序列）。
+        // 夹具自己拼 CNS{日期}{序号} 会与库中同日已有数据撞 uk_cst_consultation_no，
+        // 测试库一旦有联调/演示数据，所有用到本夹具的用例都会报唯一键冲突。
+        $consultNo = app(ConsultNoGenerator::class)->generate();
 
         return CstConsultation::query()->create(array_merge([
-            'consult_no' => 'CNS'.Carbon::now()->format('Ymd').str_pad((string) $seq, 3, '0', STR_PAD_LEFT),
+            'consult_no' => $consultNo,
             'title' => '急性胸痛远程会诊',
             'status' => 'WAITING',
             'source' => 'AMBULANCE',

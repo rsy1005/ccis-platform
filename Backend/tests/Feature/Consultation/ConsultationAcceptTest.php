@@ -127,6 +127,51 @@ class ConsultationAcceptTest extends TestCase
             ->assertJsonPath('data.assignment.assigneeId', (string) $doctor->id);
     }
 
+    public function test_本人重复接单时版本过期仍返回幂等结果(): void
+    {
+        $fixture = $this->seedAcceptFixture();
+        $consultation = $fixture['consultation'];
+        $doctor = $fixture['doctor'];
+
+        $consultation->forceFill([
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $doctor->id,
+            'assigned_at' => now(),
+            'status' => 'ACCEPTED',
+            'version' => 1,
+        ])->save();
+
+        // 客户端重发旧请求体（version 仍是 0）：应幂等返回 200，而不是 30008
+        $this->actingAs($doctor, 'api')
+            ->postJson(self::URL.'/'.$consultation->id.'/accept', ['version' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('msg', '您已承接该申请')
+            ->assertJsonPath('data.assignment.assigneeId', (string) $doctor->id);
+    }
+
+    public function test_已被他人承接时版本过期仍返回承接冲突(): void
+    {
+        $fixture = $this->seedAcceptFixture();
+        $consultation = $fixture['consultation'];
+        $other = $this->makeUser(['name' => '王五']);
+
+        $consultation->forceFill([
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $other->id,
+            'assigned_at' => now(),
+            'status' => 'ACCEPTED',
+            'version' => 2,
+        ])->save();
+
+        // 抢单冲突要带回当前负责人，不能被 version 校验盖成 30008
+        $this->actingAs($fixture['doctor'], 'api')
+            ->postJson(self::URL.'/'.$consultation->id.'/accept', ['version' => 0])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 40010)
+            ->assertJsonPath('data.currentAssignee.assigneeName', '王五');
+    }
+
     public function test_已取消的会诊单不能接单返回409(): void
     {
         $fixture = $this->seedAcceptFixture();

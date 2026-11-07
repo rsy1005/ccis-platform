@@ -17,6 +17,16 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         // $schedule->command('inspire')->hourly();
+
+        // 落库应接单时限状态：列表/详情实时算，落库列供大屏与统计使用
+        $schedule->command('consultation:sla-status')
+            ->everyMinute()
+            ->withoutOverlapping();
+
+        // 收敛超时的会诊转交：置 EXPIRED 并把承接状态回退 ACCEPTED
+        $schedule->command('consultation:handover-expire')
+            ->everyMinute()
+            ->withoutOverlapping();
     }
 
     /**

@@ -17,7 +17,9 @@ use App\Http\Controllers\Api\Consultation\ConsultationParticipantQueryController
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
+use App\Http\Controllers\Api\Consultation\ConsultationWorkspaceController;
 use App\Http\Controllers\Api\Consultation\VehicleConsultationStatusController;
+use App\Http\Controllers\Api\DutyQueue\DutyQueueCommandController;
 use App\Http\Controllers\Api\DutyQueue\DutyQueueController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
@@ -196,6 +198,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.25 请求协调
         Route::post('/consultations/{id}/coordination', [ConsultationCoordinationController::class, 'store'])->whereNumber('id');
+
+        // 4.3.28 会诊统一工作区
+        Route::get('/consultations/{id}/workspace', [ConsultationWorkspaceController::class, 'show'])->whereNumber('id');
     });
 
     /*
@@ -210,6 +215,11 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
         // 4.3.26 值班队列查询
         Route::get('/duty-queues', [DutyQueueController::class, 'index']);
+
+        // 4.3.27 值班队列维护
+        Route::post('/duty-queues', [DutyQueueCommandController::class, 'store']);
+        Route::put('/duty-queues/{id}', [DutyQueueCommandController::class, 'update'])->whereNumber('id');
+        Route::put('/duty-queues/{id}/status', [DutyQueueCommandController::class, 'status'])->whereNumber('id');
     });
 
     /*

@@ -52,7 +52,8 @@ class ConsultationStatsService
      */
     private function compute(string $scope, User $operator): array
     {
-        $query = CstConsultation::withTrashed();
+        $query = CstConsultation::withTrashed()
+            ->where('biz_category', 'CONSULT');
 
         if ($scope === 'MINE') {
             $query->where('assignee_id', (int) $operator->id);

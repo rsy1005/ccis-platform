@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Log;
  * 只把 assignment_status 置为 TRANSFERRING 并生成一条 PENDING 转交记录，
  * **负责人不立即变更**：对方接受后才切换 assignee_id；
  * 拒绝或超时未处理则原负责人继续跟进。会诊 status 不受影响。
+ *
+ * 超时未处理的旧记录在发起前就地收敛（ConsultationHandoverExpireService），
+ * 否则 TRANSFERRING 状态与 PENDING 唯一索引会让这张单永远无法再次转交。
  */
 class ConsultationHandoverCreateService
 {
@@ -32,6 +35,7 @@ class ConsultationHandoverCreateService
         private readonly HandoverPresenter $presenter,
         private readonly ConsultationNameLookup $names,
         private readonly ConsultationTimelineWriter $timeline,
+        private readonly ConsultationHandoverExpireService $expireService,
     ) {}
 
     /**
@@ -58,6 +62,11 @@ class ConsultationHandoverCreateService
             if ($consultation === null) {
                 throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
             }
+
+            // 先把已超时的待确认转交就地收敛（置 EXPIRED + 承接状态回退 ACCEPTED），
+            // 否则会诊会一直卡在 TRANSFERRING：既过不了下面的可转交校验，
+            // 也过不了唯一索引 uk_cst_handover_pending（status='PENDING' 唯一）。
+            $this->expireService->expireForConsultation($consultation);
 
             $this->assertTransferable($consultation, $version);
             $this->assertOperator($consultation, $operator);

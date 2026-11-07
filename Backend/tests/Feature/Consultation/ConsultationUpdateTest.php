@@ -190,7 +190,7 @@ class ConsultationUpdateTest extends TestCase
             ->assertJsonPath('msg', '指定医生不存在');
     }
 
-    public function test_目标科室未配置值班队列返回422(): void
+    public function test_清空指定医生后目标机构无值班队列返回422(): void
     {
         $fixture = $this->seedUpdateFixture();
         $otherOrg = $this->makeOrg('无队列医院');
@@ -198,10 +198,48 @@ class ConsultationUpdateTest extends TestCase
         $this->actingAs($fixture['operator'], 'api')
             ->putJson('/api/v1/consultations/'.$fixture['consultation']->id, [
                 'targetHospitalId' => (string) $otherOrg->id,
+                'targetDoctorId' => null,
                 'version' => 0,
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 40020);
+    }
+
+    public function test_只改目标机构时未传的科室与医生沿用原值(): void
+    {
+        $fixture = $this->seedUpdateFixture();
+        $otherOrg = $this->makeOrg('第二医院');
+        $otherDept = $this->makeDept($otherOrg);
+        $this->makeUsableQueue($otherOrg, $otherDept);
+
+        $this->actingAs($fixture['operator'], 'api')
+            ->putJson('/api/v1/consultations/'.$fixture['consultation']->id, [
+                'targetHospitalId' => (string) $otherOrg->id,
+                'version' => 0,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.targetOrgId', (string) $otherOrg->id)
+            // 未传的科室与指定医生沿用原值，不再被静默清空
+            ->assertJsonPath('data.targetDeptId', (string) $fixture['targetDept']->id)
+            ->assertJsonPath('data.targetDoctorId', (string) $fixture['doctor']->id);
+    }
+
+    public function test_显式传空清空指定医生(): void
+    {
+        $fixture = $this->seedUpdateFixture();
+
+        $this->actingAs($fixture['operator'], 'api')
+            ->putJson('/api/v1/consultations/'.$fixture['consultation']->id, [
+                'targetDoctorId' => null,
+                'version' => 0,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.targetDoctorId', null);
+
+        $this->assertDatabaseHas('cst_consultation', [
+            'id' => $fixture['consultation']->id,
+            'target_doctor_id' => null,
+        ]);
     }
 
     public function test_目标机构字段名两个都接受(): void
@@ -241,7 +279,7 @@ class ConsultationUpdateTest extends TestCase
             'dept_id' => $targetDept->id,
         ]);
 
-        $queue = $this->makeQueue($targetOrg, $targetDept);
+        $queue = $this->makeUsableQueue($targetOrg, $targetDept);
 
         $consultation = $this->makeConsultation([
             'title' => '急性胸痛远程会诊',

@@ -37,6 +37,7 @@ class ConsultationDetailService
     public function detail(int $id): array
     {
         $consultation = CstConsultation::query()
+            ->where('biz_category', 'CONSULT')
             ->select(self::COLUMNS)
             ->with([
                 'patient:id,patient_no,name,gender,age,stage,patient_type,identity_status',

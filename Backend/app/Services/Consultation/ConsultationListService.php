@@ -65,7 +65,10 @@ class ConsultationListService
      */
     private function baseQuery(array $filters): Builder
     {
-        $query = CstConsultation::query()->select(self::COLUMNS);
+        // cst_consultation 是会诊与远程监护共用表，必须按 biz_category 隔离
+        $query = CstConsultation::query()
+            ->where('biz_category', 'CONSULT')
+            ->select(self::COLUMNS);
 
         $this->applyScopeFilter($query, $filters);
         $this->applyCommonFilters($query, $filters);
@@ -122,9 +125,21 @@ class ConsultationListService
         }
 
         if (! empty($filters['waiting_over'])) {
-            // 用定时任务落库的 sla_status 过滤（命中部分索引）；
-            // 展示用的 slaStatus 由 AssignmentPresenter 实时计算，两者口径一致
-            $query->where('sla_status', 'OVERDUE');
+            // 实时口径过滤：建单时间 + 队列当前时限 已超过当前时刻即算超时。
+            // 与 AssignmentPresenter 的展示值同一套算法（队列时限取当前值），
+            // 不依赖落库 sla_status —— 该列只有定时任务在写，未跑到时恒为 NORMAL。
+            // 必须同时限定 assignment_status='PENDING'：语义是「已超时且未接单」。
+            $query->where('assignment_status', AssignmentStatus::PENDING->value)
+                ->whereExists(function ($sub) {
+                    $sub->selectRaw('1')
+                        ->from('sys_duty_queue as q')
+                        ->whereColumn('q.id', 'cst_consultation.queue_id')
+                        ->whereNull('q.deleted_at')
+                        ->where('q.confirm_limit_minutes', '>', 0)
+                        ->whereRaw(
+                            "cst_consultation.created_at <= now() - (q.confirm_limit_minutes * interval '1 minute')"
+                        );
+                });
         }
 
         $keyword = LikePattern::contains($filters['keyword'] ?? null);
