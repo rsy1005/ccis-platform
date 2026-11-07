@@ -65,6 +65,7 @@ use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
 use App\Http\Controllers\Vehicle\VehicleMileageQueryController;
 use App\Http\Controllers\Vehicle\VehicleQueryController;
+use App\Http\Controllers\Vehicle\VehicleStatusQueryController;
 use App\Http\Controllers\Vehicle\VehicleVitalLatestQueryController;
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
@@ -521,6 +522,9 @@ Route::prefix('v1')->group(function () {
 
         // 车载监护最新一条（SimHub M-01 GET，主系统调用模拟器接口文档 §5.6）
         Route::get('/vehicles/{id}/vitals/latest', [VehicleVitalLatestQueryController::class, 'show'])->whereNumber('id');
+
+        // 车辆状态实时查询（SimHub G-03，主系统调用模拟器接口文档 §5.3，不入库）
+        Route::get('/vehicles/{id}/status', [VehicleStatusQueryController::class, 'show'])->whereNumber('id');
 
         // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
         Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');

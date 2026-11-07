@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * 模拟器车载侧查询客户端（主系统调用模拟器接口文档 §5.4～§5.6）。
+ * 模拟器车载侧查询客户端（主系统调用模拟器接口文档 §5.2～§5.6）。
  *
  * 统一处理 Bearer 令牌、401 重换一次、5xx/超时重试与错误码映射。
  * 返回的是模拟器 data 原始数组，字段映射由各业务 Service 负责。
@@ -76,6 +76,51 @@ class SimHubClient
             $deviceCode,
             true,
         );
+    }
+
+    /**
+     * 车辆台账分页（GET /internal/v1/vehicles，接口文档 §5.2）。
+     *
+     * 台账是全局列表，deviceCode 仅用于换取 Bearer 令牌，不参与列表查询参数；
+     * page 从 1 起、pageSize 上限 200；翻页超出时 list 为空但 total 仍真实，
+     * 由调用方以 total 判断是否拉完。
+     *
+     * @return array{list: array<int, array<string, mixed>>, total: int, page: int, pageSize: int}
+     */
+    public function vehicles(int $page, int $pageSize, string $deviceCode): array
+    {
+        $data = $this->get(
+            '/internal/v1/vehicles',
+            ['page' => max(1, $page), 'pageSize' => min(200, max(1, $pageSize))],
+            $deviceCode,
+        );
+
+        if ($data === null) {
+            return ['list' => [], 'total' => 0, 'page' => $page, 'pageSize' => $pageSize];
+        }
+
+        return [
+            'list' => is_array($data['list'] ?? null) ? $data['list'] : [],
+            'total' => (int) ($data['total'] ?? 0),
+            'page' => (int) ($data['page'] ?? $page),
+            'pageSize' => (int) ($data['pageSize'] ?? $pageSize),
+        ];
+    }
+
+    /**
+     * 车辆状态（G-03 GET /internal/v1/vehicles/{code}/status，接口文档 §5.3）。
+     *
+     * @return array<string, mixed>  accStatus / doorStatus / powerStatus
+     */
+    public function vehicleStatus(string $vehicleCode, string $deviceCode): array
+    {
+        $data = $this->get(
+            '/internal/v1/vehicles/'.rawurlencode($vehicleCode).'/status',
+            [],
+            $deviceCode,
+        );
+
+        return $data ?? [];
     }
 
     /**

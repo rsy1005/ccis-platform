@@ -27,6 +27,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('consultation:handover-expire')
             ->everyMinute()
             ->withoutOverlapping();
+
+        // 全量同步 SimHub 车辆台账（GET /internal/v1/vehicles，接口文档 §5.2，15 分钟）
+        $schedule->command('simhub:sync-vehicles')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping();
     }
 
     /**
