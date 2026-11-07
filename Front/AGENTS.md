@@ -29,7 +29,10 @@ pnpm check:filenames && pnpm lint:fix && pnpm build   # 提交前跑一次
 
 ## 2. Vue 单文件骨架（TypeScript · 顺序固定）
 
+**硬约束：每个 `.vue` 文件第一行必须是职责注释**，说明这个文件干什么、属于哪个路由/模块，禁止空文件或无注释直接开 `<script>`。
+
 ```vue
+<!-- 路由 /consultations · 远程会诊列表主页面 · tab 切换（待会诊 / 我的会诊 / 全部）+ 搜索筛选 + 表格操作 -->
 <script setup lang="ts">
 // ── 1. 外部依赖（Vue API 优先，第三方其次） ──
 import { ref, computed, watch, onMounted } from 'vue'
@@ -100,6 +103,22 @@ async function handleSubmit() {
 - ❌ `{{ record.status === 1 ? '启用' : record.status === 0 ? '禁用' : '未知' }}` → ✅ 字典 + computed
 - ❌ 内联样式 `:style="{ color: record.amount > 0 ? '#22c55e' : '#ef4444' }"` → ✅ 语义色变量 + 类
 - ✅ 内联样式仅限**脚本动态计算值**（如地图 marker 位置、动画参数），且必须注释原因
+
+### 文件头注释格式
+
+第一行必须是 `<!-- ... -->` 形式的 HTML 注释（Vue SFC 不支持文件级 JS doc），内容至少包含两项：
+
+```
+<!-- 路由 /consultations · 远程会诊列表主页面 · 顶部 tab 切换 + 搜索筛选 + 表格操作 -->
+<!-- 模块 事件列表 · 只读详情弹窗 · 打开时自调 GET /events/{id} -->
+<!-- 子组件 会诊专家追加弹窗 · 父组件 RemoteConsultationView.vue 调用 · Props: consultationId -->
+```
+
+| 项目 | 格式 | 必须 |
+|---|---|---|
+| 路由 | `路由 /xxx` 或 `模块 xxx` | ✅ |
+| 职责 | 一句话说清干什么 | ✅ |
+| 备注 | 子组件注明父组件、弹窗注明模式、页面注明入口 | 可选但推荐 |
 
 ---
 
@@ -232,6 +251,22 @@ export async function fetchEventListPage(params: PageQuery): Promise<ApiEnvelope
 - 对接真实接口时，只改 API 文件内部实现，页面代码不动
 - Mock 文件中**不得定义正式类型**；正式类型统一在 `features/<域>/types/` 或 `shared/types/`
 - Mock 时间要动态化（如 `new Date(Date.now() - N * 60_000).toISOString()`），避免页面永远显示同一时间戳
+
+#### 6.2.1 Mock 位置硬约束
+
+| 阶段 | 允许的 mock 位置 | 禁止 |
+|---|---|---|
+| **开发中、接口未就绪** | `src/mocks/*-mock.ts` + 组件临时 mock（仅调试） | — |
+| **接口已接入、shared/api 已有正式函数** | 只保留 `src/mocks/*-mock.ts`（api 层短路调用） | ❌ 组件内继续保留 `import { mockXxx } from '@/mocks/xxx'`、❌ 组件内自造假数组 `const list = [{...}, {...}]` |
+
+**执行规则**：当某个接口已接入 `shared/api/*.ts`（不管此时 VITE_USE_MOCK 是 true 还是 false），**当前 .vue 文件内所有调用该接口的 mock 必须立即清除**：
+
+- 删 `import { mockXxx } from '@/mocks/xxx'` 这类 import 行
+- 删调 mock 的代码块（`const data = mockConsultationList()` → 换成 `const { execute } = useRequest(fetchConsultationList)`）
+- 删组件里自己造的假数据常量
+- 重新跑 `vue-tsc -b` 确认无残留
+
+**为什么**：组件内 mock 与 api 层 mock 会造成数据口径不一致（一个返回数组、一个返回 ApiEnvelope），后端切换真实接口时组件还在吃 mock，用户会看到"列表加载不出来"。mock 只允许存在于 api 层和 `src/mocks/`，不能下沉到组件。
 
 ### 6.3 协议标准
 

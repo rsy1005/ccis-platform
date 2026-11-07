@@ -6,7 +6,7 @@ import type { SituationCategory } from '@/features/gis-map/components/MonitorCur
 import type { FeedDetail } from '@/features/gis-map/components/MonitorEventFeed.vue'
 import type { CollabNode } from '@/features/gis-map/types/gis-map'
 import type { BedOverview } from '@/shared/api/bed-overview-api'
-import type { ConsultationRequest } from '@/shared/api/consultation-api'
+import type { ConsultationListItem } from '@/shared/api/consultation-api'
 import type { GrassrootsMonitorOverview } from '@/shared/api/grassroots-monitor-api'
 import type { IcuBedRow } from '@/shared/api/icu-api'
 import type { ScreenOverview } from '@/shared/api/screen-api'
@@ -79,7 +79,7 @@ const grassroots = ref<GrassrootsMonitorOverview | null>(null)
 const screenOverview = ref<ScreenOverview | null>(null)
 const nodeNames = ref<Record<string, string>>({})
 // 远程会诊列表（用于「当前情况」面板的会诊状态统计）
-const consultations = ref<ConsultationRequest[]>([])
+const consultations = ref<ConsultationListItem[]>([])
 
 usePolling(
   async (signal) => {
@@ -101,7 +101,7 @@ usePolling(
       fetchWarningLedger(),
       fetchGrassrootsMonitor(),
       fetchScreenOverviewApi(),
-      fetchConsultationList(),
+      fetchConsultationList().then((p) => p.list),
       fetchDispatchScreen(),
     ])
     if (signal.aborted) {
@@ -150,14 +150,14 @@ const centerMetrics = computed(() => {
 
 const icuPatientCount = computed(() => icuBeds.value.filter((bed) => bed.patientName).length)
 
-/** 远程会诊状态统计：待会诊（含待接单）/ 会诊中 / 已会诊 */
+/** 远程会诊状态统计（使用列表接口新枚举：WAITING / IN_PROGRESS / FINISHED） */
 const consultationChips = computed<SituationCategory[]>(() => {
   const rows = consultations.value
   const countBy = (statuses: string[]) =>
     rows.filter((row) => statuses.includes(row.status)).length
   return [
-    { label: '待会诊', value: countBy(['PENDING', 'WAITING_ACCEPT']), tone: 'warn' },
-    { label: '会诊中', value: countBy(['ONGOING']), tone: 'accent' },
+    { label: '待会诊', value: countBy(['WAITING']), tone: 'warn' },
+    { label: '会诊中', value: countBy(['IN_PROGRESS']), tone: 'accent' },
     { label: '已会诊', value: countBy(['FINISHED']), tone: 'ok' },
   ]
 })

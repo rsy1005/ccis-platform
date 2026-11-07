@@ -1,13 +1,15 @@
+<!-- 路由 /consultations · 远程会诊列表主页面 · 顶部三 tab（待会诊 / 我的会诊 / 全部）+ 搜索筛选 + 表格操作 -->
 <script setup lang="ts">
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type {
   ConsultationAction,
   ConsultationForm,
+  ConsultationListItem,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ConsultationCreateDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationCreateDialog.vue'
 import ConsultationDetailDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationDetailDialog.vue'
@@ -23,21 +25,21 @@ import { CONSULTATION_WAITING_TIMEOUT_SECONDS } from '@/mocks/duty-data'
 import {
   mockAcceptConsultation,
   mockConsultationAction,
-  mockConsultationList,
   mockCurrentDutyDoctors,
   mockDeclineConsultation,
   mockHandoffConsultation,
   mockUpdateConsultation,
 } from '@/mocks/remote-consultation-mock'
+import { fetchConsultationList } from '@/shared/api/consultation-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
 // —— 顶部三 tab（规格 11 · 步骤 2）——
 type QueueTabKey = 'WAITING_ACCEPT' | 'MY_ONGOING' | 'ALL'
-const QUEUE_TABS: { key: QueueTabKey; label: string }[] = [
-  { key: 'WAITING_ACCEPT', label: '待会诊' },
-  { key: 'MY_ONGOING', label: '我的会诊' },
-  { key: 'ALL', label: '全部会诊' },
+const QUEUE_TABS: { key: QueueTabKey; label: string; scope: 'PENDING' | 'MINE' | 'ALL' }[] = [
+  { key: 'WAITING_ACCEPT', label: '待会诊', scope: 'PENDING' },
+  { key: 'MY_ONGOING', label: '我的会诊', scope: 'MINE' },
+  { key: 'ALL', label: '全部会诊', scope: 'ALL' },
 ]
 
 /** 当前登录值班医生（演示用，与 mock 中 CURRENT_DUTY_DOCTOR 保持一致） */
@@ -46,8 +48,8 @@ const CURRENT_DUTY_DOCTOR = '康焰'
 interface ActionMeta {
   title: string
   button: string
-  confirm: (item: ConsultationRequest) => string
-  success: (item: ConsultationRequest) => string
+  confirm: (item: ConsultationListItem) => string
+  success: (updated: ConsultationRequest) => string
 }
 
 const ACTION_META: Record<ConsultationAction, ActionMeta> = {
@@ -55,73 +57,83 @@ const ACTION_META: Record<ConsultationAction, ActionMeta> = {
     title: '开始会诊',
     button: '开始',
     confirm: (item) => `确认开始患者「${item.patientName}」的会诊？`,
-    success: (item) => `会诊 ${item.consultationNo} 已开始`,
+    success: (updated) => `会诊 ${updated.consultationNo} 已开始`,
   },
   finish: {
     title: '结束会诊',
     button: '结束',
     confirm: (item) => `确认结束患者「${item.patientName}」的会诊？`,
-    success: (item) => `会诊 ${item.consultationNo} 已结束`,
+    success: (updated) => `会诊 ${updated.consultationNo} 已结束`,
   },
   cancel: {
     title: '取消会诊',
     button: '取消会诊',
     confirm: (item) => `确认取消患者「${item.patientName}」的会诊？`,
-    success: (item) => `会诊 ${item.consultationNo} 已取消`,
+    success: (updated) => `会诊 ${updated.consultationNo} 已取消`,
   },
   accept: {
     title: '会诊',
     button: '会诊',
     confirm: (item) => `确认接下「${item.patientName}」的会诊申请？`,
-    success: (item) => `已进入会诊 ${item.consultationNo}`,
+    success: (updated) => `已进入会诊 ${updated.consultationNo}`,
   },
   handoff: {
     title: '转交',
     button: '转交',
     confirm: () => `打开转交弹窗`,
-    success: (item) => `已发起转交 ${item.consultationNo}`,
+    success: (updated) => `已发起转交 ${updated.consultationNo}`,
   },
   decline: {
     title: '无法承接',
     button: '拒绝',
     confirm: (item) => `确认无法承接「${item.patientName}」？`,
-    success: (item) => `已拒绝 ${item.consultationNo}`,
+    success: (updated) => `已拒绝 ${updated.consultationNo}`,
   },
 }
 
 const router = useRouter()
 
-const consultations = ref<ConsultationRequest[]>([])
+const consultations = ref<ConsultationListItem[]>([])
 const loading = ref(false)
 const actingId = ref<number | null>(null)
 
 // —— 顶部 tab 切换 ——
 const activeTab = ref<QueueTabKey>('WAITING_ACCEPT')
 
-/** 三 tab 计数：待会诊、我跟进中、全部 */
+/** 根据当前 tab 提取 scope 参数传给 api 层 */
+function tabScope(key: QueueTabKey): 'PENDING' | 'MINE' | 'ALL' {
+  return QUEUE_TABS.find((t) => t.key === key)?.scope ?? 'PENDING'
+}
+
+/** 三 tab 计数（承接视角 + 状态联合判断） */
 const tabCounts = computed(() => ({
-  WAITING_ACCEPT: consultations.value.filter((r) => r.status === 'WAITING_ACCEPT').length,
-  MY_ONGOING: consultations.value.filter(
-    (r) => r.status === 'ONGOING' && r.acceptedBy === CURRENT_DUTY_DOCTOR,
+  WAITING_ACCEPT: consultations.value.filter(
+    (r) => r.status === 'WAITING' && r.assignment.status === 'PENDING',
   ).length,
-  ALL: consultations.value.filter((r) => (r.bizCategory ?? 'CONSULT') === 'CONSULT').length,
+  MY_ONGOING: consultations.value.filter(
+    (r) => r.status === 'IN_PROGRESS' && r.assignment.assigneeName === CURRENT_DUTY_DOCTOR,
+  ).length,
+  ALL: consultations.value.length,
 }))
 
-/** 按 tab 过滤列表 */
+/** 按 tab 过滤列表（tab 切换后 api 层会重新按 scope 过滤，这里做纯状态判断兜底） */
 const filteredConsultations = computed(() => {
-  const all = consultations.value.filter((r) => (r.bizCategory ?? 'CONSULT') === 'CONSULT')
   if (activeTab.value === 'WAITING_ACCEPT') {
-    return all.filter((r) => r.status === 'WAITING_ACCEPT')
+    return consultations.value.filter(
+      (r) => r.status === 'WAITING' && r.assignment.status === 'PENDING',
+    )
   }
   if (activeTab.value === 'MY_ONGOING') {
-    return all.filter((r) => r.status === 'ONGOING' && r.acceptedBy === CURRENT_DUTY_DOCTOR)
+    return consultations.value.filter(
+      (r) => r.status === 'IN_PROGRESS' && r.assignment.assigneeName === CURRENT_DUTY_DOCTOR,
+    )
   }
-  return all
+  return consultations.value
 })
 
-/** 超时判断 */
-function isOverdue(item: ConsultationRequest) {
-  return (item.waitingSeconds ?? 0) > CONSULTATION_WAITING_TIMEOUT_SECONDS
+/** 超时判断（ConsultationListItem 自带行级冗余 waitingSeconds） */
+function isOverdue(item: ConsultationListItem) {
+  return item.waitingSeconds > CONSULTATION_WAITING_TIMEOUT_SECONDS
 }
 
 /** 格式化等待秒数 → 3分15秒 / 1小时45分 */
@@ -154,24 +166,24 @@ function urgencyStyle(level?: string): {
 
 /** 接单弹窗 visible + item */
 const acceptVisible = ref(false)
-const acceptItem = ref<ConsultationRequest | null>(null)
+const acceptItem = ref<ConsultationListItem | null>(null)
 const acceptingId = ref<number | null>(null)
 
 /** 转交弹窗 visible + item + 表单 */
 const handoffVisible = ref(false)
-const handoffItem = ref<ConsultationRequest | null>(null)
+const handoffItem = ref<ConsultationListItem | null>(null)
 const handoffTarget = ref('')
 const handoffReason = ref('')
 const handoffSubmitting = ref(false)
 
-/** 转交时可选的值班医生列表（基于 handoffItem.targetDepartmentName 查 duty-data） */
+/** 转交时可选的值班医生列表（基于 handoffItem.targetDeptName 查 duty-data） */
 const dutyDoctors = computed(() =>
-  handoffItem.value ? mockCurrentDutyDoctors(handoffItem.value.targetDepartmentName) : [],
+  handoffItem.value ? mockCurrentDutyDoctors(handoffItem.value.targetDeptName) : [],
 )
 
 /** 拒绝弹窗 visible */
 const declineVisible = ref(false)
-const declineItem = ref<ConsultationRequest | null>(null)
+const declineItem = ref<ConsultationListItem | null>(null)
 const declineReason = ref('')
 const declineSubmitting = ref(false)
 
@@ -181,19 +193,24 @@ const detailVisible = ref(false)
 const detailId = ref<number | null>(null)
 
 const editVisible = ref(false)
-const editItem = ref<ConsultationRequest | null>(null)
+const editItem = ref<ConsultationListItem | null>(null)
 const savingEdit = ref(false)
 
 const materialVisible = ref(false)
-const materialItem = ref<ConsultationRequest | null>(null)
+const materialItem = ref<ConsultationListItem | null>(null)
 
 const opinionVisible = ref(false)
-const opinionItem = ref<ConsultationRequest | null>(null)
+const opinionItem = ref<ConsultationListItem | null>(null)
 
 const participantVisible = ref(false)
-const participantItem = ref<ConsultationRequest | null>(null)
+const participantItem = ref<ConsultationListItem | null>(null)
 
 onMounted(() => {
+  void loadConsultations()
+})
+
+/** tab 切换后重新按 scope 参数拉列表 */
+watch(activeTab, () => {
   void loadConsultations()
 })
 
@@ -203,7 +220,12 @@ async function loadConsultations() {
   }
   loading.value = true
   try {
-    consultations.value = await mockConsultationList()
+    const page = await fetchConsultationList({
+      pageNum: 1,
+      pageSize: 100,
+      scope: tabScope(activeTab.value),
+    })
+    consultations.value = page.list
   } catch (error) {
     showActionError(error)
   } finally {
@@ -211,46 +233,51 @@ async function loadConsultations() {
   }
 }
 
-function createdAtText(item: ConsultationRequest) {
+function createdAtText(item: ConsultationListItem) {
   return formatDate(item.createdAt, 'MM-DD HH:mm')
 }
 
-function canEdit(item: ConsultationRequest) {
-  return item.status === 'PENDING' || item.status === 'ONGOING'
+/** 状态语义（新旧枚举对照）：
+ *  旧 PENDING（已指定医生，待开始）    → 新 ACCEPTED
+ *  旧 WAITING_ACCEPT（未接单）        → 新 WAITING
+ *  旧 ONGOING（进行中）               → 新 IN_PROGRESS
+ *  assignment.status 额外区分承接状态（PENDING / ACCEPTED / TRANSFERRING）
+ */
+function canEdit(item: ConsultationListItem) {
+  return item.status === 'ACCEPTED' || item.status === 'IN_PROGRESS'
 }
 
-function canStart(item: ConsultationRequest) {
-  // 待开始（已指定医生）或已接单后都可进入会诊室开始
-  return item.status === 'PENDING' || item.status === 'ONGOING'
+function canStart(item: ConsultationListItem) {
+  return item.status === 'ACCEPTED' || item.status === 'IN_PROGRESS'
 }
 
-function canFinish(item: ConsultationRequest) {
-  return item.status === 'ONGOING'
+function canFinish(item: ConsultationListItem) {
+  return item.status === 'IN_PROGRESS'
 }
 
-function canCancel(item: ConsultationRequest) {
-  return item.status === 'PENDING'
+function canCancel(item: ConsultationListItem) {
+  return item.status === 'ACCEPTED'
 }
 
-function canAddParticipants(item: ConsultationRequest) {
+function canAddParticipants(item: ConsultationListItem) {
   return canEdit(item)
 }
 
 // —— 值班承接队列动作（规格 11）——
 
-/** 待会诊 tab 才显示「会诊」按钮 */
-function canAccept(item: ConsultationRequest) {
-  return item.status === 'WAITING_ACCEPT' && !item.acceptedBy
+/** 待会诊（WAITING + assignment PENDING）才显示「会诊」按钮 */
+function canAccept(item: ConsultationListItem) {
+  return item.status === 'WAITING' && item.assignment.status === 'PENDING'
 }
 
-/** 已接单人 = 当前值班医生 + 状态 ONGOING → 可转交 */
-function canHandoff(item: ConsultationRequest) {
-  return item.status === 'ONGOING' && item.acceptedBy === CURRENT_DUTY_DOCTOR
+/** 已接单人 = 当前值班医生 + 状态 IN_PROGRESS → 可转交 */
+function canHandoff(item: ConsultationListItem) {
+  return item.status === 'IN_PROGRESS' && item.assignment.assigneeName === CURRENT_DUTY_DOCTOR
 }
 
 // —— 动作 handler ——
 
-function openAccept(item: ConsultationRequest) {
+function openAccept(item: ConsultationListItem) {
   acceptItem.value = item
   acceptVisible.value = true
 }
@@ -259,9 +286,9 @@ async function handleAcceptConfirm() {
   if (!item) {
     return
   }
-  acceptingId.value = item.id
+  acceptingId.value = Number(item.id)
   try {
-    const updated = await mockAcceptConsultation(item.id)
+    const updated = await mockAcceptConsultation(Number(item.id))
     acceptVisible.value = false
     ElMessage.success(`已进入会诊 ${updated.consultationNo}`)
     await loadConsultations()
@@ -272,7 +299,7 @@ async function handleAcceptConfirm() {
   }
 }
 
-function openHandoff(item: ConsultationRequest) {
+function openHandoff(item: ConsultationListItem) {
   handoffItem.value = item
   handoffTarget.value = ''
   handoffReason.value = ''
@@ -289,7 +316,7 @@ async function handleHandoffConfirm() {
   }
   handoffSubmitting.value = true
   try {
-    const updated = await mockHandoffConsultation(item.id, {
+    const updated = await mockHandoffConsultation(Number(item.id), {
       targetName: handoffTarget.value.trim(),
       reason: handoffReason.value.trim(),
     })
@@ -303,7 +330,7 @@ async function handleHandoffConfirm() {
   }
 }
 
-function openDecline(item: ConsultationRequest) {
+function openDecline(item: ConsultationListItem) {
   declineItem.value = item
   declineReason.value = ''
   declineVisible.value = true
@@ -319,7 +346,7 @@ async function handleDeclineConfirm() {
   }
   declineSubmitting.value = true
   try {
-    await mockDeclineConsultation(item.id, { reason: declineReason.value.trim() })
+    await mockDeclineConsultation(Number(item.id), { reason: declineReason.value.trim() })
     declineVisible.value = false
     ElMessage.info(`已拒绝，申请重新进入值班队列`)
     await loadConsultations()
@@ -330,10 +357,10 @@ async function handleDeclineConfirm() {
   }
 }
 
-/** 请求协调 —— 超时后触发，弹 MessageBox 展示兜底联系方式 */
-function requestCoordination(item: ConsultationRequest) {
-  const contact = item.queueContact ?? '请联系值班护士长'
-  const phone = item.queuePhone ?? '请查医院值班表'
+/** 请求协调 —— 超时后触发，弹 MessageBox 展示兜底联系方式（来自 assignment.fallbackDoctor*） */
+function requestCoordination(item: ConsultationListItem) {
+  const contact = item.assignment.fallbackDoctorName ?? '请联系值班护士长'
+  const phone = item.assignment.fallbackDoctorPhone ?? '请查医院值班表'
   ElMessageBox.alert(
     `<div style="line-height:1.8"><strong>兜底联系人</strong>：${contact}<br/><strong>联系电话</strong>：${phone}</div>`,
     '超时处理 · 请求协调',
@@ -364,27 +391,27 @@ function handlePatientSelected(patient: PatientRow) {
   })
 }
 
-function openDetail(item: ConsultationRequest) {
-  detailId.value = item.id
+function openDetail(item: ConsultationListItem) {
+  detailId.value = Number(item.id)
   detailVisible.value = true
 }
 
-function openEdit(item: ConsultationRequest) {
+function openEdit(item: ConsultationListItem) {
   editItem.value = item
   editVisible.value = true
 }
 
-function openMaterial(item: ConsultationRequest) {
+function openMaterial(item: ConsultationListItem) {
   materialItem.value = item
   materialVisible.value = true
 }
 
-function openOpinion(item: ConsultationRequest) {
+function openOpinion(item: ConsultationListItem) {
   opinionItem.value = item
   opinionVisible.value = true
 }
 
-function openParticipants(item: ConsultationRequest) {
+function openParticipants(item: ConsultationListItem) {
   participantItem.value = item
   participantVisible.value = true
 }
@@ -396,7 +423,7 @@ async function handleUpdateConsultation(form: ConsultationForm) {
   }
   savingEdit.value = true
   try {
-    await mockUpdateConsultation(item.id, form)
+    await mockUpdateConsultation(Number(item.id), form)
     editVisible.value = false
     ElMessage.success('会诊信息已更新')
     await loadConsultations()
@@ -407,7 +434,7 @@ async function handleUpdateConsultation(form: ConsultationForm) {
   }
 }
 
-async function handleAction(item: ConsultationRequest, action: ConsultationAction) {
+async function handleAction(item: ConsultationListItem, action: ConsultationAction) {
   if (actingId.value !== null) {
     return
   }
@@ -421,9 +448,9 @@ async function handleAction(item: ConsultationRequest, action: ConsultationActio
   } catch {
     return
   }
-  actingId.value = item.id
+  actingId.value = Number(item.id)
   try {
-    const updated = await mockConsultationAction(item.id, action)
+    const updated = await mockConsultationAction(Number(item.id), action)
     ElMessage.success(meta.success(updated))
     await loadConsultations()
   } catch (error) {
@@ -433,8 +460,8 @@ async function handleAction(item: ConsultationRequest, action: ConsultationActio
   }
 }
 
-function enterRoom(item: ConsultationRequest) {
-  void router.push({ name: 'consultation-room', params: { id: item.id } })
+function enterRoom(item: ConsultationListItem) {
+  void router.push({ name: 'consultation-room', params: { id: Number(item.id) } })
 }
 </script>
 
@@ -504,42 +531,41 @@ function enterRoom(item: ConsultationRequest) {
           </header>
 
           <p class="consultation-card__meta">
-            {{ item.consultationNo }} · {{ item.organizationName }} / {{ item.departmentName }} ·
+            {{ item.consultNo }} · {{ item.applicantOrgName }} / {{ item.targetDeptName }} ·
             {{ createdAtText(item) }}
           </p>
-          <p class="consultation-card__complaint">{{ item.chiefComplaint }}</p>
+          <p class="consultation-card__complaint">{{ item.title }}</p>
 
           <!-- 值班承接信息行（规格 11 · 步骤 3） -->
           <div class="cq-duty-info">
             <div class="cq-duty-info__row">
               <span class="cq-duty-info__label">值班队列</span>
               <span class="cq-duty-info__value">
-                {{ item.assignedQueue || '—' }}
+                {{ item.assignment.queueName || '—' }}
               </span>
               <span
-                v-if="item.waitingSeconds != null && item.status === 'WAITING_ACCEPT'"
+                v-if="item.waitingSeconds != null && item.status === 'WAITING'"
                 class="cq-duty-info__wait"
               >
                 已等待 {{ formatWaiting(item.waitingSeconds) }}
               </span>
             </div>
-            <div v-if="item.acceptedBy" class="cq-duty-info__row">
+            <div v-if="item.assignment.assigneeName" class="cq-duty-info__row">
               <span class="cq-duty-info__label">当前负责人</span>
               <span class="cq-duty-info__value cq-duty-info__value--person">
-                {{ item.acceptedBy }}
-                <template v-if="item.acceptedAt">
+                {{ item.assignment.assigneeName }}
+                <template v-if="item.assignment.assignedAt">
                   ·
-                  {{
-                    createdAtText({ createdAt: item.acceptedAt } as ConsultationRequest)
-                  }}</template
-                >
+                  {{ createdAtText({ createdAt: item.assignment.assignedAt } as ConsultationListItem) }}</template>
               </span>
             </div>
             <!-- 超时兜底联系人（步骤 6） -->
             <div v-if="isOverdue(item)" class="cq-duty-info__row cq-duty-info__row--overdue">
               <span class="cq-duty-info__label">兜底联系人</span>
               <span class="cq-duty-info__value">
-                {{ item.queueContact || '—' }} · {{ item.queuePhone || '—' }}
+                {{ item.assignment.fallbackDoctorName || '—' }} · {{
+                  item.assignment.fallbackDoctorPhone || '—'
+                }}
               </span>
             </div>
           </div>
@@ -549,7 +575,7 @@ function enterRoom(item: ConsultationRequest) {
               申请人：{{ item.applicantName || '—' }} · 指定医生：{{
                 item.doctorName || '未指定（值班自动分配）'
               }}
-              · 参与人 {{ item.participants.length }} 人
+              · 参与人 {{ item.participantCount ?? 0 }} 人
             </p>
             <div class="consultation-card__links">
               <el-button link type="primary" @click="openDetail(item)">详情</el-button>
@@ -619,7 +645,7 @@ function enterRoom(item: ConsultationRequest) {
               </el-button>
             </template>
 
-            <template v-if="canEdit(item) && item.status !== 'WAITING_ACCEPT'">
+            <template v-if="canEdit(item) && item.status !== 'WAITING'">
               <span class="consultation-card__divider" />
               <el-button link type="primary" @click="openEdit(item)">编辑</el-button>
               <el-button
@@ -649,7 +675,7 @@ function enterRoom(item: ConsultationRequest) {
           即将接下
           <strong>{{ acceptItem.patientName }}</strong>
           的会诊申请，编号
-          <code>{{ acceptItem.consultationNo }}</code>
+          <code>{{ acceptItem.consultNo }}</code>
         </p>
         <p class="cq-dialog__hint">
           会诊后该申请将从「待会诊」移入「我的会诊」，并在值班队列中消除。
@@ -673,7 +699,7 @@ function enterRoom(item: ConsultationRequest) {
       <template v-if="handoffItem">
         <p class="cq-dialog__target">
           接收值班队列：
-          <strong>{{ handoffItem.targetDepartmentName }}</strong>
+          <strong>{{ handoffItem.targetDeptName }}</strong>
         </p>
         <el-form label-width="90px" class="cq-dialog__form">
           <el-form-item label="接收方" required>
