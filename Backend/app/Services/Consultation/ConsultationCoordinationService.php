@@ -46,7 +46,11 @@ class ConsultationCoordinationService
 
         if ($recent !== null) {
             return [
-                'data' => $this->payload($recent, [], []),
+                'data' => $this->payload(
+                    $recent,
+                    $this->rolesForUsers($recent->notified_user_ids ?? [], $consultation),
+                    []
+                ),
                 'msg' => '已请求协调，10 分钟内不重复通知',
             ];
         }
@@ -146,6 +150,38 @@ class ConsultationCoordinationService
             'notifiedRoles' => $this->rolesOf($notifiedUserIds, $roles),
             'createdAt' => optional($record->created_at)->format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * 合并分支重算被通知人角色：表内只落了 notified_user_ids，未落角色。
+     * 口径与 CoordinationNotifier 一致：目标科室人员记 DEPT_ADMIN，其余记 DUTY_MANAGER。
+     *
+     * @param  array<int, int|string>  $userIds
+     * @return array<int, string> 用户 ID => 角色
+     */
+    private function rolesForUsers(array $userIds, CstConsultation $consultation): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $users = User::query()
+            ->select(['id', 'dept_id'])
+            ->whereIn('id', array_map('intval', $userIds))
+            ->get();
+
+        $targetDeptId = $consultation->target_dept_id === null ? null : (int) $consultation->target_dept_id;
+        $roles = [];
+
+        foreach ($users as $user) {
+            $deptId = $user->dept_id === null ? null : (int) $user->dept_id;
+
+            $roles[(int) $user->id] = $deptId !== null && $deptId === $targetDeptId
+                ? 'DEPT_ADMIN'
+                : 'DUTY_MANAGER';
+        }
+
+        return $roles;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Services\Consultation;
 
 use App\Enums\Consultation\AssignmentStatus;
 use App\Models\CstConsultation;
+use App\Models\User;
 use App\Support\Context\RequestContext;
 use App\Support\Query\LikePattern;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -39,10 +40,10 @@ class ConsultationListService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    public function paginate(array $filters, int $pageNum, int $pageSize): array
+    public function paginate(array $filters, int $pageNum, int $pageSize, ?User $operator = null): array
     {
         /** @var LengthAwarePaginator<CstConsultation> $paginator */
-        $paginator = $this->baseQuery($filters)
+        $paginator = $this->baseQuery($filters, $operator)
             ->with([
                 'patient:id,patient_no,name,gender,age',
                 'dutyQueue:id,dept_id,name,confirm_limit_minutes,fallback_doctor_id',
@@ -63,14 +64,14 @@ class ConsultationListService
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function baseQuery(array $filters): Builder
+    private function baseQuery(array $filters, ?User $operator): Builder
     {
         // cst_consultation 是会诊与远程监护共用表，必须按 biz_category 隔离
         $query = CstConsultation::query()
             ->where('biz_category', 'CONSULT')
             ->select(self::COLUMNS);
 
-        $this->applyScopeFilter($query, $filters);
+        $this->applyScopeFilter($query, $filters, $operator);
         $this->applyCommonFilters($query, $filters);
 
         return $query;
@@ -82,7 +83,7 @@ class ConsultationListService
      * @param  Builder<CstConsultation>  $query
      * @param  array<string, mixed>  $filters
      */
-    private function applyScopeFilter(Builder $query, array $filters): void
+    private function applyScopeFilter(Builder $query, array $filters, ?User $operator): void
     {
         $assignmentStatus = $filters['assignment_status'] ?? null;
 
@@ -94,10 +95,33 @@ class ConsultationListService
 
         match ($filters['scope'] ?? 'PENDING') {
             'PENDING' => $query->where('assignment_status', AssignmentStatus::PENDING->value),
-            'MINE' => $query->where('assignment_status', AssignmentStatus::ACCEPTED->value)
-                ->where('assignee_id', (int) RequestContext::userId()),
-            default => null, // ALL：RBAC 暂缓期间不加机构过滤
+            // 转交待确认期间原负责人仍是实际负责人，必须继续出现在「我的会诊」
+            'MINE' => $query->whereIn('assignment_status', [
+                AssignmentStatus::ACCEPTED->value,
+                AssignmentStatus::TRANSFERRING->value,
+            ])->where('assignee_id', (int) RequestContext::userId()),
+            // ALL：RBAC 暂缓期间按「本机构参与」限定可见范围（申请机构或接收机构）
+            default => $this->applyOrganizationScope($query, $operator),
         };
+    }
+
+    /**
+     * 机构可见范围：申请机构或接收机构等于登录用户所属机构；账号无机构时不加过滤。
+     *
+     * @param  Builder<CstConsultation>  $query
+     */
+    private function applyOrganizationScope(Builder $query, ?User $operator): void
+    {
+        $orgId = $operator?->org_id;
+
+        if ($orgId === null) {
+            return;
+        }
+
+        $query->where(function (Builder $inner) use ($orgId) {
+            $inner->where('applicant_org_id', (int) $orgId)
+                ->orWhere('target_org_id', (int) $orgId);
+        });
     }
 
     /**
@@ -147,7 +171,8 @@ class ConsultationListService
         if ($keyword !== null) {
             $query->where(function (Builder $inner) use ($keyword) {
                 $inner->where('title', 'like', $keyword)
-                    ->orWhere('consult_no', 'like', $keyword);
+                    ->orWhere('consult_no', 'like', $keyword)
+                    ->orWhereHas('patient', fn (Builder $patient) => $patient->where('name', 'like', $keyword));
             });
         }
     }

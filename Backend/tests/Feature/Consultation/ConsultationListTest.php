@@ -105,12 +105,16 @@ class ConsultationListTest extends TestCase
         $overdue = $this->ageConsultation($this->makeConsultation([
             'queue_id' => $queue->id,
             'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
         ]), 45);
 
         // 10 分钟前建单 → 未超时
         $normal = $this->ageConsultation($this->makeConsultation([
             'queue_id' => $queue->id,
             'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
         ]), 10);
 
         // 已超时但已接单：不能出现（语义是「已超时**未接单**」）
@@ -119,6 +123,8 @@ class ConsultationListTest extends TestCase
             'assignment_status' => 'ACCEPTED',
             'assignee_id' => $viewer->id,
             'assigned_at' => now(),
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
         ]), 45);
 
         // scope=ALL：不靠 scope 过滤，只靠 waitingOver 自己的条件
@@ -199,11 +205,15 @@ class ConsultationListTest extends TestCase
             'biz_category' => 'CONSULT',
             'queue_id' => $queue->id,
             'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
         ]);
         $this->makeConsultation([
             'biz_category' => 'MONITOR',
             'queue_id' => $queue->id,
             'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
             'title' => '基层远程监护视频',
         ]);
 
@@ -258,6 +268,8 @@ class ConsultationListTest extends TestCase
         $consultation = $this->makeConsultation([
             'patient_id' => $patient->id,
             'applicant_id' => $viewer->id,
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
             'target_doctor_id' => $doctor->id,
         ]);
 
@@ -272,6 +284,69 @@ class ConsultationListTest extends TestCase
         $this->assertSame(56, $row['age']);
         $this->assertSame('申请医生', $row['applicantName']);
         $this->assertSame('李四', $row['targetDoctorName']);
+    }
+
+    public function test_scope为mine时包含转交待确认的单(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+
+        $accepted = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+        ]);
+        // 转交待确认期间原负责人仍是实际负责人，必须仍在「我的会诊」
+        $transferring = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'assignment_status' => 'TRANSFERRING',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=MINE');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 2);
+
+        $ids = array_column($response->json('data.list'), 'id');
+        $this->assertContains((string) $accepted->id, $ids);
+        $this->assertContains((string) $transferring->id, $ids);
+    }
+
+    public function test_scope为all时按本机构参与范围过滤(): void
+    {
+        $myOrg = $this->makeOrg('本机构');
+        $otherOrg = $this->makeOrg('外部机构');
+        $viewer = $this->makeUser(['org_id' => $myOrg->id]);
+
+        $mine = $this->makeConsultation(['applicant_org_id' => $myOrg->id, 'target_org_id' => $otherOrg->id]);
+        $this->makeConsultation(['applicant_org_id' => $otherOrg->id, 'target_org_id' => $otherOrg->id]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame((string) $mine->id, $response->json('data.list.0.id'));
+    }
+
+    public function test_关键字匹配患者姓名(): void
+    {
+        $org = $this->makeOrg();
+        $viewer = $this->makeUser(['org_id' => $org->id]);
+        $patient = $this->makePatient(['name' => '李雷']);
+        $matched = $this->makeConsultation([
+            'patient_id' => $patient->id,
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?keyword='.urlencode('李雷'));
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame((string) $matched->id, $response->json('data.list.0.id'));
     }
 
     /**

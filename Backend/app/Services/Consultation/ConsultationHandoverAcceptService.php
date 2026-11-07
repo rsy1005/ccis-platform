@@ -215,13 +215,21 @@ class ConsultationHandoverAcceptService
                 ]);
         }
 
-        $exists = CstParticipant::query()
+        // 同一人可能已以参与方（role=3）在参与人表中，按文档「新增/更新为 role=2」
+        // 优先复用已有行，避免同一人在参与人列表出现两条记录。
+        $existing = CstParticipant::query()
             ->where('consultation_id', $consultation->id)
             ->where('user_id', $assignee->id)
-            ->where('role', self::ROLE_ASSIGNEE)
-            ->exists();
+            ->orderByRaw('CASE WHEN role = ? THEN 0 ELSE 1 END', [self::ROLE_ASSIGNEE])
+            ->orderBy('id')
+            ->first();
 
-        if ($exists) {
+        if ($existing !== null) {
+            $existing->role = self::ROLE_ASSIGNEE;
+            $existing->role_name = '接诊';
+            $existing->name = $assignee->name;
+            $existing->save();
+
             return;
         }
 

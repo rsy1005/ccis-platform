@@ -273,6 +273,39 @@ class ConsultationHandoverTest extends TestCase
         ]);
     }
 
+    public function test_接受转交时接收人已以参与方存在则复用该行(): void
+    {
+        $fixture = $this->seedHandoverFixture();
+        $handover = $this->createPendingHandover($fixture);
+
+        // 接收人此前已被手工补录为参与方（role=3），接受转交应更新为接诊而不是新增行
+        $this->makeParticipant($fixture['consultation'], [
+            'user_id' => $fixture['targetDoctor']->id,
+            'role' => 3,
+            'role_name' => '参与方',
+            'name' => '王五',
+        ]);
+
+        $this->actingAs($fixture['targetDoctor'], 'api')
+            ->postJson(self::URL.'/'.$fixture['consultation']->id.'/handover/accept', [
+                'handoverId' => (string) $handover->id,
+                'version' => 2,
+            ])
+            ->assertStatus(200);
+
+        $this->assertSame(1, CstParticipant::query()
+            ->where('consultation_id', $fixture['consultation']->id)
+            ->where('user_id', $fixture['targetDoctor']->id)
+            ->count());
+
+        $this->assertDatabaseHas('cst_participant', [
+            'consultation_id' => $fixture['consultation']->id,
+            'user_id' => $fixture['targetDoctor']->id,
+            'role' => 2,
+            'role_name' => '接诊',
+        ]);
+    }
+
     public function test_接受转交时他人无权处理返回403(): void
     {
         $fixture = $this->seedHandoverFixture();

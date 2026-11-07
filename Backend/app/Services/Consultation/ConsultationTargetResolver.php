@@ -53,6 +53,11 @@ class ConsultationTargetResolver
             $deptId = $this->id($doctor->dept_id);
         }
 
+        // 仍未确定科室时，取解析到的值班队列所属科室（机构级队列可能带科室）
+        if ($deptId === null && $queue !== null && $queue->dept_id !== null) {
+            $deptId = (int) $queue->dept_id;
+        }
+
         if ($doctor === null) {
             if ($queue === null) {
                 throw new BusinessException(

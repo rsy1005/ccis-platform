@@ -63,7 +63,10 @@ class ConsultationWorkspaceService
             ->where('biz_category', 'CONSULT')
             ->select(self::COLUMNS)
             ->with([
-                'patient:id,patient_no,name,gender,age,stage,patient_type,identity_status',
+                // 患者被软删（如合并档案）时仍要回显历史患者信息
+                'patient' => fn ($query) => $query->withTrashed()->select([
+                    'id', 'patient_no', 'name', 'gender', 'age', 'stage', 'patient_type', 'identity_status',
+                ]),
                 'dutyQueue',
                 'targetDoctor:id,name',
                 'assignee:id,name',

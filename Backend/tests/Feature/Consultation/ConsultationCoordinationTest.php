@@ -155,7 +155,9 @@ class ConsultationCoordinationTest extends TestCase
             ->postJson(self::URL.'/'.$fixture['consultation']->id.'/coordination', [])
             ->assertStatus(200)
             ->assertJsonPath('msg', '已请求协调，10 分钟内不重复通知')
-            ->assertJsonPath('data.notifiedCount', 2);
+            ->assertJsonPath('data.notifiedCount', 2)
+            // 合并分支必须还原真实角色，不能全部兜底成总值班
+            ->assertJsonPath('data.notifiedRoles', ['DEPT_ADMIN', 'DUTY_MANAGER']);
 
         // 只留一条协调记录、只投一次站内消息
         $this->assertSame(1, CstConsultationCoordination::query()

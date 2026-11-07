@@ -157,6 +157,18 @@ class ConsultationDetailTest extends TestCase
             ->assertJsonPath('data.cancelledAt', $cancelledAt);
     }
 
+    public function test_患者已软删时详情仍返回患者块(): void
+    {
+        $fixture = $this->seedDetailFixture();
+        $fixture['patient']->delete();
+
+        $this->actingAs($fixture['viewer'], 'api')
+            ->getJson('/api/v1/consultations/'.$fixture['consultation']->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.patient.name', '张三')
+            ->assertJsonPath('data.patient.patientNo', $fixture['patient']->patient_no);
+    }
+
     /**
      * 详情场景：申请机构与接收机构分开、指定医生、已有接单人、房间字段齐备。
      *

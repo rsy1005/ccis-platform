@@ -50,6 +50,34 @@ class DutyQueueListTest extends TestCase
             ->assertJsonPath('data.list.0.onDuty.0.shiftType', 'DAY');
     }
 
+    public function test_重叠班次同一人只出现一次(): void
+    {
+        $fixture = $this->seedQueueFixture();
+        $fixture['queue']->shifts()->delete();
+
+        // 两条重叠班次包含同一人：DAY 在前，FULL 在后
+        $this->makeShift(
+            $fixture['queue'],
+            [$fixture['doctor']->id],
+            Carbon::now()->subHour(),
+            Carbon::now()->addHour(),
+            ['shift_type' => 'DAY']
+        );
+        $this->makeShift(
+            $fixture['queue'],
+            [$fixture['doctor']->id],
+            Carbon::now()->subMinutes(30),
+            Carbon::now()->addHours(2),
+            ['shift_type' => 'FULL']
+        );
+
+        $this->actingAs($fixture['doctor'], 'api')
+            ->getJson(self::URL.'?orgId='.$fixture['org']->id)
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data.list.0.onDuty')
+            ->assertJsonPath('data.list.0.onDuty.0.shiftType', 'DAY');
+    }
+
     public function test_当班人员电话脱敏(): void
     {
         $fixture = $this->seedQueueFixture();
