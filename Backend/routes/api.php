@@ -49,6 +49,9 @@ use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\FiveCenters\FiveCentersOverviewController;
+use App\Http\Controllers\FiveCenters\FiveCentersPatientListController;
+use App\Http\Controllers\FiveCenters\FiveCentersReceiveConsultationListController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionDetailController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionRecordsController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionVitalsController;
@@ -586,5 +589,27 @@ Route::prefix('v1')->group(function () {
 
         // 4.6.3 获取住院监护详情；admissionId 限制数字，非数字走路由 404
         Route::get('/admissions/{admissionId}', [GrassrootsMonitorAdmissionDetailController::class, 'show'])->whereNumber('admissionId');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 五大中心（接口文档 02 §3.6 / §4.5）
+    |----------------------------------------------------------------------
+    |
+    | 胸痛 / 卒中 / 创伤 / 孕产 / 新生儿五大中心：中心概览、在管患者、接收会诊。
+    | {code} 为中心编码（CHEST/STROKE/TRAUMA/MATERNAL/NEONATAL，非数字），
+    | 取值在请求层以 Rule::in 校验，因此不做 whereNumber；
+    | 鉴权沿用 auth:api + account.enabled（页面权限/RBAC 暂缓）。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('five-centers')->group(function () {
+        // 4.5.1 获取中心概览
+        Route::get('/{code}/overview', [FiveCentersOverviewController::class, 'overview']);
+
+        // 4.5.2 获取中心患者列表
+        Route::get('/{code}/patients', [FiveCentersPatientListController::class, 'list']);
+
+        // 4.5.3 获取接收会诊列表
+        Route::get('/{code}/receive-consultations', [FiveCentersReceiveConsultationListController::class, 'list']);
     });
 });
