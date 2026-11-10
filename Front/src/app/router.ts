@@ -176,6 +176,13 @@ const routes: RouteRecordRaw[] = [
             meta: { title: '交班本导出', topNav: 'handover', icon: 'Notebook' },
           },
           {
+            path: 'duty-queues',
+            name: 'handover-duty-queues',
+            component: () =>
+              import('@/features/handover-center/duty-queues/DutyQueueManagementView.vue'),
+            meta: { title: '值班队列', topNav: 'handover', icon: 'Notebook' },
+          },
+          {
             path: 'settings',
             name: 'handover-settings',
             component: () => import('@/features/handover-center/settings/HandoverSettingsView.vue'),

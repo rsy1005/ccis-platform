@@ -7,8 +7,10 @@ import type {
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
-import { mockAddParticipants } from '@/mocks/remote-consultation-mock'
-import { fetchConsultationDoctors } from '@/shared/api/consultation-api'
+import {
+  addConsultationParticipant,
+  fetchConsultationDoctors,
+} from '@/shared/api/consultation-api'
 import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
@@ -59,7 +61,8 @@ async function loadDoctors() {
   }
   doctorsLoading.value = true
   try {
-    doctorOptions.value = await fetchConsultationDoctors()
+    const page = await fetchConsultationDoctors({ pageNum: 1, pageSize: 50 })
+    doctorOptions.value = page.list
   } finally {
     doctorsLoading.value = false
   }
@@ -75,9 +78,9 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    await mockAddParticipants(Number(props.consultation.id), {
-      participantNames: [...selectedNames.value],
-    })
+    for (const name of selectedNames.value) {
+      await addConsultationParticipant(Number(props.consultation.id), { name })
+    }
     ElMessage.success('参与人已追加')
     visible.value = false
     emit('saved')
