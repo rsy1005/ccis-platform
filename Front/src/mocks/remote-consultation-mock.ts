@@ -1,12 +1,23 @@
 import type {
+  ConsultationAcceptPayload,
   ConsultationAction,
+  ConsultationActionResult,
+  ConsultationAddParticipantPayload,
   ConsultationAssignment,
   ConsultationBizCategory,
+  ConsultationCoordinationPayload,
+  ConsultationCoordinationResult,
   ConsultationCreatePayload,
   ConsultationCreateResult,
   ConsultationDoctor,
   ConsultationDoctorQuery,
+  ConsultationDutyQueue,
   ConsultationForm,
+  ConsultationHandoverDecisionPayload,
+  ConsultationHandoverPayload,
+  ConsultationHandoverRecordItem,
+  ConsultationHandoversResult,
+  ConsultationJoinLink,
   ConsultationListItem,
   ConsultationListQuery,
   ConsultationMaterial,
@@ -14,12 +25,23 @@ import type {
   ConsultationOpinion,
   ConsultationOpinionQuery,
   ConsultationParticipant,
+  ConsultationParticipantItem,
+  ConsultationParticipantQuery,
   ConsultationParticipantsPayload,
   ConsultationRequest,
   ConsultationRoomDetail,
   ConsultationSlaStatus,
   ConsultationSource,
+  ConsultationStats,
+  ConsultationUpdatePayload,
+  ConsultationWorkspace,
+  DutyQueueCreatePayload,
+  DutyQueueCreateResult,
+  DutyQueueListResult,
+  DutyQueueQuery,
+  DutyQueueStatusResult,
   UrgencyLevel,
+  VehicleConsultationStatus,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type { PageData } from '@/shared/types/page-result'
 import {
@@ -533,58 +555,58 @@ const opinionStore: ConsultationOpinion[] = [
   {
     id: 1,
     consultationId: 2,
-    authorName: '陈静',
+    recorderName: '陈静',
     content: '已阅头颅 CT，未见出血，符合静脉溶栓时间窗要求。',
-    createdAt: isoAt('2026-10-27', '10:28:00'),
+    recordedAt: isoAt('2026-10-27', '10:28:00'),
   },
   {
     id: 2,
     consultationId: 2,
-    authorName: '李建平',
+    recorderName: '李建平',
     content: '建议立即启动 rt-PA 静脉溶栓，溶栓前复核血糖与凝血功能。',
-    createdAt: isoAt('2026-10-27', '10:31:00'),
+    recordedAt: isoAt('2026-10-27', '10:31:00'),
   },
   {
     id: 3,
     consultationId: 2,
-    authorName: '张伟民',
+    recorderName: '张伟民',
     content: '凝血功能已回报，INR 1.1，血糖 6.4 mmol/L。',
-    createdAt: isoAt('2026-10-27', '10:35:00'),
+    recordedAt: isoAt('2026-10-27', '10:35:00'),
   },
   {
     id: 4,
     consultationId: 2,
-    authorName: '陈静',
+    recorderName: '陈静',
     content: '同意溶栓，剂量按 0.9 mg/kg 计算，10% 推注，其余 1 小时内泵入。',
-    createdAt: isoAt('2026-10-27', '10:38:00'),
+    recordedAt: isoAt('2026-10-27', '10:38:00'),
   },
   {
     id: 5,
     consultationId: 2,
-    authorName: '李建平',
+    recorderName: '李建平',
     content: '溶栓期间密切监测血压与神经功能，出现异常立即复查 CT。',
-    createdAt: isoAt('2026-10-27', '10:42:00'),
+    recordedAt: isoAt('2026-10-27', '10:42:00'),
   },
   {
     id: 6,
     consultationId: 2,
-    authorName: '张伟民',
+    recorderName: '张伟民',
     content: '已开始溶栓，生命体征平稳。',
-    createdAt: isoAt('2026-10-27', '10:50:00'),
+    recordedAt: isoAt('2026-10-27', '10:50:00'),
   },
   {
     id: 7,
     consultationId: 2,
-    authorName: '陈静',
+    recorderName: '陈静',
     content: '溶栓后 1 小时 NIHSS 评分较前下降 3 分，继续观察。',
-    createdAt: isoAt('2026-10-27', '11:52:00'),
+    recordedAt: isoAt('2026-10-27', '11:52:00'),
   },
   {
     id: 8,
     consultationId: 3,
-    authorName: '王建华',
+    recorderName: '王建华',
     content: 'CTA 提示 B 型夹层，建议尽快转院行腔内修复。',
-    createdAt: isoAt('2026-10-26', '16:56:00'),
+    recordedAt: isoAt('2026-10-26', '16:56:00'),
   },
 ]
 
@@ -698,22 +720,17 @@ function pickFallbackDoctor(row: ConsultationRequest): {
   }
 }
 
-/** ConsultationRequest → ConsultationListItem（文档 4.3.1 列表精简） */
-function toListItem(row: ConsultationRequest): ConsultationListItem {
+/** 构建 01B 承接块（列表 / 工作区复用） */
+function buildAssignment(row: ConsultationRequest): ConsultationAssignment {
   const now = Date.now()
-  const waitingMs = now - new Date(row.createdAt).getTime()
-  const waitingSeconds = Math.max(0, Math.floor(waitingMs / 1000))
-  const slaStatus = computeSlaStatus(waitingSeconds)
-  const assignmentStatus = computeAssignmentStatus(row)
+  const waitingSeconds = Math.max(0, Math.floor((now - new Date(row.createdAt).getTime()) / 1000))
   const fallback = pickFallbackDoctor(row)
+  const roster = findDutyRoster(row.targetDepartmentName)
   const queueName =
     row.assignedQueue ??
-    (findDutyRoster(row.targetDepartmentName)
-      ? `${findDutyRoster(row.targetDepartmentName)!.hospital}·${findDutyRoster(row.targetDepartmentName)!.department}值班`
-      : null)
-
-  const assignment: ConsultationAssignment = {
-    status: assignmentStatus,
+    (roster ? `${roster.hospital}·${roster.department}值班` : null)
+  return {
+    status: computeAssignmentStatus(row),
     assigneeId: row.acceptedBy ? `doc-${row.id}` : null,
     assigneeName: row.acceptedBy ?? null,
     queueId: String(row.id * 100) ?? null,
@@ -724,17 +741,30 @@ function toListItem(row: ConsultationRequest): ConsultationListItem {
     assignedAt: row.acceptedAt ?? null,
     slaDeadline: new Date(now + CONSULTATION_WAITING_TIMEOUT_SECONDS * 1000).toISOString(),
     waitingSeconds,
-    slaStatus,
+    slaStatus: computeSlaStatus(waitingSeconds),
   }
+}
+
+/** ConsultationRequest → ConsultationListItem（文档 4.3.1 列表精简） */
+function toListItem(row: ConsultationRequest): ConsultationListItem {
+  const now = Date.now()
+  const waitingSeconds = Math.max(0, Math.floor((now - new Date(row.createdAt).getTime()) / 1000))
+  const slaStatus = computeSlaStatus(waitingSeconds)
+  const assignment = buildAssignment(row)
 
   return {
     id: row.id,
     consultNo: row.consultationNo,
     title: row.chiefComplaint,
     status: mapStatusToListItem(row.status),
-    source: row.source,
+    source: row.source ?? 'HOSPITAL',
     patientId: String(row.id),
+    patientNo: row.patientNo,
     patientName: row.patientName,
+    gender: row.gender === 'female' ? 'FEMALE' : 'MALE',
+    age: row.age,
+    applicantName: row.applicantName,
+    targetDoctorName: row.doctorName?.trim() ? row.doctorName.trim() : null,
     applicantOrgName: row.organizationName,
     targetOrgName: row.targetHospitalName,
     targetDeptName: row.targetDepartmentName,
@@ -746,14 +776,7 @@ function toListItem(row: ConsultationRequest): ConsultationListItem {
     waitingSeconds,
     slaStatus,
     createdAt: row.createdAt,
-    // —— 文档外可选字段，前端列表卡片展示需要 ——
-    patientNo: row.patientNo,
-    gender: row.gender === 'unknown' ? undefined : row.gender,
-    age: row.age,
-    urgencyLevel: row.urgencyLevel,
-    applicantName: row.applicantName,
-    doctorName: row.doctorName,
-    participantCount: row.participants?.length ?? 0,
+    version: row.version,
   }
 }
 
@@ -824,15 +847,31 @@ export async function mockMonitorConsultations(): Promise<ConsultationRequest[]>
     .map(cloneConsultation)
 }
 
-/** 入会链接 · 短时效现签。 */
-export async function mockConsultationJoinUrl(id: number): Promise<string> {
+/** 入会链接 · 短时效现签（01B §3.7）：房主 60 秒，受邀人 30 分钟。 */
+export async function mockConsultationJoinLink(
+  id: number,
+  userId?: string,
+): Promise<ConsultationJoinLink> {
   await mockDelay(180)
   const row = findConsultation(id)
   if ((row.rtcStatus ?? 'ONLINE') !== 'ONLINE') {
     throw new Error('视频会话不在线，无法获取入会链接')
   }
-  const expireAt = Date.now() + 10 * 60 * 1000
-  return `https://demo.huaxi.local/consultation/join/${id}?token=${id}-${expireAt}&expireAt=${new Date(expireAt).toISOString()}`
+  const isOwner = userId === undefined
+  const expireAt = Date.now() + (isOwner ? 60 * 1000 : 30 * 60 * 1000)
+  return {
+    consultationId: String(id),
+    joinUrl: `https://demo.huaxi.local/consultation/join/${id}?token=${id}-${expireAt}&expireAt=${new Date(expireAt).toISOString()}`,
+    expireAt: new Date(expireAt).toISOString().replace('T', ' ').slice(0, 19),
+    role: isOwner ? 'OWNER' : 'GUEST',
+    rtcStatus: row.status === 'ONGOING' ? 'CONNECTED' : 'WAITING',
+  }
+}
+
+/** 入会链接（仅返回 URL，基层监护视频会话复用）。 */
+export async function mockConsultationJoinUrl(id: number): Promise<string> {
+  const link = await mockConsultationJoinLink(id)
+  return link.joinUrl
 }
 
 /** 会诊详情 · GET /consultations/{id} */
@@ -895,63 +934,52 @@ export async function mockConsultationRoomDetail(id: number): Promise<Consultati
 /**
  * 会诊可分配医生 · GET /consultations/doctors（4.3.19）。
  *
- * 按 orgId / deptId / keyword 过滤（接口文档字段），
- * 额外支持 orgName / deptName 辅助 mock 层按名称匹配（前端表单是自由输入，没有 ID）。
- * 不传任何筛选条件时返回全量。
+ * 按 orgId / deptId / keyword 过滤（仅接口文档字段），返回分页对象。
  */
 export async function mockConsultationDoctors(
-  query?: ConsultationDoctorQuery,
-): Promise<ConsultationDoctor[]> {
+  query: ConsultationDoctorQuery = {},
+): Promise<PageData<ConsultationDoctor>> {
   await mockDelay(200)
-  if (!query) {
-    return [...doctors]
-  }
-  const { orgId, deptId, keyword, orgName, deptName } = query
+  const { orgId, deptId, keyword, pageNum = 1, pageSize = 20 } = query
   const kw = keyword?.trim().toLowerCase()
-  return doctors.filter((d) => {
-    if (orgId) {
-      if (d.orgId !== orgId) { return false }
-    }
-    if (deptId) {
-      if (d.deptId !== deptId) { return false }
-    }
-    if (orgName) {
-      if (!d.orgName?.includes(orgName.trim())) { return false }
-    }
-    if (deptName) {
-      if (!d.deptName?.includes(deptName.trim())) { return false }
-    }
-    if (kw) {
-      if (!d.name.toLowerCase().includes(kw)) { return false }
-    }
+  const filtered = doctors.filter((d) => {
+    if (orgId && d.orgId !== orgId) { return false }
+    if (deptId && d.deptId !== deptId) { return false }
+    if (kw && !d.name.toLowerCase().includes(kw)) { return false }
     return true
   })
+  const start = (pageNum - 1) * pageSize
+  return {
+    total: filtered.length,
+    list: filtered.slice(start, start + pageSize).map((d) => ({ ...d })),
+  }
 }
 
 /** 修改会诊 · PUT /consultations/{id} */
 export async function mockUpdateConsultation(
   id: number,
-  form: ConsultationForm,
-): Promise<ConsultationRequest> {
+  payload: ConsultationUpdatePayload,
+): Promise<void> {
   await mockDelay(360)
   const row = findConsultation(id)
   if (row.status === 'FINISHED' || row.status === 'CANCELED') {
     throw new Error('已结束的会诊不可修改')
   }
-  row.patientName = form.patientName.trim()
-  row.patientNo = form.patientNo.trim()
-  row.gender = form.gender
-  row.age = form.age ?? row.age
-  row.chiefComplaint = form.chiefComplaint.trim()
-  row.organizationName = form.organizationName.trim()
-  row.departmentName = form.departmentName.trim()
-  row.targetHospitalName = form.targetHospitalName.trim()
-  row.targetDepartmentName = form.targetDepartmentName.trim()
-  row.doctorName = form.doctorName.trim()
-  row.note = form.note.trim()
-  row.appointmentTime = form.appointmentTime
+  if (payload.title !== undefined) {
+    row.chiefComplaint = payload.title.trim()
+  }
+  if (payload.remark !== undefined) {
+    row.note = payload.remark.trim()
+  }
+  if (payload.targetDoctorId) {
+    const doctor = doctors.find((item) => item.userId === payload.targetDoctorId)
+    if (doctor) {
+      row.doctorName = doctor.name
+      row.targetHospitalName = doctor.orgName ?? row.targetHospitalName
+      row.targetDepartmentName = doctor.deptName ?? row.targetDepartmentName
+    }
+  }
   row.version += 1
-  return cloneConsultation(row)
 }
 
 /** 开始 / 结束 / 取消会诊 · POST /consultations/{id}/start | /finish | /cancel */
@@ -976,8 +1004,9 @@ export async function mockConsultationAction(
     row.status = 'FINISHED'
     row.finishedAt = now
   } else {
-    if (row.status !== 'PENDING') {
-      throw new Error('仅待开始的会诊可以取消')
+    // 01B §3.7：取消允许 WAITING（未接单）与 ACCEPTED（已接单待开始）
+    if (row.status !== 'PENDING' && row.status !== 'WAITING_ACCEPT') {
+      throw new Error('仅待开始或待接单的会诊可以取消')
     }
     row.status = 'CANCELED'
     row.canceledAt = now
@@ -1023,7 +1052,7 @@ export async function mockConsultationOpinions(
   await mockDelay(260)
   const rows = opinionStore
     .filter((row) => row.consultationId === query.consultationId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
     .map((row) => ({ ...row }))
   return paginate(rows, query.pageNum, query.pageSize)
 }
@@ -1045,9 +1074,9 @@ export async function mockSubmitOpinion(
   const opinion: ConsultationOpinion = {
     id: nextOpinionId,
     consultationId,
-    authorName: row.doctorName || '本院医生',
+    recorderName: row.doctorName || '本院医生',
     content,
-    createdAt: new Date().toISOString(),
+    recordedAt: new Date().toISOString(),
   }
   nextOpinionId += 1
   opinionStore.push(opinion)
@@ -1148,7 +1177,7 @@ async function mockCreateConsultationNew(
     if (existingId !== undefined) {
       const existing = consultationStore.find((item) => item.id === existingId)
       if (existing && existing.status !== 'FINISHED' && existing.status !== 'CANCELED') {
-        return toCreateResultFromRequest(existing, true)
+        return toCreateResultFromRequest(existing, true, payload)
       }
     }
   }
@@ -1183,17 +1212,20 @@ async function mockCreateConsultationNew(
     canceledAt: null,
     version: 0,
     bizCategory: 'CONSULT',
-    source: payload.source === 'AMBULANCE' ? 'HOSPITAL' : payload.source === 'EMERGENCY' ? 'HOSPITAL' : payload.source,
+    source: payload.source,
     rtcStatus: 'ONLINE',
   }
 
-  // 若指定了医生，填充名称
+  // 指定医生 → 已承接待开始（旧 PENDING）；未指定 → 值班队列待接单（旧 WAITING_ACCEPT）
+  created.status = payload.targetDoctorId ? 'PENDING' : 'WAITING_ACCEPT'
   if (payload.targetDoctorId) {
     const doc = doctors.find((d) => d.userId === payload.targetDoctorId)
     if (doc) {
       created.doctorName = doc.name
       created.targetHospitalName = doc.orgName ?? ''
       created.targetDepartmentName = doc.deptName ?? ''
+      created.acceptedBy = doc.name
+      created.acceptedAt = today.toISOString()
     }
   }
 
@@ -1204,7 +1236,7 @@ async function mockCreateConsultationNew(
     vehicleConsultationIndex.set(reuseKey, created.id)
   }
 
-  return toCreateResultFromRequest(created, false)
+  return toCreateResultFromRequest(created, false, payload)
 }
 
 /** 旧接口内部实现（ConsultationForm + ConsultationCreateOptions，基层 MONITOR 业务用） */
@@ -1260,16 +1292,21 @@ async function mockCreateConsultationLegacy(
 function toCreateResultFromRequest(
   row: ConsultationRequest,
   reused: boolean,
+  payload?: ConsultationCreatePayload,
 ): ConsultationCreateResult {
   const now = new Date()
   // 计算 SLA 截止时间：30 分钟后
   const slaDeadline = new Date(now.getTime() + 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19)
-  // 若有指定医生，先看 assignment；否则创建 PENDING 承接块
-  const assignment: ConsultationAssignment = row.acceptedBy
+  // 指定医生 / 已接单 → assignment 直接 ACCEPTED；否则进入值班队列待接单
+  const assignedDoctor = payload?.targetDoctorId
+    ? doctors.find((d) => d.userId === payload.targetDoctorId)
+    : undefined
+  const assigneeName = row.acceptedBy ?? assignedDoctor?.name ?? null
+  const assignment: ConsultationAssignment = assigneeName
     ? {
         status: 'ACCEPTED',
-        assigneeId: 'mock',
-        assigneeName: row.acceptedBy,
+        assigneeId: assignedDoctor?.userId ?? 'mock',
+        assigneeName,
         queueId: null,
         queueName: row.assignedQueue ?? null,
         fallbackDoctorId: null,
@@ -1299,17 +1336,19 @@ function toCreateResultFromRequest(
     id: String(row.id),
     consultNo: row.consultationNo,
     title: row.chiefComplaint,
-    status: row.status === 'PENDING' ? 'WAITING' : mapStatusToListItem(row.status),
-    source: (row.source ?? 'HOSPITAL') as ConsultationCreateResult['source'],
-    patientId: row.patientNo || null,
-    eventId: null,
-    targetOrgId: null,
-    targetDeptId: null,
-    targetDoctorId: row.doctorName ? doctors.find((d) => d.name === row.doctorName)?.userId ?? null : null,
+    status: mapStatusToListItem(row.status),
+    source: payload?.source ?? row.source ?? 'HOSPITAL',
+    patientId: payload?.patientId ?? (row.patientNo || null),
+    eventId: payload?.eventId ?? null,
+    targetOrgId: payload?.targetOrgId ?? null,
+    targetDeptId: payload?.targetDeptId ?? null,
+    targetDoctorId:
+      payload?.targetDoctorId ??
+      (row.doctorName ? doctors.find((d) => d.name === row.doctorName)?.userId ?? null : null),
     mediaMode: 'RTC',
     rtcSyncStatus: 1,
-    // ConsultationRequest.rtcStatus 是 ONLINE/OFFLINE，ConsultationCreateResult 用 NOT_CONNECTED/CONNECTED
-    rtcStatus: row.rtcStatus === 'ONLINE' ? 'CONNECTED' : 'NOT_CONNECTED',
+    // 新建会诊尚未入会，01B §3.2 示例为 NOT_CONNECTED
+    rtcStatus: 'NOT_CONNECTED',
     rtcSessionId: `sess-cns-${row.id}`,
     roomId: `room-cns-${row.id}`,
     roomStatus: 'CREATED',
@@ -1458,4 +1497,533 @@ export function mockCurrentDutyDoctors(targetDepartment?: string): string[] {
   }
   // 兜底：随便给几个候选
   return DUTY_ROSTERS.flatMap((r) => r.dutyDoctors).filter((v, i, a) => a.indexOf(v) === i)
+}
+
+// —— 01B 动作接口（前端统一走 shared/api，path 与后端契约一致） ——
+
+/** 内部：把详情行转换为 01B 动作响应 */
+function toActionResult(row: ConsultationRequest): ConsultationActionResult {
+  return {
+    id: String(row.id),
+    status: mapStatusToListItem(row.status),
+    assignmentStatus: computeAssignmentStatus(row),
+    version: row.version,
+    startedAt: row.startedAt,
+    finishedAt: row.finishedAt,
+    canceledAt: row.canceledAt,
+  }
+}
+
+/** 01B 内部：解析转交接收方名称 */
+function resolveHandoverTargetName(payload: ConsultationHandoverPayload): string {
+  if (payload.targetDoctorId) {
+    const doctor = doctors.find((item) => item.userId === payload.targetDoctorId)
+    return doctor?.name ?? payload.targetDoctorId
+  }
+  return payload.targetQueueId ?? ''
+}
+
+/** 接单 · POST /consultations/{id}/accept（01B §3.4） */
+export async function mockAcceptConsultationResult(
+  id: string,
+  payload: ConsultationAcceptPayload = {},
+): Promise<ConsultationActionResult> {
+  // 指定医生参数留待后端接管，mock 当前值班医生固定承接
+  void payload
+  const updated = await mockAcceptConsultation(Number(id))
+  return toActionResult(updated)
+}
+
+/** 开始会诊 · POST /consultations/{id}/start（01B §3.5） */
+export async function mockStartConsultationResult(id: string): Promise<ConsultationActionResult> {
+  const updated = await mockConsultationAction(Number(id), 'start')
+  return toActionResult(updated)
+}
+
+/** 结束会诊 · POST /consultations/{id}/finish（01B §3.6） */
+export async function mockFinishConsultationResult(id: string): Promise<ConsultationActionResult> {
+  const updated = await mockConsultationAction(Number(id), 'finish')
+  return toActionResult(updated)
+}
+
+/** 取消会诊 · POST /consultations/{id}/cancel（01B §3.7） */
+export async function mockCancelConsultationResult(id: string): Promise<ConsultationActionResult> {
+  const updated = await mockConsultationAction(Number(id), 'cancel')
+  return toActionResult(updated)
+}
+
+/** 转交 · POST /consultations/{id}/handover（01B §3.12） */
+export async function mockCreateHandoverResult(
+  id: string,
+  payload: ConsultationHandoverPayload,
+): Promise<ConsultationActionResult> {
+  const reason = payload.reason.trim()
+  if (!payload.targetDoctorId && !payload.targetQueueId) {
+    throw new Error('请选择接收医生或值班队列')
+  }
+  if (!reason) {
+    throw new Error('请填写转交原因')
+  }
+  if (reason.length > 200) {
+    throw new Error('转交原因不能超过 200 字')
+  }
+  const targetName = resolveHandoverTargetName(payload)
+  if (!targetName) {
+    throw new Error('接收方不存在')
+  }
+  const updated = await mockHandoffConsultation(Number(id), { targetName, reason })
+  return toActionResult(updated)
+}
+
+/** 接受转交 · POST /consultations/{id}/handover/accept（01B §3.13） */
+export async function mockAcceptHandoverResult(
+  id: string,
+  payload: ConsultationHandoverDecisionPayload = {},
+): Promise<ConsultationActionResult> {
+  void payload
+  const updated = await mockHandoffAccept(Number(id), CURRENT_DUTY_DOCTOR)
+  return toActionResult(updated)
+}
+
+/** 拒绝转交 · POST /consultations/{id}/handover/reject（01B §3.14） */
+export async function mockRejectHandoverResult(
+  id: string,
+  payload: ConsultationHandoverDecisionPayload,
+): Promise<ConsultationActionResult> {
+  await mockDelay(260)
+  const row = findConsultation(Number(id))
+  const reason = payload.reason?.trim() ?? ''
+  if (!reason) {
+    throw new Error('请填写拒绝原因')
+  }
+  if (reason.length > 200) {
+    throw new Error('拒绝原因不能超过 200 字')
+  }
+  const now = new Date().toISOString()
+  row.handoffHistory = row.handoffHistory ?? []
+  row.handoffHistory.push({
+    action: 'decline',
+    operatorName: CURRENT_DUTY_DOCTOR,
+    reason,
+    createdAt: now,
+  })
+  row.version += 1
+  return toActionResult(cloneConsultation(row))
+}
+
+/** 请求协调 · POST /consultations/{id}/coordination（01B §3.15） */
+export async function mockRequestCoordination(
+  id: string,
+  payload: ConsultationCoordinationPayload = {},
+): Promise<ConsultationCoordinationResult> {
+  await mockDelay(360)
+  const remark = payload.remark?.trim() ?? ''
+  if (remark.length > 200) {
+    throw new Error('协调说明不能超过 200 字')
+  }
+  const row = findConsultation(Number(id))
+  const fallback = pickFallbackDoctor(row)
+  const notifiedCount = fallback.name && fallback.phone ? 1 : 0
+  return {
+    id: `coord-${row.id}`,
+    consultationId: String(row.id),
+    status: notifiedCount > 0 ? 'SENT' : 'FAILED',
+    notifiedCount,
+    notifiedRoles: notifiedCount > 0 ? ['FALLBACK_DOCTOR'] : [],
+    createdAt: new Date().toISOString(),
+  }
+}
+
+/** 会诊工作区 · GET /consultations/{id}/workspace（01B §3.16） */
+export async function mockConsultationWorkspace(id: number): Promise<ConsultationWorkspace> {
+  await mockDelay(320)
+  const detail = await mockConsultationDetail(id)
+  const room = await mockConsultationRoomDetail(id)
+  const opinionPage = await mockConsultationOpinions({
+    consultationId: id,
+    pageNum: 1,
+    pageSize: 50,
+  })
+  const assignment = buildAssignment(detail)
+  const active = detail.status !== 'FINISHED' && detail.status !== 'CANCELED'
+  return {
+    detail,
+    assignment,
+    participants: detail.participants ?? [],
+    opinions: opinionPage.list,
+    room,
+    joinUrl: `https://rtc.demo.local/room/${id}?role=owner`,
+    permissions: {
+      canAccept: detail.status === 'WAITING_ACCEPT' && assignment.status === 'PENDING',
+      canStart: detail.status === 'PENDING',
+      canFinish: detail.status === 'ONGOING',
+      canCancel: detail.status === 'PENDING' || detail.status === 'WAITING_ACCEPT',
+      canHandover: assignment.status === 'ACCEPTED' && detail.status === 'PENDING',
+      canAddParticipant: active,
+      canRecordOpinion: active,
+    },
+  }
+}
+
+/** 手机号脱敏（01B §3.15） */
+function maskPhone(phone: string): string {
+  if (!phone || phone.length <= 7) {
+    return phone
+  }
+  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
+}
+
+/** 参与人列表 · GET /consultations/{id}/participants（01B §3.8） */
+export async function mockConsultationParticipants(
+  id: number,
+  query: ConsultationParticipantQuery = {},
+): Promise<PageData<ConsultationParticipantItem>> {
+  await mockDelay(240)
+  const row = findConsultation(id)
+  const { pageNum = 1, pageSize = 20 } = query
+  const items: ConsultationParticipantItem[] = [
+    {
+      id: `${id}-applicant`,
+      consultationId: String(row.id),
+      userId: null,
+      name: row.applicantName,
+      orgName: row.organizationName,
+      role: 1,
+      roleName: '申请人',
+      joinAt: row.createdAt,
+      leaveAt: null,
+      online: false,
+      source: 'LOCAL',
+      phone: null,
+      createdAt: row.createdAt,
+    },
+    ...row.participants.map((p) => ({
+      id: String(p.id),
+      consultationId: String(row.id),
+      userId: null,
+      name: p.name,
+      orgName: p.departmentName ?? null,
+      role: 3,
+      roleName: '参与方',
+      joinAt: null,
+      leaveAt: null,
+      online: false,
+      source: 'EXTERNAL' as const,
+      phone: null,
+      createdAt: row.createdAt,
+    })),
+  ]
+  const start = (pageNum - 1) * pageSize
+  return { total: items.length, list: items.slice(start, start + pageSize) }
+}
+
+/** 追加参与人 · POST /consultations/{id}/participants（01B §3.8） */
+export async function mockAddParticipantItem(
+  id: number,
+  payload: ConsultationAddParticipantPayload,
+): Promise<ConsultationParticipantItem> {
+  const row = await mockAddParticipants(id, { participantNames: [payload.name] })
+  const name = payload.name.trim()
+  const matched = row.participants.find((p) => p.name === name)
+  const pid = matched?.id ?? row.participants[row.participants.length - 1]?.id ?? 0
+  return {
+    id: String(pid),
+    consultationId: String(row.id),
+    userId: payload.userId ?? null,
+    name,
+    orgName: row.targetHospitalName || null,
+    role: 3,
+    roleName: '参与方',
+    joinAt: null,
+    leaveAt: null,
+    online: false,
+    source: payload.userId ? 'LOCAL' : 'EXTERNAL',
+    phone: payload.phone ?? null,
+    createdAt: new Date().toISOString(),
+  }
+}
+
+/** 转交记录 · GET /consultations/{id}/handovers（01B §3.13） */
+export async function mockConsultationHandovers(id: number): Promise<ConsultationHandoversResult> {
+  await mockDelay(240)
+  const row = findConsultation(id)
+  const list: ConsultationHandoverRecordItem[] = (row.handoffHistory ?? []).map((record, index) => ({
+    id: `${row.id}-ho-${index + 1}`,
+    status:
+      record.action === 'handoff_in'
+        ? 'ACCEPTED'
+        : record.action === 'decline'
+          ? 'REJECTED'
+          : 'PENDING',
+    fromDoctorId: null,
+    fromDoctorName: record.operatorName,
+    toDoctorId: null,
+    toDoctorName: record.targetName ?? null,
+    toQueueId: null,
+    toQueueName: null,
+    reason: record.reason ?? null,
+    rejectReason: record.action === 'decline' ? record.reason ?? null : null,
+    createdBy: null,
+    createdByName: record.operatorName,
+    createdAt: record.createdAt,
+    handledAt: record.action === 'handoff_in' || record.action === 'decline' ? record.createdAt : null,
+    expiresAt: null,
+  }))
+  return { total: list.length, truncated: false, list }
+}
+
+/** 值班队列演示数据（由 DUTY_ROSTERS 派生） */
+const dutyQueueStore: ConsultationDutyQueue[] = DUTY_ROSTERS.map((roster, index) => {
+  const doc = doctors.find((d) => d.deptName === roster.department)
+  return {
+    id: String(801 + index),
+    name: `${roster.hospital}·${roster.department}值班`,
+    orgId: doc?.orgId ?? '1001',
+    orgName: roster.hospital,
+    deptId: doc?.deptId ?? '2001',
+    deptName: roster.department,
+    source: 'ALL',
+    confirmLimitMinutes: 30,
+    onDuty: roster.dutyDoctors.map((name, i) => {
+      const doctor = doctors.find((d) => d.name === name)
+      return {
+        userId: doctor?.userId ?? `u-${index}-${i}`,
+        name,
+        phone: maskPhone('13800001111'),
+        shiftType: 'DAY',
+      }
+    }),
+    fallbackDoctor: {
+      doctorId: '108',
+      name: roster.fallbackContact,
+      phone: maskPhone(roster.fallbackPhone),
+    },
+    adminUserIds: ['108'],
+    enabled: true,
+  }
+})
+
+/** 值班队列查询 · GET /duty-queues（01B §3.15） */
+export async function mockDutyQueues(query: DutyQueueQuery = {}): Promise<DutyQueueListResult> {
+  await mockDelay(240)
+  const { orgId, deptId, enabledOnly } = query
+  const list = dutyQueueStore.filter((queue) => {
+    if (orgId && queue.orgId !== orgId) {
+      return false
+    }
+    if (deptId && queue.deptId !== deptId) {
+      return false
+    }
+    if (enabledOnly && !queue.enabled) {
+      return false
+    }
+    return true
+  })
+  return { total: list.length, list: list.map((queue) => ({ ...queue })) }
+}
+
+/** 新增值班队列 · POST /duty-queues（01B §3.15） */
+export async function mockCreateDutyQueue(
+  payload: DutyQueueCreatePayload,
+): Promise<DutyQueueCreateResult> {
+  await mockDelay(300)
+  const name = payload.name?.trim()
+  if (!name) {
+    throw new Error('请填写队列名称')
+  }
+  if (!payload.orgId) {
+    throw new Error('请选择所属机构')
+  }
+  const now = new Date().toISOString()
+  const queue: ConsultationDutyQueue = {
+    id: String(801 + dutyQueueStore.length),
+    name,
+    orgId: payload.orgId,
+    orgName: doctors.find((d) => d.orgId === payload.orgId)?.orgName ?? payload.orgId,
+    deptId: payload.deptId ?? '',
+    deptName: doctors.find((d) => d.deptId === payload.deptId)?.deptName ?? '',
+    source: payload.source ?? 'ALL',
+    confirmLimitMinutes: payload.confirmLimitMinutes ?? 30,
+    onDuty: [],
+    fallbackDoctor: null,
+    adminUserIds: payload.adminUserIds ?? [],
+    enabled: true,
+  }
+  dutyQueueStore.push(queue)
+  return {
+    id: queue.id,
+    name: queue.name,
+    confirmLimitMinutes: queue.confirmLimitMinutes,
+    shiftCount: payload.shifts?.length ?? 0,
+    enabled: queue.enabled,
+    createdAt: now,
+  }
+}
+
+/** 修改值班队列 · PUT /duty-queues/{id}（01B §3.15） */
+export async function mockUpdateDutyQueue(
+  id: string,
+  payload: DutyQueueCreatePayload,
+): Promise<DutyQueueCreateResult> {
+  await mockDelay(300)
+  const queue = dutyQueueStore.find((item) => item.id === id)
+  if (!queue) {
+    throw new Error('值班队列不存在')
+  }
+  if (!payload.name?.trim()) {
+    throw new Error('请填写队列名称')
+  }
+  if (!payload.orgId) {
+    throw new Error('请选择所属机构')
+  }
+  queue.name = payload.name.trim()
+  queue.orgId = payload.orgId
+  queue.orgName = doctors.find((d) => d.orgId === payload.orgId)?.orgName ?? payload.orgId
+  queue.deptId = payload.deptId ?? ''
+  queue.deptName = doctors.find((d) => d.deptId === payload.deptId)?.deptName ?? ''
+  queue.source = payload.source ?? queue.source
+  queue.confirmLimitMinutes = payload.confirmLimitMinutes ?? queue.confirmLimitMinutes
+  queue.adminUserIds = payload.adminUserIds ?? queue.adminUserIds
+  if (payload.fallbackDoctorId) {
+    const fallback = doctors.find((d) => d.userId === payload.fallbackDoctorId)
+    queue.fallbackDoctor = fallback
+      ? {
+          doctorId: fallback.userId,
+          name: fallback.name,
+          phone: maskPhone('13800000000'),
+        }
+      : null
+  }
+  return {
+    id: queue.id,
+    name: queue.name,
+    confirmLimitMinutes: queue.confirmLimitMinutes,
+    shiftCount: payload.shifts?.length ?? queue.onDuty.length,
+    enabled: queue.enabled,
+    createdAt: new Date().toISOString(),
+  }
+}
+
+/** 启停值班队列 · PUT /duty-queues/{id}/status（01B §3.15） */
+export async function mockUpdateDutyQueueStatus(
+  id: string,
+  enabled: boolean,
+): Promise<DutyQueueStatusResult> {
+  await mockDelay(260)
+  const queue = dutyQueueStore.find((item) => item.id === id)
+  if (!queue) {
+    throw new Error('值班队列不存在')
+  }
+  // 停用前若仍有该队列 PENDING 的会诊，01B §3.15 要求 409 40002
+  if (!enabled) {
+    const pending = consultationStore.some((row) => {
+      if (row.status === 'FINISHED' || row.status === 'CANCELED') {
+        return false
+      }
+      return (row.assignedQueue ?? '').includes(queue.name)
+    })
+    if (pending) {
+      throw new Error('该队列仍有待接单会诊，停用前请先转交或取消')
+    }
+  }
+  queue.enabled = enabled
+  return { id, enabled, updatedAt: new Date().toISOString() }
+}
+
+/** 车辆会诊状态 · GET /vehicles/{vehicleId}/consultation-status（01B §3.12） */
+export async function mockVehicleConsultationStatus(
+  vehicleId: string,
+): Promise<VehicleConsultationStatus> {
+  await mockDelay(220)
+  const entry = Array.from(vehicleConsultationIndex.entries()).find(([key]) =>
+    key.startsWith(`${vehicleId}:`),
+  )
+  const row = entry
+    ? consultationStore.find(
+        (item) => item.id === entry[1] && item.status !== 'FINISHED' && item.status !== 'CANCELED',
+      )
+    : undefined
+  if (!row) {
+    return {
+      vehicleId,
+      vehicleCode: null,
+      consultationId: null,
+      consultNo: null,
+      mediaMode: null,
+      rtcStatus: 'NOT_CONNECTED',
+      participants: [],
+    }
+  }
+  const participants = [
+    ...(row.acceptedBy
+      ? [
+          {
+            userId: '105',
+            name: row.acceptedBy,
+            role: 2,
+            roleName: '接诊',
+            online: row.rtcStatus === 'ONLINE',
+          },
+        ]
+      : []),
+    ...row.participants.map((p, index) => ({
+      userId: `u-${row.id}-${index}`,
+      name: p.name,
+      role: 3,
+      roleName: '参与方',
+      online: false,
+    })),
+  ]
+  return {
+    vehicleId,
+    vehicleCode: `AMB-${String(vehicleId).padStart(3, '0')}`,
+    consultationId: String(row.id),
+    consultNo: row.consultationNo,
+    mediaMode: 'RTC',
+    rtcStatus: row.rtcStatus === 'ONLINE' ? 'CONNECTED' : 'NOT_CONNECTED',
+    participants,
+  }
+}
+
+/** 会诊统计 · GET /consultations/stats（01B §3.10.1） */
+export async function mockConsultationStats(
+  scope: 'ALL' | 'MINE' = 'ALL',
+): Promise<ConsultationStats> {
+  await mockDelay(200)
+  let rows = consultationStore.filter((row) => (row.bizCategory ?? 'CONSULT') === 'CONSULT')
+  if (scope === 'MINE') {
+    rows = rows.filter((row) => row.acceptedBy === CURRENT_DUTY_DOCTOR)
+  }
+  const counts: Record<string, number> = {
+    WAITING: 0,
+    ACCEPTED: 0,
+    IN_PROGRESS: 0,
+    FINISHED: 0,
+    CANCELLED: 0,
+  }
+  let pendingCount = 0
+  let acceptedCount = 0
+  let transferringCount = 0
+  for (const row of rows) {
+    const status = mapStatusToListItem(row.status)
+    counts[status] = (counts[status] ?? 0) + 1
+    const assignmentStatus = computeAssignmentStatus(row)
+    if (assignmentStatus === 'PENDING') {
+      pendingCount += 1
+    } else if (assignmentStatus === 'ACCEPTED') {
+      acceptedCount += 1
+    } else {
+      transferringCount += 1
+    }
+  }
+  return {
+    total: rows.length,
+    waitingCount: counts.WAITING ?? 0,
+    acceptedCount: counts.ACCEPTED ?? 0,
+    inProgressCount: counts.IN_PROGRESS ?? 0,
+    finishedCount: counts.FINISHED ?? 0,
+    cancelledCount: counts.CANCELLED ?? 0,
+    assignment: { pendingCount, acceptedCount, transferringCount },
+    cachedAt: new Date().toISOString(),
+  }
 }

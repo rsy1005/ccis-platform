@@ -50,3 +50,20 @@ export function consultationStatusText(status: string) {
 export function consultationStatusTag(status: string): TagType {
   return CONSULTATION_STATUS_META[status]?.tag ?? 'info'
 }
+
+/** 列表状态筛选项（01B §3.1 status 参数，仅列表新枚举） */
+export const CONSULTATION_LIST_STATUS_OPTIONS: { value: string; label: string }[] = [
+  { value: 'WAITING', label: '待会诊' },
+  { value: 'ACCEPTED', label: '待开始' },
+  { value: 'IN_PROGRESS', label: '会诊中' },
+  { value: 'FINISHED', label: '已结束' },
+  { value: 'CANCELLED', label: '已取消' },
+]
+
+/** 会诊来源筛选项（01B §2.3 source 枚举） */
+export const CONSULTATION_SOURCE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'AMBULANCE', label: '救护车' },
+  { value: 'GRASSROOTS', label: '基层' },
+  { value: 'HOSPITAL', label: '医院' },
+  { value: 'EMERGENCY', label: '急诊' },
+]

@@ -10,7 +10,7 @@ import type {
 import { Clock } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredText } from '@/constants/validation'
-import { fetchConsultationDoctors } from '@/shared/api/consultation-api'
+import { fetchConsultationDoctorsByName } from '@/shared/api/consultation-api'
 
 const props = defineProps<{
   modelValue: boolean
@@ -107,10 +107,11 @@ watch(
 async function loadDoctors() {
   doctorsLoading.value = true
   try {
-    doctorOptions.value = await fetchConsultationDoctors({
-      orgName: form.value.targetHospitalName || undefined,
-      deptName: form.value.targetDepartmentName || undefined,
-    })
+    const page = await fetchConsultationDoctorsByName(
+      form.value.targetHospitalName || undefined,
+      form.value.targetDepartmentName || undefined,
+    )
+    doctorOptions.value = page.list
   } finally {
     doctorsLoading.value = false
   }

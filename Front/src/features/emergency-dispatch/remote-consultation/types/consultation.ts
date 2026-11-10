@@ -7,8 +7,8 @@ export type ConsultationStatus = 'PENDING' | 'WAITING_ACCEPT' | 'ONGOING' | 'FIN
 /** 会诊业务分类：远程会诊 / 远程监护（基层监护视频会话）。 */
 export type ConsultationBizCategory = 'CONSULT' | 'MONITOR'
 
-/** 会诊来源。 */
-export type ConsultationSource = 'GRASSROOTS' | 'HOSPITAL'
+/** 会诊来源（01B 接口文档 §2.3 枚举）。 */
+export type ConsultationSource = 'AMBULANCE' | 'GRASSROOTS' | 'HOSPITAL' | 'EMERGENCY'
 
 /** 紧急度档位 */
 export type UrgencyLevel = 'critical' | 'high' | 'normal'
@@ -113,13 +113,19 @@ export interface ConsultationForm {
   appointmentTime: string
 }
 
-/** 过程意见（GET /consultations/{id}/opinions 列表项） */
+/** 过程意见（GET /consultations/{id}/opinions 列表项，01B §3.9） */
 export interface ConsultationOpinion {
   id: number
   consultationId: number
-  authorName: string
   content: string
-  createdAt: string
+  /** 语音地址，无语音为 null */
+  voiceUrl?: string | null
+  /** 记录人 ID（后端取当前登录用户，前端不回传） */
+  recorderId?: string | null
+  /** 记录人姓名（01B 字段口径） */
+  recorderName: string
+  /** 记录时间（01B 字段口径） */
+  recordedAt: string
 }
 
 /** 会诊素材（GET /consultations/{id}/materials 列表项） */
@@ -236,9 +242,6 @@ export interface ConsultationAssignment {
  *
  * 文档约束：**列表不返回意见/参与人/素材明细**，仅返回摘要字段 + 承接块 + 媒体/房间状态。
  * 详情请使用 ConsultationRequest（GET /consultations/{id}）。
- *
- * 以下带 `?` 的可选字段**不在接口文档 4.3.1 里**，是前端列表页实际展示需要的业务字段，
- * mock 演示数据会兜底填充；真实后端若不返回这些字段，列表卡片区会降级显示。
  */
 export interface ConsultationListItem {
   id: number | string
@@ -249,11 +252,21 @@ export interface ConsultationListItem {
   /** 会诊状态（文档枚举） */
   status: ConsultationListItemStatus
   /** 来源（文档枚举） */
-  source?: ConsultationSource
+  source: ConsultationSource
   /** 患者 ID */
-  patientId: string
+  patientId: string | null
+  /** 患者编号（01B 列表必返） */
+  patientNo: string
   /** 患者姓名 */
   patientName: string
+  /** 性别（01B 枚举大写 MALE / FEMALE） */
+  gender: 'MALE' | 'FEMALE'
+  /** 年龄 */
+  age: number
+  /** 申请人姓名 */
+  applicantName: string
+  /** 指定会诊医生，未指定为 null（01B 列表字段 targetDoctorName） */
+  targetDoctorName: string | null
   /** 申请机构名称 */
   applicantOrgName: string
   /** 接收机构名称 */
@@ -261,13 +274,13 @@ export interface ConsultationListItem {
   /** 接收科室名称 */
   targetDeptName: string
   /** 媒体模式 */
-  mediaMode?: 'RTC' | 'PLACEHOLDER'
+  mediaMode: 'RTC' | 'PLACEHOLDER'
   /** 音视频同步状态：0 待同步 / 1 已同步 / 2 待重试 */
-  rtcSyncStatus?: 0 | 1 | 2
+  rtcSyncStatus: 0 | 1 | 2
   /** 房间状态（客户端 RTC 维度） */
-  rtcStatus?: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+  rtcStatus: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
   /** 外部房间状态 */
-  roomStatus?: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
+  roomStatus: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
   /** 承接块（核心） */
   assignment: ConsultationAssignment
   /** 行级冗余：已等待秒数 */
@@ -276,23 +289,8 @@ export interface ConsultationListItem {
   slaStatus: ConsultationSlaStatus
   /** 创建时间 */
   createdAt: string
-
-  // —— 以下字段不在文档 4.3.1 里，前端展示需要，mock 兜底填充 ——
-
-  /** 患者编号（列表卡片区显示） */
-  patientNo?: string
-  /** 性别（列表卡片区显示） */
-  gender?: 'male' | 'female'
-  /** 年龄（列表卡片区显示） */
-  age?: number
-  /** 紧急度（列表卡片区标签） */
-  urgencyLevel?: UrgencyLevel
-  /** 申请医生（列表卡片区显示） */
-  applicantName?: string
-  /** 指定会诊医生（列表卡片区显示） */
-  doctorName?: string
-  /** 参与人数量（列表卡片区显示，仅 count，完整列表请查详情接口） */
-  participantCount?: number
+  /** 乐观锁版本号（动作接口回传） */
+  version: number
 }
 
 /** 4.3.1 会诊列表查询参数（接口文档 4.3.1） */
@@ -400,6 +398,71 @@ export interface ConsultationCreateResult {
   createdAt: string
 }
 
+// —— 以下为 4.3.3 会诊单详情 / 4.3.4 修改会诊单专用类型 ——
+
+/** 3.3 会诊单详情原始响应（01B 文档口径：患者为嵌套 patient 结构） */
+export interface ConsultationDetailDto {
+  id: string
+  consultNo: string
+  title: string
+  status: ConsultationListItemStatus
+  source: ConsultationCreateSource
+  patient: {
+    id: string | null
+    patientNo: string
+    name: string
+    gender: 'MALE' | 'FEMALE'
+    age: number
+    stage?: string
+    patientType?: 'FORMAL' | 'TEMP'
+    identityStatus?: string
+  } | null
+  applicantOrgId?: string | null
+  applicantOrgName?: string | null
+  applicantDeptName?: string | null
+  applicantName?: string | null
+  targetOrgId?: string | null
+  targetOrgName?: string | null
+  targetDeptId?: string | null
+  targetDeptName?: string | null
+  targetDoctorId?: string | null
+  targetDoctorName?: string | null
+  remark?: string | null
+  mediaMode?: 'RTC' | 'PLACEHOLDER'
+  rtcSyncStatus?: 0 | 1 | 2
+  rtcStatus?: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+  roomStatus?: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
+  rtcSessionId?: string | null
+  roomId?: string | null
+  rtcUrl?: string | null
+  assignment?: ConsultationAssignment
+  conclusion?: string | null
+  startedAt?: string | null
+  finishedAt?: string | null
+  cancelledAt?: string | null
+  version: number
+  createdAt: string
+  updatedAt?: string
+}
+
+/** 3.4 修改会诊单请求体（version 必填；机构/科室/医生均按 ID 传） */
+export interface ConsultationUpdatePayload {
+  /** 目标医院 ID（优先于 targetOrgId） */
+  targetHospitalId?: string
+  /** 目标机构 ID */
+  targetOrgId?: string
+  /** 目标科室 ID */
+  targetDeptId?: string
+  /** 指定医生 ID */
+  targetDoctorId?: string
+  /** 会诊标题 */
+  title?: string
+  /** 备注 ≤1000 字 */
+  remark?: string
+  /** 乐观锁版本号（必填） */
+  version: number
+}
+
 // —— 以下为 4.3.19 可呼医生名录接口专用类型 ——
 
 /** 4.3.19 可呼医生对象 */
@@ -423,10 +486,7 @@ export interface ConsultationDoctor {
 }
 
 /**
- * 4.3.19 可呼医生名录查询参数。
- *
- * 接口文档字段：orgId / deptId / keyword / pageNum / pageSize。
- * mock 层额外支持 orgName / deptName（前端表单只有自由输入的机构/科室名称，没有 ID）。
+ * 4.3.19 可呼医生名录查询参数（仅文档字段）。
  */
 export interface ConsultationDoctorQuery {
   /** 机构 ID */
@@ -435,8 +495,291 @@ export interface ConsultationDoctorQuery {
   deptId?: string
   /** 医生姓名关键字（模糊匹配） */
   keyword?: string
-  /** 机构名称（mock 层辅助，前端没有 orgId 时按名称过滤） */
-  orgName?: string
-  /** 科室名称（mock 层辅助，前端没有 deptId 时按名称过滤） */
-  deptName?: string
+  /** 页码，默认 1 */
+  pageNum?: number
+  /** 每页条数，默认 20 */
+  pageSize?: number
+}
+
+/** 工作区权限（01B §3.16） */
+export interface ConsultationWorkspacePermissions {
+  canAccept: boolean
+  canStart: boolean
+  canFinish: boolean
+  canCancel: boolean
+  canHandover: boolean
+  canAddParticipant: boolean
+  canRecordOpinion: boolean
+}
+
+/** 会诊工作区 · GET /consultations/{id}/workspace（01B §3.16） */
+export interface ConsultationWorkspace {
+  detail: ConsultationRequest
+  assignment: ConsultationAssignment
+  participants: ConsultationParticipant[]
+  opinions: ConsultationOpinion[]
+  room: ConsultationRoomDetail | null
+  joinUrl: string
+  permissions: ConsultationWorkspacePermissions
+}
+
+/** 入会链接 · GET /consultations/{id}/join-link（01B §3.7） */
+export interface ConsultationJoinLink {
+  /** 会诊单 ID（字符串） */
+  consultationId: string
+  /** 短时效入会链接 */
+  joinUrl: string
+  /** 失效时间 */
+  expireAt: string
+  /** 入会角色：房主 / 受邀人 */
+  role: 'OWNER' | 'GUEST'
+  /** 房间 RTC 状态 */
+  rtcStatus: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+}
+
+/** 参与人列表项 · GET /consultations/{id}/participants（01B §3.8） */
+export interface ConsultationParticipantItem {
+  id: string
+  consultationId: string
+  userId: string | null
+  name: string
+  orgName: string | null
+  role: number
+  roleName: string
+  joinAt: string | null
+  leaveAt: string | null
+  online: boolean
+  source: 'LOCAL' | 'EXTERNAL'
+  phone: string | null
+  createdAt: string
+}
+
+/** 参与人列表查询 */
+export interface ConsultationParticipantQuery {
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 追加参与人 · POST /consultations/{id}/participants（01B §3.8） */
+export interface ConsultationAddParticipantPayload {
+  name: string
+  userId?: string
+  phone?: string
+}
+
+/** 转交记录项（01B §3.13） */
+export interface ConsultationHandoverRecordItem {
+  id: string
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'
+  fromDoctorId: string | null
+  fromDoctorName: string | null
+  toDoctorId: string | null
+  toDoctorName: string | null
+  toQueueId: string | null
+  toQueueName: string | null
+  reason: string | null
+  rejectReason: string | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: string
+  handledAt: string | null
+  expiresAt: string | null
+}
+
+/** 转交记录 · GET /consultations/{id}/handovers（01B §3.13） */
+export interface ConsultationHandoversResult {
+  total: number
+  truncated: boolean
+  list: ConsultationHandoverRecordItem[]
+}
+
+/** 值班队列当班人员（01B §3.15） */
+export interface DutyQueueOnDutyUser {
+  userId: string
+  name: string
+  phone: string
+  shiftType: string
+}
+
+/** 值班队列兜底医生 */
+export interface DutyQueueFallbackDoctor {
+  doctorId: string
+  name: string
+  phone: string
+}
+
+/** 值班队列 · GET /duty-queues（01B §3.15） */
+export interface ConsultationDutyQueue {
+  id: string
+  name: string
+  orgId: string
+  orgName: string
+  deptId: string
+  deptName: string
+  source: string
+  confirmLimitMinutes: number
+  onDuty: DutyQueueOnDutyUser[]
+  fallbackDoctor: DutyQueueFallbackDoctor | null
+  adminUserIds: string[]
+  enabled: boolean
+}
+
+/** 值班队列查询参数 */
+export interface DutyQueueQuery {
+  orgId?: string
+  deptId?: string
+  /** YYYY-MM-DD HH:mm:ss，不传取当前时间 */
+  at?: string
+  enabledOnly?: boolean
+}
+
+/** 值班队列列表 */
+export interface DutyQueueListResult {
+  total: number
+  list: ConsultationDutyQueue[]
+}
+
+/** 新增值班队列班次 */
+export interface DutyQueueShiftPayload {
+  shiftType: string
+  startAt: string
+  endAt: string
+  userIds: string[]
+}
+
+/** 新增值班队列 · POST /duty-queues（01B §3.15） */
+export interface DutyQueueCreatePayload {
+  name: string
+  orgId: string
+  deptId?: string
+  source?: string
+  confirmLimitMinutes?: number
+  fallbackDoctorId?: string
+  adminUserIds?: string[]
+  shifts?: DutyQueueShiftPayload[]
+}
+
+/** 新增值班队列响应 */
+export interface DutyQueueCreateResult {
+  id: string
+  name: string
+  confirmLimitMinutes: number
+  shiftCount: number
+  enabled: boolean
+  createdAt: string
+}
+
+/** 修改值班队列 · PUT /duty-queues/{id}（01B §3.15） */
+export type DutyQueueUpdatePayload = DutyQueueCreatePayload
+
+/** 启停值班队列请求 · PUT /duty-queues/{id}/status（01B §3.15） */
+export interface DutyQueueStatusPayload {
+  enabled: boolean
+}
+
+/** 启停值班队列响应 */
+export interface DutyQueueStatusResult {
+  id: string
+  enabled: boolean
+  updatedAt: string
+}
+
+/** 车辆会诊状态 · GET /vehicles/{vehicleId}/consultation-status（01B §3.12） */
+export interface VehicleConsultationParticipant {
+  userId: string
+  name: string
+  role: number
+  roleName: string
+  online: boolean
+}
+
+/** 车辆会诊状态 */
+export interface VehicleConsultationStatus {
+  vehicleId: string
+  vehicleCode: string | null
+  consultationId: string | null
+  consultNo: string | null
+  mediaMode: 'RTC' | 'PLACEHOLDER' | null
+  rtcStatus: 'CONNECTED' | 'NOT_CONNECTED'
+  participants: VehicleConsultationParticipant[]
+}
+
+// —— 以下为 01B 会诊动作 / 统计 / 协调接口专用类型 ——
+
+/** 接单请求体 · POST /consultations/{id}/accept */
+export interface ConsultationAcceptPayload {
+  /** 乐观锁版本号 */
+  version?: number
+  /** 指定承接医生 ID，为空取当前登录人 */
+  doctorId?: string
+}
+
+/** 转交请求体 · POST /consultations/{id}/handover */
+export interface ConsultationHandoverPayload {
+  /** 接收医生 ID，与 targetQueueId 二选一 */
+  targetDoctorId?: string
+  /** 接收值班队列 ID，与 targetDoctorId 二选一 */
+  targetQueueId?: string
+  /** 转交原因（≤200 字） */
+  reason: string
+  /** 乐观锁版本号 */
+  version: number
+}
+
+/** 转交接收 / 拒绝请求体 · /handover/accept | /handover/reject */
+export interface ConsultationHandoverDecisionPayload {
+  /** 转交记录 ID；真实后端必填，缺省时由 api 层从待确认记录中解析 */
+  handoverId?: string
+  /** 乐观锁版本号 */
+  version?: number
+  /** 拒绝原因（reject 必填，≤200 字） */
+  reason?: string
+}
+
+/** 会诊动作响应（01B 动作接口统一返回） */
+export interface ConsultationActionResult {
+  id: string
+  status: ConsultationListItemStatus
+  assignmentStatus: ConsultationAssignmentStatus
+  version: number
+  /** 开始时间（start） */
+  startedAt?: string | null
+  /** 结束时间（finish） */
+  finishedAt?: string | null
+  /** 取消时间（cancel） */
+  canceledAt?: string | null
+}
+
+/** 会诊统计 · GET /consultations/stats（scope=ALL|MINE） */
+export interface ConsultationStats {
+  total: number
+  waitingCount: number
+  acceptedCount: number
+  inProgressCount: number
+  finishedCount: number
+  cancelledCount: number
+  /** 承接维度统计 */
+  assignment: {
+    pendingCount: number
+    acceptedCount: number
+    transferringCount: number
+  }
+  /** 缓存时间 */
+  cachedAt?: string
+}
+
+/** 协调请求体 · POST /consultations/{id}/coordination（本期文档未提供实现） */
+export interface ConsultationCoordinationPayload {
+  /** 协调说明（≤200 字） */
+  remark?: string
+}
+
+/** 协调结果 */
+export interface ConsultationCoordinationResult {
+  id: string
+  consultationId: string
+  status: 'SENT' | 'PARTIAL' | 'FAILED'
+  notifiedCount: number
+  notifiedRoles: string[]
+  createdAt: string
 }

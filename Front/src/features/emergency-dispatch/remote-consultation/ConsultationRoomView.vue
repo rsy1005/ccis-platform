@@ -1,3 +1,4 @@
+<!-- 路由 /consultations/:id/room · 远程会诊工作区：视频画面 + 患者面板，支持过程意见、现签入会链接分享与结束会诊 -->
 <script setup lang="ts">
 import type {
   ConsultationRoomView,
@@ -7,12 +8,14 @@ import { ArrowLeft, Microphone, VideoCamera, WarningFilled } from '@element-plus
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ConsultationOpinionDrawer from '@/features/emergency-dispatch/remote-consultation/components/ConsultationOpinionDrawer.vue'
 import ConsultationRoomPanel from '@/features/emergency-dispatch/remote-consultation/components/ConsultationRoomPanel.vue'
 import { consultationRoomRoleLabel } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
 import {
-  consultationAction,
   fetchConsultationJoinUrl,
-  fetchConsultationRoomDetail,
+  fetchConsultationWorkspace,
+  finishConsultation,
+  startConsultation,
 } from '@/shared/api/consultation-api'
 import {
   fetchGrassrootsConsultationRoom,
@@ -51,10 +54,13 @@ const consultationId = computed(() => String(route.params.id))
 const isGrassroots = computed(() => route.name === 'grassroots-consultation-room')
 
 const detail = ref<ConsultationRoomView | null>(null)
-const joinUrl = ref('')
+/** 入会链接为短时效，点击分享时现签，不做缓存 */
+const joinLinkLoading = ref(false)
 const blockedReason = ref('')
 const loading = ref(false)
 const finishing = ref(false)
+/** 会诊过程意见抽屉（与列表页同一套接口） */
+const opinionVisible = ref(false)
 const micOn = ref(true)
 const cameraOn = ref(false)
 const cameraError = ref('')
@@ -85,7 +91,6 @@ async function load() {
   loading.value = true
   blockedReason.value = ''
   detail.value = null
-  joinUrl.value = ''
   stopCamera()
   try {
     if (isGrassroots.value) {
@@ -100,13 +105,18 @@ async function load() {
       return
     }
 
-    let d = await fetchConsultationRoomDetail(Number(consultationId.value))
-    if (d.status === 'PENDING') {
-      const updated = await consultationAction(d.id, 'start')
-      d = { ...d, status: updated.status, startedAt: updated.startedAt }
+    // 01B §3.16：工作区一次拿齐详情 + 房间 + 入会链接 + 权限
+    const workspace = await fetchConsultationWorkspace(Number(consultationId.value))
+    if (!workspace.room) {
+      throw new Error('会诊房间尚未创建，请稍后重试')
     }
-    detail.value = d
-    joinUrl.value = await fetchConsultationJoinUrl(Number(consultationId.value)).catch(() => '')
+    let room = workspace.room
+    if (room.status === 'PENDING') {
+      // 01B §3.5：进入工作区即开始（已接单待开始 → 会诊中）
+      await startConsultation(String(consultationId.value))
+      room = { ...room, status: 'ONGOING', startedAt: new Date().toISOString() }
+    }
+    detail.value = room
     void startCamera()
   } catch (error) {
     blockedReason.value =
@@ -207,8 +217,13 @@ async function handleFinish() {
         finishedAt: new Date().toISOString(),
       }
     } else {
-      const updated = await consultationAction(Number(consultationId.value), 'finish')
-      detail.value = { ...detail.value, status: updated.status, finishedAt: updated.finishedAt }
+      // 01B §3.6：结束会诊走专用动作接口
+      await finishConsultation(String(consultationId.value))
+      detail.value = {
+        ...detail.value,
+        status: 'FINISHED',
+        finishedAt: new Date().toISOString(),
+      }
     }
     ElMessage.success('会诊已结束')
     setTimeout(() => router.back(), 600)
@@ -219,13 +234,32 @@ async function handleFinish() {
   }
 }
 
-async function copyJoinUrl() {
-  const url = joinUrl.value || `${location.origin}${route.fullPath}`
+async function writeJoinUrl(url: string, expireAt?: string) {
   try {
     await navigator.clipboard.writeText(url)
-    ElMessage.success('入会链接已复制')
+    ElMessage.success(expireAt ? `入会链接已复制，有效期至 ${expireAt}` : '入会链接已复制')
   } catch {
     ElMessage.info(url)
+  }
+}
+
+/** 分享入会链接：01B §3.7 现场签一次短时效链接，过期需重新点击。 */
+async function copyJoinUrl() {
+  if (joinLinkLoading.value) {
+    return
+  }
+  joinLinkLoading.value = true
+  try {
+    if (isGrassroots.value) {
+      await writeJoinUrl(`${location.origin}${route.fullPath}`)
+      return
+    }
+    const link = await fetchConsultationJoinUrl(consultationId.value)
+    await writeJoinUrl(link.joinUrl, link.expireAt)
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    joinLinkLoading.value = false
   }
 }
 </script>
@@ -245,7 +279,10 @@ async function copyJoinUrl() {
         </el-tag>
         <span class="room__online">{{ onlineCount }} 人在线</span>
         <div class="room__bar-actions">
-          <el-button size="small" @click="copyJoinUrl">分享入会链接</el-button>
+          <el-button size="small" @click="opinionVisible = true">过程意见</el-button>
+          <el-button size="small" :loading="joinLinkLoading" @click="copyJoinUrl">
+            分享入会链接
+          </el-button>
           <el-button
             v-if="detail.status !== 'FINISHED'"
             size="small"
@@ -322,6 +359,8 @@ async function copyJoinUrl() {
       <p class="room__blocked-reason">{{ blockedReason }}</p>
       <el-button type="primary" @click="goBack">返回会诊队列</el-button>
     </div>
+
+    <ConsultationOpinionDrawer v-model="opinionVisible" :consultation="detail" />
   </section>
 </template>
 

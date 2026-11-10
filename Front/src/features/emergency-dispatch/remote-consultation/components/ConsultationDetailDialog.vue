@@ -5,7 +5,7 @@ import {
   consultationStatusTag,
   consultationStatusText,
 } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
-import { mockConsultationDetail } from '@/mocks/remote-consultation-mock'
+import { fetchConsultationDetail } from '@/shared/api/consultation-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
@@ -56,7 +56,7 @@ async function load() {
   loading.value = true
   detail.value = null
   try {
-    detail.value = await mockConsultationDetail(props.consultationId)
+    detail.value = await fetchConsultationDetail(props.consultationId)
   } catch (error) {
     showActionError(error)
     visible.value = false
