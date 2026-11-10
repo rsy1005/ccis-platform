@@ -240,6 +240,8 @@ class ConsultationListService
             // 冗余到行级，便于前端卡片直接展示（文档要求）
             'waitingSeconds' => $assignment['waitingSeconds'],
             'slaStatus' => $assignment['slaStatus'],
+            // 乐观锁版本号：接单/开始/转交等动作的入参，列表带出可省一次详情请求
+            'version' => (int) $row->version,
             'createdAt' => optional($row->created_at)->format('Y-m-d H:i:s'),
         ];
     }

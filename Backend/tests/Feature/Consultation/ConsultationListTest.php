@@ -349,6 +349,30 @@ class ConsultationListTest extends TestCase
         $this->assertSame((string) $matched->id, $response->json('data.list.0.id'));
     }
 
+    public function test_列表行带乐观锁版本号(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+
+        // 不复用默认 version=0，避免「字段缺失时误判为 0」也能通过
+        $consultation = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'target_dept_id' => $dept->id,
+            'version' => 3,
+        ]);
+
+        $row = collect($this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?scope=ALL')
+            ->assertStatus(200)
+            ->json('data.list'))
+            ->firstWhere('id', (string) $consultation->id);
+
+        $this->assertNotNull($row);
+        $this->assertSame(3, $row['version']);
+    }
+
     /**
      * 三行基础数据：两条待接单、一条当前用户已接单。
      *
