@@ -121,6 +121,7 @@ export const navGroups: NavGroup[] = [
         matchPrefixes: ['/handover/special/'],
       },
       { id: 'handover-export', label: '交班本导出', path: '/handover/export' },
+      { id: 'handover-duty-queues', label: '值班队列', path: '/handover/duty-queues' },
       { id: 'handover-settings', label: '交班设置', path: '/handover/settings' },
     ],
   },

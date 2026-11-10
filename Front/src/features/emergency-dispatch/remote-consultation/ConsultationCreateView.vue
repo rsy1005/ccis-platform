@@ -17,7 +17,7 @@ import { fetchAmbulanceDetail } from '@/shared/api/ambulance-api'
 import {
   createConsultation,
   fetchConsultationByVehicle,
-  fetchConsultationDoctors,
+  fetchConsultationDoctorsByName,
 } from '@/shared/api/consultation-api'
 import { fetchEventDetail } from '@/shared/api/event-api'
 import { fetchPatientByEventNo, fetchPatientById } from '@/shared/api/patient-api'
@@ -125,10 +125,11 @@ watch(
 
 async function loadDoctors() {
   const { targetHospitalName, targetDepartmentName } = form.value
-  doctorOptions.value = await fetchConsultationDoctors({
-    orgName: targetHospitalName || undefined,
-    deptName: targetDepartmentName || undefined,
-  })
+  const page = await fetchConsultationDoctorsByName(
+    targetHospitalName || undefined,
+    targetDepartmentName || undefined,
+  )
+  doctorOptions.value = page.list
 }
 
 /** 按来源带入患者：车辆发起优先，其次是患者选择。 */

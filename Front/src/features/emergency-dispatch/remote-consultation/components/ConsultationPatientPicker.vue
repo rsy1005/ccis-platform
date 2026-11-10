@@ -5,7 +5,7 @@ import type {
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { computed, ref, watch } from 'vue'
 import { useDebounceFn } from '@/composables/useDebounce'
-import { mockPatientList } from '@/mocks/patient-mock'
+import { fetchPatientListPage } from '@/shared/api/patient-api'
 
 const props = defineProps<{
   modelValue: boolean
@@ -74,7 +74,8 @@ async function loadPatients() {
   }
   loading.value = true
   try {
-    patients.value = await mockPatientList()
+    const page = await fetchPatientListPage({ pageNum: 1, pageSize: 100 })
+    patients.value = page.list
   } finally {
     loading.value = false
   }
