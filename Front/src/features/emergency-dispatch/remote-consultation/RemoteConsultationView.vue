@@ -262,6 +262,11 @@ function canFinish(item: ConsultationListItem) {
   return item.status === 'IN_PROGRESS'
 }
 
+/** 01B §3.16：WAITING 不可进（未接单）；其余状态均可进入（已结束/已取消仅可查看） */
+function canEnterRoom(item: ConsultationListItem) {
+  return item.status !== 'WAITING'
+}
+
 /** 01B §3.7：取消允许 WAITING / ACCEPTED */
 function canCancel(item: ConsultationListItem) {
   return item.status === 'WAITING' || item.status === 'ACCEPTED'
@@ -752,6 +757,19 @@ function enterRoom(item: ConsultationListItem) {
 
           <!-- 动作区（步骤 4-6） -->
           <div class="consultation-card__actions">
+            <!-- 已接单/进行中/已结束/已取消 → 都能进会诊室（01B §3.16） -->
+            <template v-if="canEnterRoom(item)">
+              <el-button
+                v-if="item.status === 'IN_PROGRESS'"
+                type="primary"
+                size="small"
+                @click="enterRoom(item)"
+              >
+                进入会诊室
+              </el-button>
+              <el-button v-else link type="primary" @click="enterRoom(item)">进入会诊室</el-button>
+            </template>
+
             <!-- 待会诊 tab 的动作 -->
             <template v-if="canAccept(item)">
               <el-button

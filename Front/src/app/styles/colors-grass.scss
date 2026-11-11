@@ -1,0 +1,249 @@
+// ============================================================
+// 全局颜色系统 · 草绿主题（基准 #78A355 / 页面底 #F3F7EE）
+// ------------------------------------------------------------
+// 使用约定：
+// 1. 业务代码只使用 --color-* 语义变量，不直接写十六进制色值；
+// 2. --palette-* 是原始色板，仅用于本文件内部组合；
+// 3. Element Plus 组件颜色已在文件末尾统一映射，无需单独覆盖。
+//
+// 设计定位：草绿 —— 明快的黄绿草色，自然、生机、亲和；
+// 主色明度偏高，浅字压不住，沿用系列深色文字方案。
+//
+// 无障碍对比度（实测 sRGB 相对亮度）：
+//   primary #78A355 对 #F9FBF5 卡片 → 2.81:1  ❌ 白字压不住，禁用白字压主色
+//   primary #78A355 对 #1C2A14 深绿字 → 5.15:1 ✅ 主按钮为深色文字方案
+//   正文 #383D2C 对 #F3F7EE 页底    → 10.35:1 ✅ AAA（草灰，非纯黑）
+//   链接 #53713A 对 #F9FBF5 卡片    → 5.33:1  ✅ AA（主色本体不能当链接文字）
+// ============================================================
+
+:root {
+  /* ---------- 品牌色板：草绿（基准 #78A355 = grass-500） ---------- */
+  --palette-grass-50: #f3f7ee;
+  --palette-grass-100: #e5efdb;
+  --palette-grass-200: #d4e5c4;
+  --palette-grass-300: #b8d49d;
+  --palette-grass-400: #9abf77;
+  --palette-grass-500: #78a355;
+  --palette-grass-600: #648946;
+  --palette-grass-700: #53713a;
+  --palette-grass-800: #445c30;
+  --palette-grass-900: #374a27;
+  --palette-grass-950: #1c2a14;
+
+  /* ---------- 辅助色板 ---------- */
+  --palette-cyan-600: #b8d49d;
+  --palette-cyan-700: #9abf77;
+
+  /* ---------- 中性色板（草灰调，与页底同气质） ---------- */
+  --palette-slate-50: #f8faf4;
+  --palette-slate-100: #eef2e7;
+  --palette-slate-200: #dfe5d5;
+  --palette-slate-300: #c6cdae;
+  --palette-slate-400: #a2a984;
+  --palette-slate-500: #808765;
+  --palette-slate-600: #62694d;
+  --palette-slate-700: #4c523c;
+  --palette-slate-800: #383d2c;
+  --palette-slate-900: #262a1e;
+
+  --palette-page: #f3f7ee;
+  --palette-border: #e2e8d6;
+  --palette-border-strong: #d0d8bd;
+
+  /* ---------- 功能色板 ---------- */
+  --palette-green-50: #ecf5ee;
+  --palette-green-300: #a3ccb0;
+  --palette-green-500: #54976d;
+  --palette-green-600: #457f5a;
+  --palette-green-700: #3a6a4b;
+
+  --palette-orange-50: #faf1e2;
+  --palette-orange-300: #e0cba8;
+  --palette-orange-500: #c4924a;
+  --palette-orange-700: #8a672d;
+  --palette-orange-800: #6f5224;
+
+  --palette-red-50: #faedec;
+  --palette-red-300: #dcb0b2;
+  --palette-red-500: #c0676a;
+  --palette-red-600: #a85558;
+  --palette-red-700: #954e51;
+
+  --palette-blue-600: #4a7f96;
+  --palette-violet-600: #8a7f9e;
+
+  /* ---------- 语义色：品牌 ---------- */
+  --color-primary: var(--palette-grass-500);
+  --color-primary-hover: var(--palette-grass-600);
+  --color-primary-active: var(--palette-grass-700);
+  --color-primary-soft: rgb(120 163 85 / 12%);
+  --color-primary-subtle: rgb(120 163 85 / 6%);
+  --color-primary-light: var(--palette-grass-200);
+  --color-on-primary: var(--palette-grass-950);
+
+  --color-secondary: var(--palette-cyan-600);
+  --color-secondary-hover: var(--palette-cyan-700);
+
+  /* ---------- 语义色：状态 ---------- */
+  --color-success: var(--palette-green-600);
+  --color-success-bg: var(--palette-green-50);
+  --color-warning: var(--palette-orange-700);
+  --color-warning-bg: var(--palette-orange-50);
+  --color-danger: var(--palette-red-600);
+  --color-danger-bg: var(--palette-red-50);
+  --color-error: var(--color-danger);
+  --color-error-bg: var(--palette-red-50);
+  --color-info: var(--palette-slate-500);
+  --color-info-bg: var(--palette-slate-100);
+
+  /* ---------- 语义色：文字 ---------- */
+  --color-text: var(--palette-slate-800);
+  --color-text-secondary: var(--palette-slate-500);
+  --color-text-placeholder: var(--palette-slate-400);
+  --color-text-disabled: var(--palette-slate-300);
+  --color-text-inverse: #f3f7ee;
+  /* 主色本体对卡片面仅 2.81:1，链接文字必须用深一档 grass-700（5.33:1） */
+  --color-text-link: var(--palette-grass-700);
+
+  /* ---------- 语义色：背景 ---------- */
+  --color-bg-page: var(--palette-page);
+  --color-bg-container: #f9fbf5;
+  --color-bg-elevated: #f9fbf5;
+  --color-bg-muted: var(--palette-slate-50);
+  --color-bg-hover: var(--palette-slate-100);
+  --color-bg-active: var(--palette-grass-50);
+  --color-bg-mask: rgb(38 42 30 / 45%);
+
+  /* ---------- 语义色：边框 ---------- */
+  --color-border: var(--palette-border);
+  --color-border-strong: var(--palette-border-strong);
+  --color-border-light: var(--palette-slate-100);
+  --color-divider: var(--palette-slate-200);
+
+  /* ---------- 顶部深色导航（chrome） ---------- */
+  --color-chrome-text: #f3f7ee;
+  --color-chrome-text-muted: rgb(243 247 238 / 76%);
+  --color-chrome-border: rgb(243 247 238 / 16%);
+  --color-chrome-tint: rgb(243 247 238 / 14%);
+  --color-chrome-tint-soft: rgb(243 247 238 / 5%);
+  --color-chrome-tint-hover: rgb(243 247 238 / 22%);
+  --color-chrome-tint-hover-soft: rgb(243 247 238 / 8%);
+  --color-chrome-tint-active: rgb(243 247 238 / 20%);
+  --color-chrome-active-text: #17230f;
+  --color-chrome-active-from: #f2f8ea;
+  --color-chrome-active-to: #cfe3b4;
+  --color-chrome-glow: rgb(120 163 85 / 40%);
+  --color-chrome-highlight: var(--palette-grass-200);
+
+  /* ---------- 品牌面板 / 登录页 ---------- */
+  --color-on-brand: #f3f7ee;
+  --color-on-brand-strong: rgb(243 247 238 / 92%);
+  --color-on-brand-soft: rgb(243 247 238 / 82%);
+  --color-on-brand-muted: rgb(243 247 238 / 72%);
+  --color-on-brand-tint: rgb(243 247 238 / 10%);
+  --color-on-brand-border: rgb(243 247 238 / 28%);
+  --color-on-brand-shadow: rgb(28 42 20 / 45%);
+
+  /* ---------- 阴影 ---------- */
+  --color-shadow-soft: rgb(56 61 44 / 5%);
+  --color-shadow: rgb(56 61 44 / 8%);
+  --color-shadow-strong: rgb(56 61 44 / 12%);
+
+  /* ---------- 渐变 ---------- */
+  --gradient-chrome:
+    radial-gradient(circle at 18% 12%, var(--color-chrome-tint), transparent 42%),
+    linear-gradient(148deg, #445c30 0%, #53713a 52%, #648946 100%);
+  --gradient-brand:
+    radial-gradient(circle at 18% 12%, var(--color-chrome-tint), transparent 42%),
+    radial-gradient(circle at 82% 88%, var(--color-on-brand-shadow), transparent 55%),
+    linear-gradient(
+      148deg,
+      var(--palette-grass-900) 0%,
+      var(--palette-grass-700) 52%,
+      var(--palette-grass-600) 100%
+    );
+
+  /* ---------- 图表色 ---------- */
+  --chart-1: var(--palette-grass-600);
+  --chart-2: var(--palette-blue-600);
+  --chart-3: var(--palette-grass-300);
+  --chart-4: var(--palette-violet-600);
+  --chart-5: var(--palette-orange-500);
+  --chart-6: var(--palette-orange-700);
+  --chart-7: var(--palette-red-600);
+  --chart-8: var(--palette-slate-500);
+
+  /* ---------- Element Plus 主题映射 ---------- */
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: var(--palette-grass-400);
+  --el-color-primary-light-5: var(--palette-grass-300);
+  --el-color-primary-light-7: var(--palette-grass-200);
+  --el-color-primary-light-8: var(--palette-grass-100);
+  --el-color-primary-light-9: var(--palette-grass-50);
+  --el-color-primary-dark-2: var(--palette-grass-700);
+
+  --el-color-success: var(--color-success);
+  --el-color-success-light-3: var(--palette-green-500);
+  --el-color-success-light-5: var(--palette-green-300);
+  --el-color-success-light-7: var(--palette-green-300);
+  --el-color-success-light-8: var(--palette-green-50);
+  --el-color-success-light-9: var(--palette-green-50);
+  --el-color-success-dark-2: var(--palette-green-700);
+
+  --el-color-warning: var(--color-warning);
+  --el-color-warning-light-3: var(--palette-orange-500);
+  --el-color-warning-light-5: var(--palette-orange-300);
+  --el-color-warning-light-7: var(--palette-orange-300);
+  --el-color-warning-light-8: var(--palette-orange-50);
+  --el-color-warning-light-9: var(--palette-orange-50);
+  --el-color-warning-dark-2: var(--palette-orange-800);
+
+  --el-color-danger: var(--color-danger);
+  --el-color-danger-light-3: var(--palette-red-500);
+  --el-color-danger-light-5: var(--palette-red-300);
+  --el-color-danger-light-7: var(--palette-red-300);
+  --el-color-danger-light-8: var(--palette-red-50);
+  --el-color-danger-light-9: var(--palette-red-50);
+  --el-color-danger-dark-2: var(--palette-red-700);
+  --el-color-error: var(--color-error);
+
+  --el-color-info: var(--color-info);
+  --el-color-info-light-3: var(--palette-slate-400);
+  --el-color-info-light-5: var(--palette-slate-300);
+  --el-color-info-light-7: var(--palette-slate-200);
+  --el-color-info-light-8: var(--palette-slate-100);
+  --el-color-info-light-9: var(--palette-slate-50);
+  --el-color-info-dark-2: var(--palette-slate-600);
+
+  --el-text-color-primary: var(--color-text);
+  --el-text-color-regular: var(--palette-slate-600);
+  --el-text-color-secondary: var(--color-text-secondary);
+  --el-text-color-placeholder: var(--color-text-placeholder);
+  --el-text-color-disabled: var(--color-text-disabled);
+
+  --el-bg-color: var(--color-bg-container);
+  --el-bg-color-page: var(--color-bg-page);
+  --el-bg-color-overlay: var(--color-bg-elevated);
+
+  --el-border-color: var(--color-border-strong);
+  --el-border-color-light: var(--color-border);
+  --el-border-color-lighter: var(--color-border-light);
+  --el-border-color-extra-light: var(--palette-slate-50);
+  --el-border-color-dark: var(--palette-border-strong);
+  --el-border-color-darker: var(--palette-slate-400);
+
+  --el-fill-color: var(--palette-slate-100);
+  --el-fill-color-light: var(--palette-slate-50);
+  --el-fill-color-lighter: var(--palette-slate-50);
+  --el-fill-color-extra-light: var(--palette-slate-50);
+  --el-fill-color-dark: var(--palette-slate-200);
+  --el-fill-color-darker: var(--palette-slate-300);
+  --el-fill-color-blank: var(--color-bg-container);
+
+  --el-disabled-bg-color: var(--palette-slate-50);
+  --el-disabled-text-color: var(--color-text-disabled);
+  --el-disabled-border-color: var(--color-border);
+
+  --el-mask-color: rgb(249 251 245 / 90%);
+  --el-mask-color-extra-light: rgb(249 251 245 / 30%);
+}

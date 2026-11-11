@@ -38,6 +38,12 @@ export const MEMBER_STATUS_META: Record<MemberStatus, { label: string; tag: OrgT
   INACTIVE: { label: '离职', tag: 'info' },
 }
 
+/** 成员专家筛选下拉项（'' 全部由 clearable 承担） */
+export const MEMBER_EXPERT_OPTIONS: Array<{ value: 'YES' | 'NO'; label: string }> = [
+  { value: 'YES', label: '仅专家' },
+  { value: 'NO', label: '非专家' },
+]
+
 function toOptions<T extends string>(meta: Record<T, { label: string }>) {
   return (Object.keys(meta) as T[]).map((value) => ({ value, label: meta[value].label }))
 }

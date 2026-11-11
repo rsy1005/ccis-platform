@@ -1,0 +1,39 @@
+@use './colors-emerald';
+// 非颜色类设计变量：字号、间距、圆角、阴影、布局尺寸。
+// 颜色请统一使用 colors.scss 中的 --color-* 语义变量。
+:root {
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-base: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 20px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --border-radius-sm: 4px;
+  --border-radius-base: 6px;
+  --border-radius-lg: 8px;
+  --shadow-sm: 0 1px 2px var(--color-shadow-soft);
+  --shadow-base: 0 2px 8px var(--color-shadow);
+  --shadow-lg: 0 4px 16px var(--color-shadow-strong);
+  --layout-header-height: 56px;
+  --layout-nav-height: 54px;
+  --layout-footer-height: 48px;
+  --layout-sider-width: 220px;
+  --layout-sidebar-width: 220px;
+  --layout-sider-collapsed-width: 64px;
+  --layout-sidebar-collapsed-width: 64px;
+  --layout-content-max-width: 1440px;
+  --layout-page-min-width: 1366px;
+  --layout-chrome-gradient: var(--gradient-chrome);
+  --layout-chrome-border: var(--color-chrome-border);
+  --layout-chrome-text: var(--color-chrome-text);
+  --layout-chrome-text-muted: var(--color-chrome-text-muted);
+  --layout-chrome-hover-bg: var(--color-chrome-tint);
+  --layout-chrome-active-bg: var(--color-chrome-tint-active);
+  --layout-sidebar-text: var(--layout-chrome-text-muted);
+  --layout-main-bg: var(--color-bg-container);
+  --el-border-radius-base: var(--border-radius-base);
+}

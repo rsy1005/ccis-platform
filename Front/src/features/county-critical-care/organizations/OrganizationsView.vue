@@ -50,7 +50,7 @@ async function loadStats(orgId: string) {
   try {
     const [deptResult, memberResult, recordResult] = await Promise.all([
       fetchDepartments({ orgId, keyword: '', status: '', pageNum: 1, pageSize: 1 }),
-      fetchOrgMembers({ orgId, keyword: '', status: 'ACTIVE', pageNum: 1, pageSize: 1 }),
+      fetchOrgMembers({ orgId, keyword: '', status: 'ACTIVE', expert: '', pageNum: 1, pageSize: 1 }),
       fetchCooperationRecords({ orgId, type: '', pageNum: 1, pageSize: 1 }),
     ])
     if (selectedId.value !== orgId) {

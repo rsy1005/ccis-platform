@@ -9,7 +9,7 @@ import { permissionDirective } from '@/directives/permission-directive'
 import { setUnauthorizedHandler } from '@/utils/request'
 import App from './App.vue'
 import 'element-plus/dist/index.css'
-import '@/app/styles/design-tokens.scss'
+import '@/app/styles/design-tokens-blue.scss'
 import '@/app/styles/global.scss'
 
 let routerReady = false

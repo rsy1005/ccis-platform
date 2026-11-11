@@ -246,6 +246,7 @@ function createMembers(dept: OrgDepartment): OrgMember[] {
       phone: `138${String(20000000 + seq).slice(-8)}`,
       joinedAt: `20${24 + (seq % 3)}-${String((seq % 12) + 1).padStart(2, '0')}-${String((seq % 27) + 1).padStart(2, '0')}`,
       status: 'ACTIVE',
+      isExpert: index === 0,
     }
   })
 }
@@ -474,6 +475,12 @@ export async function mockOrgMembers(query: OrgMemberQuery): Promise<PageData<Or
       return false
     }
     if (query.status && member.status !== query.status) {
+      return false
+    }
+    if (query.expert === 'YES' && !member.isExpert) {
+      return false
+    }
+    if (query.expert === 'NO' && member.isExpert) {
       return false
     }
     if (!keyword) {

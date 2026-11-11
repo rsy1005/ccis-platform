@@ -1,6 +1,5 @@
 import type {
   ConsultationAcceptPayload,
-  ConsultationAction,
   ConsultationActionResult,
   ConsultationAddParticipantPayload,
   ConsultationCoordinationPayload,
@@ -26,6 +25,7 @@ import type {
   ConsultationStats,
   ConsultationUpdatePayload,
   ConsultationWorkspace,
+  ConsultationWorkspaceDto,
   DutyQueueCreatePayload,
   DutyQueueCreateResult,
   DutyQueueListResult,
@@ -39,7 +39,6 @@ import {
   mockAcceptHandoverResult,
   mockAddParticipantItem,
   mockCancelConsultationResult,
-  mockConsultationAction,
   mockConsultationByVehicle,
   mockConsultationDetail,
   mockConsultationDoctors,
@@ -48,7 +47,6 @@ import {
   mockConsultationList,
   mockConsultationOpinions,
   mockConsultationParticipants,
-  mockConsultationRoomDetail,
   mockConsultationStats,
   mockConsultationWorkspace,
   mockCreateConsultation,
@@ -70,7 +68,6 @@ import { httpGet, httpPost, httpPut } from '@/utils/request'
 
 export type {
   ConsultationAcceptPayload,
-  ConsultationAction,
   ConsultationActionResult,
   ConsultationAddParticipantPayload,
   ConsultationCoordinationPayload,
@@ -92,7 +89,6 @@ export type {
   ConsultationParticipantItem,
   ConsultationParticipantQuery,
   ConsultationRequest,
-  ConsultationRoomDetail,
   ConsultationStats,
   ConsultationUpdatePayload,
   ConsultationWorkspace,
@@ -212,9 +208,20 @@ export async function fetchConsultationDetail(
   return mockConsultationDetail(Number(id))
 }
 
-/** 会诊房间详情 · GET /api/v1/consultations/{id}/room（仅会诊室页面使用） */
-export function fetchConsultationRoomDetail(id: number): Promise<ConsultationRoomDetail> {
-  return mockConsultationRoomDetail(id)
+/**
+ * 兜底解析乐观锁 version：优先用传入值；缺失时自动拉一次详情补齐。
+ * 动作接口（接单/转交/修改等）的请求体必填 version，01C 文档 §四.2 说明列表已补该字段，
+ * 但后端版本不一致时仍可能缺失，这里兜底一次详情请求。
+ */
+async function resolveVersion(
+  id: string | number,
+  version?: number | null,
+): Promise<number> {
+  if (typeof version === 'number' && Number.isFinite(version)) {
+    return version
+  }
+  const detail = await fetchConsultationDetail(id)
+  return detail.version
 }
 
 /**
@@ -231,9 +238,104 @@ export function fetchConsultationDoctors(
   return mockConsultationDoctors(query)
 }
 
+/**
+ * 3.16 工作区原始响应 → 前端组件期望的 ConsultationWorkspace。
+ * 文档返回 consultation / room / participants 等平铺结构，RoomView / RoomPanel
+ * 等组件沿用 mock 时期的嵌套结构（detail / room / participants 映射），
+ * 这里做一层适配，缺失字段留空（后端未返回 bedNo / visitNo / riskLevel 等演示字段，禁止伪造）。
+ */
+function adaptWorkspaceDto(dto: ConsultationWorkspaceDto): ConsultationWorkspace {
+  const detail = adaptConsultationDetail(dto.consultation)
+  const participants = (dto.participants ?? []).map((p) => ({
+    id: Number(p.userId ?? p.id ?? 0),
+    name: p.name,
+    departmentName: p.orgName ?? '',
+  }))
+  const roomParticipants = (dto.participants ?? []).map((p, i) => ({
+    id: Number(p.userId ?? p.id ?? i),
+    name: p.name,
+    departmentName: p.orgName ?? '',
+    online: p.online ?? false,
+    speaking: false,
+    role: (p.role === 1 ? 'host' : p.role === 2 ? 'initiator' : 'member') as
+    | 'host'
+    | 'initiator'
+    | 'member',
+  }))
+  const roomMedia = dto.room
+  const roomDetail: ConsultationRoomDetail = {
+    ...detail,
+    bedNo: '',
+    visitNo: '',
+    admissionDiagnosis: '',
+    allergyNote: '',
+    riskLevel: 'low',
+    keyPoints: '',
+    vitals: {
+      heartRate: 0,
+      systolicPressure: 0,
+      diastolicPressure: 0,
+      oxygenSaturation: 0,
+      respiratoryRate: 0,
+      temperature: 0,
+      collectedAt: '',
+      deviceOnline: false,
+    },
+    roomParticipants,
+    rtcStatus: roomMedia?.rtcStatus === 'CONNECTED' ? 'ONLINE' : 'OFFLINE',
+  }
+  const opinions = (dto.recentOpinions ?? []).map((o) => ({
+    id: Number(o.id),
+    consultationId: Number(dto.consultation.id),
+    recorderName: o.recorderName,
+    authorName: o.recorderName,
+    content: o.content,
+    recordedAt: o.recordedAt,
+    createdAt: o.recordedAt,
+  })) as unknown as ConsultationOpinion[]
+  const assignment = dto.assignment ?? {
+    status: 'PENDING',
+    assigneeId: null,
+    assigneeName: null,
+    queueId: null,
+    queueName: null,
+    fallbackDoctorId: null,
+    fallbackDoctorName: null,
+    fallbackDoctorPhone: null,
+    assignedAt: null,
+    slaDeadline: null,
+    waitingSeconds: 0,
+    slaStatus: 'NORMAL',
+  }
+  const permissions = dto.permissions ?? {
+    canAccept: false,
+    canStart: false,
+    canFinish: false,
+    canCancel: false,
+    canHandover: false,
+    canAddParticipant: false,
+    canRecordOpinion: false,
+  }
+  return {
+    detail,
+    assignment,
+    participants,
+    opinions,
+    room: roomMedia ? roomDetail : null,
+    joinUrl: dto.joinUrl ?? '',
+    permissions,
+  }
+}
+
 /** 会诊工作区 · GET /consultations/{id}/workspace（01B §3.16） */
-export function fetchConsultationWorkspace(id: number): Promise<ConsultationWorkspace> {
-  return mockConsultationWorkspace(id)
+export async function fetchConsultationWorkspace(
+  id: number | string,
+): Promise<ConsultationWorkspace> {
+  if (!isMockEnabled()) {
+    const dto = await httpGet<ConsultationWorkspaceDto>(`/v1/consultations/${id}/workspace`)
+    return adaptWorkspaceDto(dto)
+  }
+  return mockConsultationWorkspace(Number(id))
 }
 
 /**
@@ -313,30 +415,33 @@ export function submitConsultationOpinion(
   return mockSubmitOpinion(consultationId, { content })
 }
 
-/** 修改会诊单 · PUT /api/v1/consultations/{id}（接口文档 3.4，version 必填） */
+/** 修改会诊单 · PUT /api/v1/consultations/{id}（01B §3.4，version 必填） */
 export async function updateConsultation(
   id: string,
   payload: ConsultationUpdatePayload,
 ): Promise<void> {
+  const version = await resolveVersion(id, payload.version)
+  const body = { ...payload, version }
   if (!isMockEnabled()) {
-    await httpPut<unknown>(`/v1/consultations/${id}`, payload)
+    await httpPut<unknown>(`/v1/consultations/${id}`, body)
     return
   }
-  await mockUpdateConsultation(Number(id), payload)
+  await mockUpdateConsultation(Number(id), body)
 }
 
-/** 接单 · POST /api/v1/consultations/{id}/accept（接口文档 3.4） */
-export function acceptConsultation(
+/** 接单 · POST /api/v1/consultations/{id}/accept（01B §3.5，version 必填） */
+export async function acceptConsultation(
   id: string,
   payload: ConsultationAcceptPayload = {},
 ): Promise<ConsultationActionResult> {
+  const version = await resolveVersion(id, payload.version)
   if (!isMockEnabled()) {
     return httpPost<ConsultationActionResult>(`/v1/consultations/${id}/accept`, {
-      version: payload.version,
+      version,
       ...(payload.doctorId ? { doctorId: payload.doctorId } : {}),
     })
   }
-  return mockAcceptConsultationResult(id, payload)
+  return mockAcceptConsultationResult(id, { ...payload, version })
 }
 
 /** 开始会诊 · POST /api/v1/consultations/{id}/start（接口文档 3.5） */
@@ -451,15 +556,17 @@ export function fetchVehicleConsultationStatus(
   return mockVehicleConsultationStatus(vehicleId)
 }
 
-/** 转交 · POST /api/v1/consultations/{id}/handover（接口文档 3.12） */
-export function createConsultationHandover(
+/** 发起转交 · POST /api/v1/consultations/{id}/handover（01B §3.13，version 必填） */
+export async function createConsultationHandover(
   id: string,
   payload: ConsultationHandoverPayload,
 ): Promise<ConsultationActionResult> {
+  const version = await resolveVersion(id, payload.version)
+  const body = { ...payload, version }
   if (!isMockEnabled()) {
-    return httpPost<ConsultationActionResult>(`/v1/consultations/${id}/handover`, payload)
+    return httpPost<ConsultationActionResult>(`/v1/consultations/${id}/handover`, body)
   }
-  return mockCreateHandoverResult(id, payload)
+  return mockCreateHandoverResult(id, body)
 }
 
 /** 真实后端 accept / reject 必须传 handoverId；列表不返回转交块，这里按待确认记录现取 */
@@ -472,35 +579,37 @@ async function resolvePendingHandoverId(id: string): Promise<string> {
   return pending.id
 }
 
-/** 接受转交 · POST /api/v1/consultations/{id}/handover/accept（接口文档 3.13） */
+/** 接受转交 · POST /api/v1/consultations/{id}/handover/accept（01B §3.13） */
 export async function acceptConsultationHandover(
   id: string,
   payload: ConsultationHandoverDecisionPayload = {},
 ): Promise<ConsultationActionResult> {
+  const version = await resolveVersion(id, payload.version)
   if (!isMockEnabled()) {
     const handoverId = payload.handoverId ?? (await resolvePendingHandoverId(id))
     return httpPost<ConsultationActionResult>(`/v1/consultations/${id}/handover/accept`, {
       handoverId,
-      ...(payload.version !== undefined ? { version: payload.version } : {}),
+      version,
     })
   }
-  return mockAcceptHandoverResult(id, payload)
+  return mockAcceptHandoverResult(id, { ...payload, version })
 }
 
-/** 拒绝转交 · POST /api/v1/consultations/{id}/handover/reject（接口文档 3.14） */
+/** 拒绝转交 · POST /api/v1/consultations/{id}/handover/reject（01B §3.13） */
 export async function rejectConsultationHandover(
   id: string,
   payload: ConsultationHandoverDecisionPayload,
 ): Promise<ConsultationActionResult> {
+  const version = await resolveVersion(id, payload.version)
   if (!isMockEnabled()) {
     const handoverId = payload.handoverId ?? (await resolvePendingHandoverId(id))
     return httpPost<ConsultationActionResult>(`/v1/consultations/${id}/handover/reject`, {
       handoverId,
       reason: payload.reason ?? '',
-      ...(payload.version !== undefined ? { version: payload.version } : {}),
+      version,
     })
   }
-  return mockRejectHandoverResult(id, payload)
+  return mockRejectHandoverResult(id, { ...payload, version })
 }
 
 /** 请求协调 · POST /api/v1/consultations/{id}/coordination（接口文档 3.15） */
@@ -512,12 +621,4 @@ export function requestConsultationCoordination(
     return httpPost<ConsultationCoordinationResult>(`/v1/consultations/${id}/coordination`, payload)
   }
   return mockRequestCoordination(id, payload)
-}
-
-/** 会诊状态动作（旧版聚合接口，仅会诊室页面沿用）· POST /consultations/{id}/actions */
-export function consultationAction(
-  id: number,
-  action: ConsultationAction,
-): Promise<ConsultationRequest> {
-  return mockConsultationAction(id, action)
 }

@@ -1,6 +1,7 @@
 import type {
   CooperationType,
   DepartmentStatus,
+  ExpertFilter,
   MemberStatus,
   OrgCooperationRecord,
   OrgDepartment,
@@ -35,6 +36,7 @@ import {
 export type {
   CooperationType,
   DepartmentStatus,
+  ExpertFilter,
   MemberStatus,
   OrgCooperationRecord,
   OrgDepartment,
