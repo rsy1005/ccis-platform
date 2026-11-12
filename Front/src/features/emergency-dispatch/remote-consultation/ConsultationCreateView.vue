@@ -6,7 +6,7 @@ import type {
   EventDetailStatus,
 } from '@/features/emergency-dispatch/event-list/types/event'
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
-import type { ConsultationCreateSource, ConsultationDoctor } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type { ConsultationCreateSource, ConsultationDoctor, ConsultationQuickCreateResult } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type { ConsultationForm } from '@/shared/api/consultation-api'
 import { ArrowLeft, Clock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -24,6 +24,7 @@ import { fetchPatientByEventNo, fetchPatientById } from '@/shared/api/patient-ap
 import { useUserStore } from '@/stores/user-store'
 import { formatDate } from '@/utils/format-date'
 import { formatGender } from '@/utils/gender'
+import ConsultationQuickLaunch from './components/ConsultationQuickLaunch.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -76,6 +77,9 @@ function queryNumber(key: string) {
   return Number.isInteger(value) && value > 0 ? value : null
 }
 
+/** 救护车一键模式：只选专家，患者/事件由后端按车辆补全，页面不再加载核对信息。 */
+const quickMode = route.query.quick === '1'
+
 const queryAge = queryText('age')
 const form = ref<ConsultationForm>({
   ...EMPTY_FORM,
@@ -111,6 +115,9 @@ const originHint = computed(() => {
 })
 
 onMounted(() => {
+  if (quickMode) {
+    return
+  }
   void loadDoctors()
   void loadOrigin()
 })
@@ -218,6 +225,19 @@ function goBack() {
   router.back()
 }
 
+/** 一键发起成功：后端已保证同车复用，直接进入会诊室；音视频未就绪时给出提示。 */
+async function handleQuickCreated(result: ConsultationQuickCreateResult) {
+  if (result.reused) {
+    ElMessage.info(`本车已有进行中会诊 ${result.consultNo}，已为你进入`)
+  } else {
+    ElMessage.success('会诊已发起')
+  }
+  if (!result.ownerJoinUrl) {
+    ElMessage.warning('音视频未就绪，可稍后在会诊详情重试入会')
+  }
+  await router.replace({ name: 'consultation-room', params: { id: result.id } })
+}
+
 async function handleSubmit() {
   if (!formRef.value || submitting.value) {
     return
@@ -286,185 +306,201 @@ async function handleSubmit() {
       :closable="false"
     />
 
-    <section
-      v-if="originVehicleId !== null && !originError"
-      v-loading="originLoading"
-      class="consult-origin"
-    >
-      <template v-if="originVehicle">
-        <header class="consult-origin__head">
-          <span class="consult-origin__badge">车辆发起</span>
-          <strong class="consult-origin__plate">{{ originVehicle.plateNo }}</strong>
-          <span class="consult-origin__code">{{ originVehicle.vehicleCode }}</span>
-          <span class="consult-origin__org">{{ originVehicle.hospitalName }}</span>
-        </header>
+    <ConsultationQuickLaunch
+      v-if="quickMode && originVehicleId !== null"
+      :vehicle-id="originVehicleId"
+      @created="handleQuickCreated"
+    />
+    <el-alert
+      v-else-if="quickMode"
+      class="consult-create__alert"
+      title="缺少车辆信息，无法一键发起会诊"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
 
-        <div class="consult-origin__grid">
-          <div class="origin-item">
-            <span class="origin-item__label">救治事件</span>
-            <span class="origin-item__value">
-              {{ originEvent ? originEvent.eventNo : '未关联事件' }}
-            </span>
-          </div>
-          <div class="origin-item">
-            <span class="origin-item__label">处置节点</span>
-            <span class="origin-item__value">
-              {{ originEvent ? EVENT_STATUS_LABELS[originEvent.status] : '—' }}
-            </span>
-          </div>
-          <div class="origin-item">
-            <span class="origin-item__label">接警时间</span>
-            <span class="origin-item__value">
-              {{ originEvent ? formatDate(originEvent.occurredAt, 'MM-DD HH:mm') : '—' }}
-            </span>
-          </div>
-          <div class="origin-item origin-item--wide">
-            <span class="origin-item__label">事发地点</span>
-            <span class="origin-item__value">{{ originEvent?.address || '—' }}</span>
-          </div>
-          <div class="origin-item origin-item--wide">
-            <span class="origin-item__label">患者核对</span>
-            <span class="origin-item__value origin-patient">
-              <template v-if="form.patientName">
-                <strong class="origin-patient__name">{{ form.patientName }}</strong>
-                <span v-if="form.patientNo" class="origin-patient__no">{{ form.patientNo }}</span>
-                <span class="origin-patient__meta">
-                  {{ formatGender(form.gender) }}
-                  <template v-if="form.age"> · {{ form.age }}岁</template>
-                </span>
-                <el-tag v-if="originPatient" size="small" type="success" effect="plain">
-                  已匹配档案
-                </el-tag>
-                <el-tag v-else size="small" type="info" effect="plain">事件登记</el-tag>
-              </template>
-              <el-tag v-else size="small" type="warning" effect="plain">患者待登记</el-tag>
-            </span>
-          </div>
-        </div>
-      </template>
-    </section>
-
-    <section
-      v-else-if="originPatientId !== null && !originError"
-      v-loading="originLoading"
-      class="consult-origin"
-    >
-      <template v-if="originPatient">
-        <header class="consult-origin__head">
-          <span class="consult-origin__badge">患者发起</span>
-          <strong class="consult-origin__plate">{{ originPatient.name }}</strong>
-          <span class="consult-origin__code">{{ originPatient.patientNo }}</span>
-          <span class="consult-origin__org">
-            {{ originPatient.organizationName }} / {{ originPatient.departmentName }}
-          </span>
-        </header>
-
-        <div class="consult-origin__grid">
-          <div class="origin-item">
-            <span class="origin-item__label">性别 / 年龄</span>
-            <span class="origin-item__value">
-              {{ formatGender(originPatient.gender) }}
-              <template v-if="originPatient.age"> · {{ originPatient.age }}岁</template>
-            </span>
-          </div>
-          <div class="origin-item">
-            <span class="origin-item__label">床位</span>
-            <span class="origin-item__value">{{ originPatient.bedNo || '—' }}</span>
-          </div>
-          <div class="origin-item">
-            <span class="origin-item__label">关联事件</span>
-            <span class="origin-item__value">
-              {{ originPatient.relatedEventNo || '未关联事件' }}
-            </span>
-          </div>
-          <div class="origin-item origin-item--wide">
-            <span class="origin-item__label">主诉</span>
-            <span class="origin-item__value">{{ originPatient.chiefComplaint || '—' }}</span>
-          </div>
-        </div>
-      </template>
-    </section>
-
-    <div class="consult-create__card">
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-width="110px"
-        class="consult-create__form"
+    <template v-if="!quickMode">
+      <section
+        v-if="originVehicleId !== null && !originError"
+        v-loading="originLoading"
+        class="consult-origin"
       >
-        <div class="consult-create__grid">
-          <el-form-item label="患者姓名" prop="patientName">
-            <el-input v-model="form.patientName" placeholder="请输入患者姓名" clearable />
-          </el-form-item>
-          <el-form-item label="性别" prop="gender">
-            <el-select v-model="form.gender" class="consult-create__w160">
-              <el-option label="男" value="male" />
-              <el-option label="女" value="female" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="年龄" prop="age">
-            <el-input-number v-model="form.age" class="consult-create__w160" :min="0" :max="150" />
-          </el-form-item>
-          <el-form-item label="发起医院" prop="organizationName">
-            <el-input v-model="form.organizationName" readonly />
-          </el-form-item>
-          <el-form-item label="发起科室" prop="departmentName">
-            <el-input v-model="form.departmentName" readonly />
-          </el-form-item>
-          <el-form-item label="目标医院" prop="targetHospitalName">
-            <el-input v-model="form.targetHospitalName" placeholder="请输入目标医院" clearable />
-          </el-form-item>
-          <el-form-item label="目标科室" prop="targetDepartmentName">
-            <el-input v-model="form.targetDepartmentName" placeholder="请输入目标科室" clearable />
-          </el-form-item>
-          <el-form-item label="指定医生" prop="doctorName">
-            <el-select v-model="form.doctorName" class="consult-create__field" placeholder="选填">
-              <el-option
-                v-for="doctor in doctorOptions"
-                :key="doctor.userId"
-                :label="doctor.name"
-                :value="doctor.name"
+        <template v-if="originVehicle">
+          <header class="consult-origin__head">
+            <span class="consult-origin__badge">车辆发起</span>
+            <strong class="consult-origin__plate">{{ originVehicle.plateNo }}</strong>
+            <span class="consult-origin__code">{{ originVehicle.vehicleCode }}</span>
+            <span class="consult-origin__org">{{ originVehicle.hospitalName }}</span>
+          </header>
+
+          <div class="consult-origin__grid">
+            <div class="origin-item">
+              <span class="origin-item__label">救治事件</span>
+              <span class="origin-item__value">
+                {{ originEvent ? originEvent.eventNo : '未关联事件' }}
+              </span>
+            </div>
+            <div class="origin-item">
+              <span class="origin-item__label">处置节点</span>
+              <span class="origin-item__value">
+                {{ originEvent ? EVENT_STATUS_LABELS[originEvent.status] : '—' }}
+              </span>
+            </div>
+            <div class="origin-item">
+              <span class="origin-item__label">接警时间</span>
+              <span class="origin-item__value">
+                {{ originEvent ? formatDate(originEvent.occurredAt, 'MM-DD HH:mm') : '—' }}
+              </span>
+            </div>
+            <div class="origin-item origin-item--wide">
+              <span class="origin-item__label">事发地点</span>
+              <span class="origin-item__value">{{ originEvent?.address || '—' }}</span>
+            </div>
+            <div class="origin-item origin-item--wide">
+              <span class="origin-item__label">患者核对</span>
+              <span class="origin-item__value origin-patient">
+                <template v-if="form.patientName">
+                  <strong class="origin-patient__name">{{ form.patientName }}</strong>
+                  <span v-if="form.patientNo" class="origin-patient__no">{{ form.patientNo }}</span>
+                  <span class="origin-patient__meta">
+                    {{ formatGender(form.gender) }}
+                    <template v-if="form.age"> · {{ form.age }}岁</template>
+                  </span>
+                  <el-tag v-if="originPatient" size="small" type="success" effect="plain">
+                    已匹配档案
+                  </el-tag>
+                  <el-tag v-else size="small" type="info" effect="plain">事件登记</el-tag>
+                </template>
+                <el-tag v-else size="small" type="warning" effect="plain">患者待登记</el-tag>
+              </span>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <section
+        v-else-if="originPatientId !== null && !originError"
+        v-loading="originLoading"
+        class="consult-origin"
+      >
+        <template v-if="originPatient">
+          <header class="consult-origin__head">
+            <span class="consult-origin__badge">患者发起</span>
+            <strong class="consult-origin__plate">{{ originPatient.name }}</strong>
+            <span class="consult-origin__code">{{ originPatient.patientNo }}</span>
+            <span class="consult-origin__org">
+              {{ originPatient.organizationName }} / {{ originPatient.departmentName }}
+            </span>
+          </header>
+
+          <div class="consult-origin__grid">
+            <div class="origin-item">
+              <span class="origin-item__label">性别 / 年龄</span>
+              <span class="origin-item__value">
+                {{ formatGender(originPatient.gender) }}
+                <template v-if="originPatient.age"> · {{ originPatient.age }}岁</template>
+              </span>
+            </div>
+            <div class="origin-item">
+              <span class="origin-item__label">床位</span>
+              <span class="origin-item__value">{{ originPatient.bedNo || '—' }}</span>
+            </div>
+            <div class="origin-item">
+              <span class="origin-item__label">关联事件</span>
+              <span class="origin-item__value">
+                {{ originPatient.relatedEventNo || '未关联事件' }}
+              </span>
+            </div>
+            <div class="origin-item origin-item--wide">
+              <span class="origin-item__label">主诉</span>
+              <span class="origin-item__value">{{ originPatient.chiefComplaint || '—' }}</span>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <div class="consult-create__card">
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-width="110px"
+          class="consult-create__form"
+        >
+          <div class="consult-create__grid">
+            <el-form-item label="患者姓名" prop="patientName">
+              <el-input v-model="form.patientName" placeholder="请输入患者姓名" clearable />
+            </el-form-item>
+            <el-form-item label="性别" prop="gender">
+              <el-select v-model="form.gender" class="consult-create__w160">
+                <el-option label="男" value="male" />
+                <el-option label="女" value="female" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="年龄" prop="age">
+              <el-input-number v-model="form.age" class="consult-create__w160" :min="0" :max="150" />
+            </el-form-item>
+            <el-form-item label="发起医院" prop="organizationName">
+              <el-input v-model="form.organizationName" readonly />
+            </el-form-item>
+            <el-form-item label="发起科室" prop="departmentName">
+              <el-input v-model="form.departmentName" readonly />
+            </el-form-item>
+            <el-form-item label="目标医院" prop="targetHospitalName">
+              <el-input v-model="form.targetHospitalName" placeholder="请输入目标医院" clearable />
+            </el-form-item>
+            <el-form-item label="目标科室" prop="targetDepartmentName">
+              <el-input v-model="form.targetDepartmentName" placeholder="请输入目标科室" clearable />
+            </el-form-item>
+            <el-form-item label="指定医生" prop="doctorName">
+              <el-select v-model="form.doctorName" class="consult-create__field" placeholder="选填">
+                <el-option
+                  v-for="doctor in doctorOptions"
+                  :key="doctor.userId"
+                  :label="doctor.name"
+                  :value="doctor.name"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="预约时间" prop="appointmentTime">
+              <el-date-picker
+                v-model="form.appointmentTime"
+                class="consult-create__field"
+                type="datetime"
+                placeholder="选填，不填立即会诊"
+                value-format="YYYY-MM-DDTHH:mm:ss"
+                :prefix-icon="Clock"
               />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="预约时间" prop="appointmentTime">
-            <el-date-picker
-              v-model="form.appointmentTime"
-              class="consult-create__field"
-              type="datetime"
-              placeholder="选填，不填立即会诊"
-              value-format="YYYY-MM-DDTHH:mm:ss"
-              :prefix-icon="Clock"
+            </el-form-item>
+          </div>
+
+          <el-form-item label="主诉" prop="chiefComplaint">
+            <el-input
+              v-model="form.chiefComplaint"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入主诉（必填）"
             />
           </el-form-item>
-        </div>
+          <el-form-item label="备注" prop="note">
+            <el-input v-model="form.note" type="textarea" :rows="2" placeholder="选填" />
+          </el-form-item>
+        </el-form>
+      </div>
 
-        <el-form-item label="主诉" prop="chiefComplaint">
-          <el-input
-            v-model="form.chiefComplaint"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入主诉（必填）"
-          />
-        </el-form-item>
-        <el-form-item label="备注" prop="note">
-          <el-input v-model="form.note" type="textarea" :rows="2" placeholder="选填" />
-        </el-form-item>
-      </el-form>
-    </div>
-
-    <footer class="consult-create__footer">
-      <el-button @click="goBack">取消</el-button>
-      <el-button
-        type="primary"
-        :loading="submitting"
-        :disabled="originLoading"
-        @click="handleSubmit"
-      >
-        发起会诊
-      </el-button>
-    </footer>
+      <footer class="consult-create__footer">
+        <el-button @click="goBack">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          :disabled="originLoading"
+          @click="handleSubmit"
+        >
+          发起会诊
+        </el-button>
+      </footer>
+    </template>
   </section>
 </template>
 

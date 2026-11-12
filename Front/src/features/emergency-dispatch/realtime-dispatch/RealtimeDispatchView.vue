@@ -279,11 +279,12 @@ async function handleManualCreate(form: ManualDispatchTaskForm) {
   }
 }
 
-/** 发起会诊：带入当前车辆与救治事件，会诊页据此核对患者并复用已有会诊。 */
+/** 发起会诊：带入当前车辆并走一键模式，只需选专家即可进入会诊室。 */
 function openConsult(vehicleId: number, eventId: number | null) {
   void router.push({
     name: 'consultations-create',
     query: {
+      quick: '1',
       vehicleId: String(vehicleId),
       ...(eventId === null ? {} : { eventId: String(eventId) }),
     },

@@ -21,6 +21,8 @@ import type {
   ConsultationOpinion,
   ConsultationParticipantItem,
   ConsultationParticipantQuery,
+  ConsultationQuickCreatePayload,
+  ConsultationQuickCreateResult,
   ConsultationRequest,
   ConsultationRoomDetail,
   ConsultationStats,
@@ -54,6 +56,7 @@ import {
   mockCreateConsultation,
   mockCreateDutyQueue,
   mockCreateHandoverResult,
+  mockCreateQuickConsultation,
   mockDutyQueues,
   mockFinishConsultationResult,
   mockRejectHandoverResult,
@@ -91,6 +94,8 @@ export type {
   ConsultationOpinion,
   ConsultationParticipantItem,
   ConsultationParticipantQuery,
+  ConsultationQuickCreatePayload,
+  ConsultationQuickCreateResult,
   ConsultationRequest,
   ConsultationRoomDetail,
   ConsultationStats,
@@ -146,6 +151,20 @@ export function createConsultation(
     return httpPost<ConsultationCreateResult>('/v1/consultations', payload)
   }
   return mockCreateConsultation(payload)
+}
+
+/**
+ * 救护车一键发起 · POST /api/v1/consultations/quick（01B §3.2.1）。
+ *
+ * 只传车辆与专家；事件/患者由后端按车辆补全，同车未结束直接复用并返回 ownerJoinUrl。
+ */
+export function createQuickConsultation(
+  payload: ConsultationQuickCreatePayload,
+): Promise<ConsultationQuickCreateResult> {
+  if (!isMockEnabled()) {
+    return httpPost<ConsultationQuickCreateResult>('/v1/consultations/quick', payload)
+  }
+  return mockCreateQuickConsultation(payload)
 }
 
 /**

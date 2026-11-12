@@ -28,6 +28,8 @@ import type {
   ConsultationParticipantItem,
   ConsultationParticipantQuery,
   ConsultationParticipantsPayload,
+  ConsultationQuickCreatePayload,
+  ConsultationQuickCreateResult,
   ConsultationRequest,
   ConsultationRoomDetail,
   ConsultationSlaStatus,
@@ -1237,6 +1239,38 @@ async function mockCreateConsultationNew(
   }
 
   return toCreateResultFromRequest(created, false, payload)
+}
+
+/**
+ * 救护车一键发起 · POST /consultations/quick（01B §3.2.1）。
+ *
+ * 复用标准发起的内存建单与同车幂等，只补车辆与目标名称；
+ * 演示数据没有车辆-患者关联，患者统一按未录入处理。
+ */
+export async function mockCreateQuickConsultation(
+  payload: ConsultationQuickCreatePayload,
+): Promise<ConsultationQuickCreateResult> {
+  const doctor = doctors.find((item) => item.userId === payload.targetDoctorId)
+  const created = await mockCreateConsultationNew({
+    source: 'AMBULANCE',
+    vehicleId: payload.vehicleId,
+    targetDoctorId: payload.targetDoctorId,
+    targetOrgId: doctor?.orgId,
+    targetDeptId: doctor?.deptId,
+    title: '救护车远程会诊',
+    originVehicleId: Number(payload.vehicleId),
+    originEventId: null,
+  })
+
+  return {
+    ...created,
+    vehicleId: payload.vehicleId,
+    vehicleCode: `AMB-${payload.vehicleId}`,
+    patientName: null,
+    targetOrgName: doctor?.orgName ?? null,
+    targetDeptName: doctor?.deptName ?? null,
+    targetDoctorName: doctor?.name ?? null,
+  }
 }
 
 /** 旧接口内部实现（ConsultationForm + ConsultationCreateOptions，基层 MONITOR 业务用） */

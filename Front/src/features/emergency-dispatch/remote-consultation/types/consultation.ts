@@ -398,6 +398,36 @@ export interface ConsultationCreateResult {
   createdAt: string
 }
 
+// —— 以下为 01B §3.2.1 救护车一键发起接口专用类型 ——
+
+/**
+ * 救护车一键发起请求体（POST /api/v1/consultations/quick）。
+ *
+ * 只上报车辆与专家：source 固定 AMBULANCE，事件/患者由后端按车辆补全。
+ */
+export interface ConsultationQuickCreatePayload {
+  /** 车辆 ID */
+  vehicleId: string
+  /** 会诊专家用户 ID */
+  targetDoctorId: string
+}
+
+/** 救护车一键发起响应：标准发起响应 + 车辆与目标名称。 */
+export interface ConsultationQuickCreateResult extends ConsultationCreateResult {
+  /** 车辆 ID */
+  vehicleId: string
+  /** 车牌/车辆编号 */
+  vehicleCode: string
+  /** 患者姓名，未录入时为 null */
+  patientName: string | null
+  /** 目标医院名称 */
+  targetOrgName: string | null
+  /** 目标科室名称 */
+  targetDeptName: string | null
+  /** 会诊专家姓名 */
+  targetDoctorName: string | null
+}
+
 // —— 以下为 4.3.3 会诊单详情 / 4.3.4 修改会诊单专用类型 ——
 
 /** 3.3 会诊单详情原始响应（01B 文档口径：患者为嵌套 patient 结构） */

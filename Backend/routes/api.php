@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationParticipantCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationParticipantQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationQuickCreateController;
 use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkspaceController;
@@ -159,6 +160,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.2 发起远程会诊
         Route::post('/consultations', [ConsultationCommandController::class, 'store']);
+
+        // 3.2.1 救护车一键发起（静态路径必须先于 /consultations/{id} 注册）
+        Route::post('/consultations/quick', [ConsultationQuickCreateController::class, 'store']);
 
         // 4.3.18 会诊队列统计（静态路径必须先于 /consultations/{id} 注册）
         Route::get('/consultations/stats', [ConsultationStatsController::class, 'show']);

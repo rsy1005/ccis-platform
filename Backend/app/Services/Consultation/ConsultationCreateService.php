@@ -42,13 +42,14 @@ class ConsultationCreateService
 
     /**
      * @param  array<string, mixed>  $input  已过校验的入参（snake_case）
+     * @param  bool  $vehicleOnlyIdempotency  救护车一键发起：同车未结束即复用，不要求 event_id
      * @return array{data: array<string, mixed>, reused: bool, msg: string}
      */
-    public function create(array $input, User $applicant): array
+    public function create(array $input, User $applicant, bool $vehicleOnlyIdempotency = false): array
     {
         $source = ConsultationSource::from((string) $input['source']);
 
-        $reused = $this->findReusable($input);
+        $reused = $this->findReusable($input, $vehicleOnlyIdempotency);
 
         if ($reused !== null) {
             Log::channel('business')->info('会诊发起命中幂等，复用未结束会诊', [
@@ -62,7 +63,7 @@ class ConsultationCreateService
         }
 
         $target = $this->targetResolver->resolve($input, $applicant, $source);
-        $consultation = $this->persistOrReuse($input, $applicant, $source, $target);
+        $consultation = $this->persistOrReuse($input, $applicant, $source, $target, $vehicleOnlyIdempotency);
 
         if ($consultation['reused'] !== null) {
             return $this->openRoom($consultation['reused'], $applicant, true);
@@ -128,8 +129,13 @@ class ConsultationCreateService
      * @param  array<string, mixed>  $target
      * @return array{created: ?CstConsultation, reused: ?CstConsultation}
      */
-    private function persistOrReuse(array $input, User $applicant, ConsultationSource $source, array $target): array
-    {
+    private function persistOrReuse(
+        array $input,
+        User $applicant,
+        ConsultationSource $source,
+        array $target,
+        bool $vehicleOnlyIdempotency = false
+    ): array {
         for ($attempt = 1; $attempt <= self::CONSULT_NO_MAX_ATTEMPTS; $attempt++) {
             try {
                 return [
@@ -138,7 +144,7 @@ class ConsultationCreateService
                 ];
             } catch (QueryException $e) {
                 $existing = $this->isVehicleEventConflict($e->getMessage())
-                    ? $this->findReusable($input)
+                    ? $this->findReusable($input, $vehicleOnlyIdempotency)
                     : null;
 
                 if ($existing !== null) {
@@ -200,25 +206,33 @@ class ConsultationCreateService
      * 幂等键：同一车辆 + 同一事件，且会诊未结束。
      *
      * 只传 eventId 不做幂等（同一事件允许多次会诊），因此 vehicleId 必须存在。
+     * 救护车一键发起允许没有事件，此时按「同车未结束即复用」兜底，避免连点建出两张单。
      *
      * @param  array<string, mixed>  $input
      */
-    private function findReusable(array $input): ?CstConsultation
+    private function findReusable(array $input, bool $vehicleOnlyIdempotency = false): ?CstConsultation
     {
         $vehicleId = $this->id($input['vehicle_id'] ?? null);
         $eventId = $this->id($input['event_id'] ?? null);
 
-        if ($vehicleId === null || $eventId === null) {
+        if ($vehicleId === null) {
             return null;
         }
 
-        return CstConsultation::query()
+        if (! $vehicleOnlyIdempotency && $eventId === null) {
+            return null;
+        }
+
+        $query = CstConsultation::query()
             ->open()
             ->with(['dutyQueue', 'assignee:id,name'])
-            ->where('vehicle_id', $vehicleId)
-            ->where('event_id', $eventId)
-            ->orderByDesc('id')
-            ->first();
+            ->where('vehicle_id', $vehicleId);
+
+        if (! $vehicleOnlyIdempotency) {
+            $query->where('event_id', $eventId);
+        }
+
+        return $query->orderByDesc('id')->first();
     }
 
     private function reload(CstConsultation $consultation): CstConsultation
