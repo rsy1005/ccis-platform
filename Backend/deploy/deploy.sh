@@ -7,6 +7,10 @@ set -euo pipefail
 APP_DIR=/www/wwwroot/eccis-platform/Backend
 cd "$APP_DIR"
 
+# 0. 线上禁止存在测试环境文件：服务器若设置了 APP_ENV=testing，
+#    Laravel 会优先加载 .env.testing，导致主系统误连 critical_care_test。
+rm -f .env.testing
+
 # 1. 生产依赖（排除 dev），服务器 1G 内存可承受
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
@@ -14,6 +18,15 @@ composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+
+# 2.1 打印生效数据库并拦截测试库，避免线上误连
+EFFECTIVE_DB=$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo config("database.connections.pgsql.database");' 2>/dev/null | tr -d '[:space:]' || true)
+echo "[deploy.sh] 生效数据库：${EFFECTIVE_DB:-<unknown>}"
+if [[ "$EFFECTIVE_DB" == *_test ]]; then
+  php artisan config:clear || true
+  echo "[deploy.sh] 错误：当前连接测试库 $EFFECTIVE_DB，请检查服务器 .env 的 DB_DATABASE" >&2
+  exit 1
+fi
 
 # 3. storage 公共软链（首次部署需要，已存在则跳过）
 php artisan storage:link || true
