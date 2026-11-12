@@ -1,9 +1,17 @@
 import type {
+  FocusCrisisLevel,
   FocusPatientPageData,
   FocusPatientQuery,
   FocusPatientRow,
 } from '@/features/hospital-warning/focus-patients/types/focus-patients'
 import { mockDelay } from '@/mocks/mock-delay'
+
+/** 危机等级演示数据：每次请求在 Ⅰ~Ⅳ 级间随机分布 */
+const CRISIS_POOL: FocusCrisisLevel[] = [1, 2, 3, 4]
+
+function randomCrisisLevel(): FocusCrisisLevel {
+  return CRISIS_POOL[Math.floor(Math.random() * CRISIS_POOL.length)] ?? 4
+}
 
 /**
  * 重点关注患者演示数据。
@@ -192,6 +200,15 @@ export const focusPatientRows: FocusPatientRow[] = [
   },
 ]
 
+/** 重点关注患者 · POST /warnings/focus-patients/{id}/downgrade（降级即移出重点关注，接口就绪后替换） */
+export async function mockDowngradeFocusPatient(id: number): Promise<void> {
+  await mockDelay(200)
+  const row = focusPatientRows.find((item) => item.id === id)
+  if (row) {
+    row.focus = false
+  }
+}
+
 /** 重点关注患者 · GET /warnings/focus-patients（筛选与分页均在此模拟） */
 export async function mockFocusPatients(query: FocusPatientQuery): Promise<FocusPatientPageData> {
   await mockDelay(200)
@@ -210,7 +227,9 @@ export async function mockFocusPatients(query: FocusPatientQuery): Promise<Focus
   })
   const start = (query.pageNum - 1) * query.pageSize
   return {
-    list: filtered.slice(start, start + query.pageSize).map((row) => ({ ...row })),
+    list: filtered
+      .slice(start, start + query.pageSize)
+      .map((row) => ({ ...row, crisisLevel: randomCrisisLevel() })),
     total: filtered.length,
   }
 }

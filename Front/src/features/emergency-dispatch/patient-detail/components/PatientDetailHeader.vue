@@ -5,6 +5,7 @@ import type {
   PatientStage,
 } from '@/features/emergency-dispatch/patient-list/types/patient'
 import { computed } from 'vue'
+import CrisisStatusTag from '@/shared/ui/CrisisStatusTag.vue'
 import { isTemporaryPatientNo } from '@/utils/patient-no'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
@@ -24,6 +25,8 @@ const props = defineProps<{
   associationCount?: number
   /** 是否具备更正关联权限 */
   canCorrect?: boolean
+  /** 危机等级 1~4；后端暂未提供字段，就绪后由父组件透传，未传时该行不展示（预留扩展位） */
+  crisisLevel?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -132,6 +135,13 @@ function stageMeta(stage: PatientStage) {
           <span class="pill pill--dot" :class="`pill--${stageMeta(patient.stage).tone}`">
             {{ stageMeta(patient.stage).label }}
           </span>
+        </dd>
+      </div>
+      <!-- 危机状态：本地映射展示，后端字段就绪后透传 crisisLevel 即可，展示组件零改动 -->
+      <div v-if="props.crisisLevel != null">
+        <dt>危机</dt>
+        <dd>
+          <CrisisStatusTag :level="props.crisisLevel" />
         </dd>
       </div>
     </dl>
