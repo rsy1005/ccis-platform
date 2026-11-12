@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { MemberStatus, OrgMember } from '@/shared/api/organizations-api'
+import type { ExpertFilter, MemberStatus, OrgMember } from '@/shared/api/organizations-api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
 import {
+  MEMBER_EXPERT_OPTIONS,
   MEMBER_STATUS_META,
   MEMBER_STATUS_OPTIONS,
 } from '@/features/county-critical-care/organizations/constants/org-options'
@@ -21,6 +22,7 @@ const list = ref<OrgMember[]>([])
 const loading = ref(false)
 const keyword = ref('')
 const status = ref<MemberStatus | ''>('')
+const expert = ref<ExpertFilter>('')
 const selectedRows = ref<OrgMember[]>([])
 
 const pagination = usePagination({ pageSize: 10 })
@@ -45,6 +47,7 @@ async function load() {
       orgId: props.orgId,
       keyword: keyword.value,
       status: status.value,
+      expert: expert.value,
       ...params.value,
     })
     list.value = result.list
@@ -64,6 +67,7 @@ function searchNow() {
 function resetFilters() {
   keyword.value = ''
   status.value = ''
+  expert.value = ''
   searchNow()
 }
 
@@ -142,6 +146,20 @@ onMounted(() => {
           :value="item.value"
         />
       </el-select>
+      <el-select
+        v-model="expert"
+        class="org-member-panel__filter"
+        placeholder="全部人员"
+        clearable
+        @change="searchNow"
+      >
+        <el-option
+          v-for="item in MEMBER_EXPERT_OPTIONS"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
       <el-button @click="searchNow">查询</el-button>
       <el-button @click="resetFilters">重置</el-button>
       <div class="org-member-panel__batch">
@@ -162,6 +180,12 @@ onMounted(() => {
       <el-table-column prop="name" label="姓名" width="100" />
       <el-table-column prop="departmentName" label="所属科室" min-width="140" />
       <el-table-column prop="title" label="职称" width="100" />
+      <el-table-column label="专家" width="72">
+        <template #default="{ row }">
+          <el-tag v-if="row.isExpert" size="small" type="warning" effect="plain">专家</el-tag>
+          <span v-else class="org-member-panel__plain">—</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="phone" label="手机号" width="130" />
       <el-table-column prop="joinedAt" label="入职时间" width="110" />
       <el-table-column label="在职状态" width="96">
@@ -208,6 +232,10 @@ onMounted(() => {
 
 .org-member-panel__filter {
   width: 150px;
+}
+
+.org-member-panel__plain {
+  color: var(--color-text-disabled);
 }
 
 .org-member-panel__batch {

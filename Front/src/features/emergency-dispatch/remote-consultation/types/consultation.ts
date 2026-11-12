@@ -542,7 +542,7 @@ export interface ConsultationWorkspacePermissions {
   canRecordOpinion: boolean
 }
 
-/** 会诊工作区 · GET /consultations/{id}/workspace（01B §3.16） */
+/** 会诊工作区 · GET /consultations/{id}/workspace（前端组件期望结构，由 adaptWorkspaceDto 从 3.16 适配而来） */
 export interface ConsultationWorkspace {
   detail: ConsultationRequest
   assignment: ConsultationAssignment
@@ -551,6 +551,39 @@ export interface ConsultationWorkspace {
   room: ConsultationRoomDetail | null
   joinUrl: string
   permissions: ConsultationWorkspacePermissions
+}
+
+/** 3.16 工作区原始响应（01B 文档口径），由后端直接返回 */
+export interface ConsultationWorkspaceDto {
+  consultation: ConsultationDetailDto
+  assignment?: ConsultationAssignment
+  participants?: Array<{
+    id?: string
+    consultationId?: string
+    userId: string | null
+    name: string
+    orgName?: string | null
+    role: number
+    roleName?: string
+    joinAt?: string | null
+    leaveAt?: string | null
+    online?: boolean
+    source?: 'LOCAL' | 'EXTERNAL'
+  }>
+  recentOpinions?: Array<{
+    id: string | number
+    content: string
+    recorderName: string
+    recordedAt: string
+  }>
+  materials?: unknown[]
+  room?: {
+    mediaMode?: 'RTC' | 'PLACEHOLDER'
+    rtcStatus?: 'NOT_CONNECTED' | 'WAITING' | 'CONNECTED' | 'CLOSED'
+    roomStatus?: 'CREATED' | 'ACTIVE' | 'CLOSED' | 'FAILED'
+  } | null
+  joinUrl?: string | null
+  permissions?: ConsultationWorkspacePermissions
 }
 
 /** 入会链接 · GET /consultations/{id}/join-link（01B §3.7） */
