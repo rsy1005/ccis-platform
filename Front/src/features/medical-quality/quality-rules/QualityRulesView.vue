@@ -252,10 +252,10 @@ onBeforeUnmount(() => {
       </div>
       <div class="page-head__actions">
         <el-button @click="router.push('/medical-quality/standards')">质控标准管理</el-button>
-        <el-button v-if="activeTab === 'rules'" type="primary" @click="openCreate">
+        <!-- <el-button v-if="activeTab === 'rules'" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           新增规则
-        </el-button>
+        </el-button> -->
       </div>
     </header>
 

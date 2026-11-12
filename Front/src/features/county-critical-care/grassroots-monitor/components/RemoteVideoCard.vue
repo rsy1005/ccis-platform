@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
-import { Grid, Tickets } from '@element-plus/icons-vue'
-import { computed } from 'vue'
+import { Grid, Monitor, Tickets } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AddMonitorDialog from '@/features/county-critical-care/grassroots-monitor/components/AddMonitorDialog.vue'
 
 const props = defineProps<{
   session: ConsultationRequest
@@ -16,6 +17,9 @@ defineEmits<{
 }>()
 
 const router = useRouter()
+
+/** 增加监护弹窗显隐 */
+const addVisible = ref(false)
 
 /** 视频会话在线状态由会诊单 rtcStatus 驱动。 */
 const online = computed(() => props.session.rtcStatus === 'ONLINE')
@@ -66,7 +70,7 @@ function openArchive() {
         本地告警
       </button>
 
-      <!-- 右下：床位监护 / 患者档案入口 -->
+      <!-- 右下：床位监护 / 患者档案 / 增加监护入口 -->
       <div class="video-card__tools">
         <el-tooltip content="患者档案" placement="top">
           <button type="button" class="video-card__tool" @click.stop="openArchive">
@@ -76,6 +80,11 @@ function openArchive() {
         <el-tooltip content="床位监护" placement="top">
           <button type="button" class="video-card__tool" @click.stop="openBedMonitor">
             <el-icon><Grid /></el-icon>
+          </button>
+        </el-tooltip>
+        <el-tooltip content="增加监护" placement="top">
+          <button type="button" class="video-card__tool" @click.stop="addVisible = true">
+            <el-icon><Monitor /></el-icon>
           </button>
         </el-tooltip>
       </div>
@@ -101,6 +110,9 @@ function openArchive() {
         发起会诊
       </el-button>
     </footer>
+
+    <!-- 增加监护弹窗：选择机构 + 输入监护接口地址 -->
+    <AddMonitorDialog v-model="addVisible" />
   </div>
 </template>
 

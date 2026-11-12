@@ -16,6 +16,7 @@ import {
   SYNC_STATUS_LABELS,
   SYNC_STATUS_TAG_TYPES,
 } from '@/features/county-critical-care/bedside-devices/bedside-device-display'
+import AddDeviceDialog from '@/features/county-critical-care/bedside-devices/components/AddDeviceDialog.vue'
 import DeviceDetailDialog from '@/features/county-critical-care/bedside-devices/components/DeviceDetailDialog.vue'
 import { fetchDevices, fetchDeviceTypeOptions } from '@/shared/api/bedside-devices-api'
 import { showActionError } from '@/utils/request'
@@ -49,6 +50,8 @@ const statusCounts = ref<Record<DeviceStatus, number>>({
 
 const detailVisible = ref(false)
 const activeDeviceId = ref<string | null>(null)
+/** 增加设备弹窗显隐 */
+const addDeviceVisible = ref(false)
 
 const pagination = usePagination({ pageSize: 10 })
 const { pageNum, pageSize, total } = pagination
@@ -135,6 +138,11 @@ function handlePageChange(page: number) {
   void loadDevices()
 }
 
+/** 增加设备确认后刷新列表（正式接口就绪后由 confirm 载荷驱动创建） */
+function handleDeviceAdded() {
+  void loadDevices()
+}
+
 function openDetailDialog(row: DeviceRow) {
   activeDeviceId.value = row.id
   detailVisible.value = true
@@ -172,7 +180,7 @@ onMounted(() => {
           监护仪、输液泵、摄像头等设备的
           <strong>只读台账</strong>
           。
-          <br />
+          <br>
           设备主数据来自外部系统，列表展示
           <strong>镜像来源、外部主键与同步状态</strong>
           ，不提供新增、绑定、使用或巡检操作。
@@ -216,6 +224,7 @@ onMounted(() => {
         <el-form-item>
           <el-button type="primary" @click="handleQuery">查询</el-button>
           <el-button @click="handleReset">重置</el-button>
+          <el-button type="primary" plain @click="addDeviceVisible = true">增加设备</el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -313,6 +322,9 @@ onMounted(() => {
     </section>
 
     <DeviceDetailDialog v-model="detailVisible" :device-id="activeDeviceId" />
+
+    <!-- 增加设备弹窗：选择设备编号 + 输入接口路径 -->
+    <AddDeviceDialog v-model="addDeviceVisible" @confirm="handleDeviceAdded" />
   </section>
 </template>
 

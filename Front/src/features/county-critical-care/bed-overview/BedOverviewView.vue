@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
 import { usePagination } from '@/composables/usePagination'
 import { useRequest } from '@/composables/useRequest'
+import AddBedDialog from '@/features/county-critical-care/bed-overview/components/AddBedDialog.vue'
 import BedDeptRow from '@/features/county-critical-care/bed-overview/components/BedDeptRow.vue'
 import BedOverviewSidePanel from '@/features/county-critical-care/bed-overview/components/BedOverviewSidePanel.vue'
 import BedReservedPanel from '@/features/county-critical-care/bed-overview/components/BedReservedPanel.vue'
@@ -31,18 +32,19 @@ const { options: bedStatusOptions } = useDict('bed_status')
 const activeTab = ref<OverviewTab>('overview')
 const beds = ref<BedListItem[]>([])
 const listLoading = ref(false)
-const hospital = ref('')
+/** 本院视角：床位全景仅展示本院数据，医院筛选固定不可修改 */
+const hospital = ref('威远县人民医院')
 const deptType = ref<BedType | ''>('')
 const router = useRouter()
 const status = ref<BedStatus | ''>('')
 const keyword = ref('')
+/** 增加床位弹窗显隐 */
+const addBedVisible = ref(false)
 
 const pagination = usePagination({ pageSize: 20 })
 const { pageNum, pageSize, total } = pagination
 
 const stats = computed(() => overview.value?.stats)
-const hospitals = computed(() => overview.value?.hospitals ?? [])
-const hospitalNames = computed(() => hospitals.value.map((item) => item.hospital))
 
 /** 当前页床位按医院 / 科室分组渲染，分页与筛选均由服务端完成。 */
 const bedGroups = computed(() => {
@@ -90,7 +92,6 @@ function handleSearch() {
 }
 
 function handleReset() {
-  hospital.value = ''
   deptType.value = ''
   status.value = ''
   keyword.value = ''
@@ -100,6 +101,11 @@ function handleReset() {
 
 function handlePageChange(page: number) {
   pagination.onPageChange(page)
+  void loadBeds()
+}
+
+/** 增加床位确认后刷新列表（正式接口就绪后由 confirm 载荷驱动创建） */
+function handleBedAdded() {
   void loadBeds()
 }
 
@@ -182,9 +188,9 @@ onMounted(() => {
         <div class="bo-filter">
           <el-form :inline="true" size="default" @submit.prevent>
             <el-form-item label="所属医院">
-              <el-select v-model="hospital" placeholder="全部医院" style="width: 190px">
-                <el-option label="全部医院" value="" />
-                <el-option v-for="name in hospitalNames" :key="name" :label="name" :value="name" />
+              <!-- 本院视角：固定展示本院，不可切换 -->
+              <el-select v-model="hospital" disabled style="width: 190px">
+                <el-option :label="hospital" :value="hospital" />
               </el-select>
             </el-form-item>
             <el-form-item label="科室类型">
@@ -221,6 +227,7 @@ onMounted(() => {
             <el-form-item>
               <el-button type="primary" @click="handleSearch">查询</el-button>
               <el-button @click="handleReset">重置</el-button>
+              <el-button type="primary" plain @click="addBedVisible = true">增加床位</el-button>
             </el-form-item>
           </el-form>
         </div>
@@ -258,10 +265,13 @@ onMounted(() => {
         :vitals="overview?.vitals"
         :monitor="overview?.monitor"
       />
+
+      <!-- 增加床位弹窗：输入床位编号 + 选择所属科室 -->
+      <AddBedDialog v-model="addBedVisible" :hospital="hospital" @confirm="handleBedAdded" />
     </div>
 
-    <!-- 预留床位 -->
-    <BedReservedPanel v-else :hospitals="hospitalNames" />
+    <!-- 预留床位：同样仅展示本院 -->
+    <BedReservedPanel v-else :hospitals="[hospital]" />
   </div>
 </template>
 

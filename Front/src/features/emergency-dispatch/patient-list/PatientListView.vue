@@ -18,6 +18,7 @@ import { HANDOVER_UNITS } from '@/features/handover-center/types/handover-unit'
 import { mockDutyShift } from '@/mocks/patient-mock'
 import { admitFromEmergency, findHandoverPatientByEmergencyId } from '@/shared/api/handover-api'
 import { fetchPatientListPage } from '@/shared/api/patient-api'
+import CrisisStatusTag from '@/shared/ui/CrisisStatusTag.vue'
 import { usePermissionStore } from '@/stores/permission-store'
 
 type Tone = 'red' | 'orange' | 'blue' | 'gray' | 'green'
@@ -417,18 +418,16 @@ async function handleExport() {
             {{ patientTypeText(row) }}
           </template>
         </el-table-column>
-        <el-table-column label="身份状态" min-width="130">
-          <template #default="{ row }">
-            <span class="pill" :class="`pill--${identityMeta(row).tone}`">
-              {{ identityMeta(row).label }}
-            </span>
-          </template>
-        </el-table-column>
         <el-table-column label="阶段" width="96">
           <template #default="{ row }">
             <span class="pill pill--dot" :class="`pill--${stageMeta(row).tone}`">
               {{ stageMeta(row).label }}
             </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="危机状态" width="120">
+          <template #default="{ row }">
+            <CrisisStatusTag :level="row.crisisLevel" />
           </template>
         </el-table-column>
         <el-table-column label="当前登记单" min-width="160">
