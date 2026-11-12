@@ -194,10 +194,10 @@ onBeforeUnmount(() => {
       </div>
       <div class="page-head__actions">
         <el-button @click="router.push('/medical-quality/rules')">质控规则管理</el-button>
-        <el-button type="primary" @click="openCreate">
+        <!-- <el-button type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           新增标准
-        </el-button>
+        </el-button> -->
       </div>
     </header>
 

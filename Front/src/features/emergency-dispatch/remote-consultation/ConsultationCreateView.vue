@@ -59,8 +59,8 @@ const rules: FormRules<ConsultationForm> = {
   gender: [requiredSelect('请选择性别')],
   age: [requiredSelect('请输入年龄')],
   chiefComplaint: [requiredText('请输入主诉')],
-  targetHospitalName: [requiredText('请输入目标医院')],
-  targetDepartmentName: [requiredText('请输入目标科室')],
+  targetHospitalName: [requiredSelect('请选择目标医院')],
+  targetDepartmentName: [requiredSelect('请选择目标科室')],
 }
 
 const formRef = ref<FormInstance>()
@@ -88,6 +88,8 @@ const form = ref<ConsultationForm>({
   chiefComplaint: queryText('chiefComplaint'),
 })
 const doctorOptions = ref<ConsultationDoctor[]>([])
+/** 医生目录（全量加载一次）：目标医院/科室下拉选项的数据源 */
+const doctorDirectory = ref<ConsultationDoctor[]>([])
 const submitting = ref(false)
 
 /** 发起会诊时带入的来源：车辆 / 救治事件 / 患者，用于页面内核对与复用会诊。 */
@@ -112,8 +114,54 @@ const originHint = computed(() => {
 
 onMounted(() => {
   void loadDoctors()
+  void loadDoctorDirectory()
   void loadOrigin()
 })
+
+/** 全量加载医生目录，用于目标医院/科室下拉选项（接口就绪后可改为机构科室树接口）。 */
+async function loadDoctorDirectory() {
+  const page = await fetchConsultationDoctorsByName()
+  doctorDirectory.value = page.list
+}
+
+/** 目标医院选项：医生目录内按机构名去重 */
+const targetHospitalOptions = computed(() => {
+  const names = new Set<string>()
+  for (const doctor of doctorDirectory.value) {
+    if (doctor.orgName) {
+      names.add(doctor.orgName)
+    }
+  }
+  return [...names]
+})
+
+/** 目标科室选项：已选医院时仅取该院科室，未选时展示全部 */
+const targetDepartmentOptions = computed(() => {
+  const names = new Set<string>()
+  for (const doctor of doctorDirectory.value) {
+    if (!doctor.deptName) {
+      continue
+    }
+    if (form.value.targetHospitalName && doctor.orgName !== form.value.targetHospitalName) {
+      continue
+    }
+    names.add(doctor.deptName)
+  }
+  return [...names]
+})
+
+/** 切换目标医院后，原科室不属于该院时清空，避免出现目录外的孤儿值 */
+watch(
+  () => form.value.targetHospitalName,
+  () => {
+    if (
+      form.value.targetDepartmentName &&
+      !targetDepartmentOptions.value.includes(form.value.targetDepartmentName)
+    ) {
+      form.value.targetDepartmentName = ''
+    }
+  },
+)
 
 /** 表单目标医院/科室变化后重新拉可呼医生（级联过滤）。 */
 watch(
@@ -413,10 +461,36 @@ async function handleSubmit() {
             <el-input v-model="form.departmentName" readonly />
           </el-form-item>
           <el-form-item label="目标医院" prop="targetHospitalName">
-            <el-input v-model="form.targetHospitalName" placeholder="请输入目标医院" clearable />
+            <el-select
+              v-model="form.targetHospitalName"
+              class="consult-create__field"
+              placeholder="请选择目标医院"
+              clearable
+              filterable
+            >
+              <el-option
+                v-for="item in targetHospitalOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="目标科室" prop="targetDepartmentName">
-            <el-input v-model="form.targetDepartmentName" placeholder="请输入目标科室" clearable />
+            <el-select
+              v-model="form.targetDepartmentName"
+              class="consult-create__field"
+              placeholder="请选择目标科室"
+              clearable
+              filterable
+            >
+              <el-option
+                v-for="item in targetDepartmentOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="指定医生" prop="doctorName">
             <el-select v-model="form.doctorName" class="consult-create__field" placeholder="选填">

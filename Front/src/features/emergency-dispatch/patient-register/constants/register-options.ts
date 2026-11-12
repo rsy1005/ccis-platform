@@ -33,6 +33,17 @@ export const SYMPTOM_OPTIONS: string[] = [
   '无明显不适',
 ]
 
+/** 120 同步接入 · 接收科室选项（演示数据，接口就绪后改为按机构动态获取）。 */
+export const SYNC_DEPARTMENT_OPTIONS: string[] = [
+  '急诊科',
+  '重症医学科',
+  '心内科',
+  '呼吸内科',
+  '神经内科',
+  '普外科',
+  '骨科',
+]
+
 const optionalMobileRule: FormItemRule = {
   trigger: 'blur',
   validator: (_rule, value: string, callback) => {

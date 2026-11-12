@@ -1,5 +1,6 @@
 import type { PatientVitalSigns } from '@/features/emergency-dispatch/patient-detail/types/patient-detail'
 import type {
+  CrisisLevel,
   DutyShift,
   Gender,
   PatientRow,
@@ -211,6 +212,97 @@ const patientRows: PatientRow[] = [
   },
 ]
 
+/** 危机等级演示数据：每次请求在 Ⅰ~Ⅳ 级间随机分布 */
+const CRISIS_POOL: CrisisLevel[] = [1, 2, 3, 4]
+
+function randomCrisisLevel(): CrisisLevel {
+  return CRISIS_POOL[Math.floor(Math.random() * CRISIS_POOL.length)] ?? 4
+}
+
+/** 危机等级展示样例：Ⅰ~Ⅳ 级各一条固定行，置于正式演示数据之前 */
+const crisisDemoRows: PatientRow[] = [
+  {
+    id: 9001,
+    patientNo: 'P-DEMO-C1',
+    name: '危急示例·Ⅰ级',
+    gender: 'male',
+    age: 67,
+    phone: '13900000001',
+    organizationName: '市第一人民医院',
+    departmentName: '急诊抢救室',
+    bedNo: 'R01',
+    chiefComplaint: '心跳骤停复苏后',
+    relatedEventNo: null,
+    stage: 'treating',
+    createdAt: '2026-11-12T08:05:00',
+    crisisLevel: 1,
+    tempNo: null,
+    patientType: 'FORMAL',
+    identityStatus: 'FORMAL',
+    currentRegistration: null,
+  },
+  {
+    id: 9002,
+    patientNo: 'P-DEMO-C2',
+    name: '危急示例·Ⅱ级',
+    gender: 'female',
+    age: 54,
+    phone: '13900000002',
+    organizationName: '市第一人民医院',
+    departmentName: '急诊留观室',
+    bedNo: 'G12',
+    chiefComplaint: '多发伤，血压进行性下降',
+    relatedEventNo: null,
+    stage: 'received',
+    createdAt: '2026-11-12T08:32:00',
+    crisisLevel: 2,
+    tempNo: null,
+    patientType: 'FORMAL',
+    identityStatus: 'FORMAL',
+    currentRegistration: null,
+  },
+  {
+    id: 9003,
+    patientNo: 'P-DEMO-C3',
+    name: '危急示例·Ⅲ级',
+    gender: 'male',
+    age: 41,
+    phone: '13900000003',
+    organizationName: '市第一人民医院',
+    departmentName: '急诊诊室',
+    bedNo: null,
+    chiefComplaint: '右上腹疼痛 3 小时',
+    relatedEventNo: null,
+    stage: 'consulting',
+    createdAt: '2026-11-12T09:10:00',
+    crisisLevel: 3,
+    tempNo: null,
+    patientType: 'TEMP',
+    identityStatus: 'LINKED',
+    currentRegistration: null,
+  },
+  {
+    id: 9004,
+    patientNo: 'P-DEMO-C4',
+    name: '危急示例·Ⅳ级',
+    gender: 'female',
+    age: 26,
+    phone: '13900000004',
+    organizationName: '市第一人民医院',
+    departmentName: '急诊诊室',
+    bedNo: null,
+    chiefComplaint: '上呼吸道感染，低热',
+    relatedEventNo: null,
+    stage: 'pending',
+    createdAt: '2026-11-12T09:26:00',
+    crisisLevel: 4,
+    tempNo: null,
+    patientType: 'TEMP',
+    identityStatus: 'PENDING',
+    currentRegistration: null,
+  },
+]
+
 const dutyShift: DutyShift = {
   startAt: '08:00',
   endAt: '20:00',
@@ -293,7 +385,10 @@ export function createRegisteredPatient(input: RegisteredPatientInput): PatientR
 
 export async function mockPatientList() {
   await mockDelay(350)
-  return patientRows.map((row) => ({ ...row }))
+  return [
+    ...crisisDemoRows.map((row) => ({ ...row })),
+    ...patientRows.map((row) => ({ ...row, crisisLevel: randomCrisisLevel() })),
+  ]
 }
 
 export async function mockDutyShift() {

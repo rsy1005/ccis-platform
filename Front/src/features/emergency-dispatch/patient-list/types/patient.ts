@@ -3,6 +3,9 @@ export type Gender = 'male' | 'female' | 'unknown'
 export type PatientStage =
   'pending' | 'received' | 'treating' | 'consulting' | 'referring' | 'transporting' | 'discharged'
 
+/** 危机等级（演示字段）：1=Ⅰ级 危重 / 2=Ⅱ级 重度 / 3=Ⅲ级 中度 / 4=Ⅳ级 轻度 */
+export type CrisisLevel = 1 | 2 | 3 | 4
+
 export interface PatientRow {
   id: number
   patientNo: string
@@ -17,6 +20,8 @@ export interface PatientRow {
   relatedEventNo: string | null
   stage: PatientStage
   createdAt: string
+  /** 危机等级，演示数据可为空（未评估） */
+  crisisLevel?: CrisisLevel | null
   /** 以下为列表接口返回的字段，演示数据可为空 */
   tempNo?: string | null
   patientType?: PatientTypeCode
