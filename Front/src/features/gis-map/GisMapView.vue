@@ -101,7 +101,7 @@ usePolling(
       fetchWarningLedger(),
       fetchGrassrootsMonitor(),
       fetchScreenOverviewApi(),
-      fetchConsultationList().then((p) => p.list),
+      fetchConsultationList({ pageNum: 1, pageSize: 100, scope: 'ALL' }).then((p) => p.list),
       fetchDispatchScreen(),
     ])
     if (signal.aborted) {

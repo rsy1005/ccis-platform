@@ -27,6 +27,7 @@ import {
   consultationStatusTag,
   consultationStatusText,
 } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
+import { enterConsultationRoom } from '@/features/emergency-dispatch/remote-consultation/utils/consultation-room-entry'
 import {
   acceptConsultation,
   acceptConsultationHandover,
@@ -58,6 +59,8 @@ const router = useRouter()
 const consultations = ref<ConsultationListItem[]>([])
 const loading = ref(false)
 const actingId = ref<string | null>(null)
+/** 正在跳转会诊室的会诊 ID（入会链接现签 + 外部跳转） */
+const enteringId = ref<string | null>(null)
 const stats = ref<ConsultationStats | null>(null)
 const mineStats = ref<ConsultationStats | null>(null)
 
@@ -126,7 +129,7 @@ const handoverAcceptingId = ref<string | null>(null)
 const pickerVisible = ref(false)
 
 const detailVisible = ref(false)
-const detailId = ref<number | null>(null)
+const detailId = ref<string | null>(null)
 
 const editVisible = ref(false)
 const editItem = ref<ConsultationRequest | ConsultationListItem | null>(null)
@@ -172,8 +175,6 @@ async function loadConsultations() {
       query.source = sourceFilter.value as ConsultationSource
     }
     const page = await fetchConsultationList(query)
-    // eslint-disable-next-line no-console -- 临时联调：打印 §3.1 列表接口返回参数
-    console.log('[远程会诊 §3.1 列表响应]', { query, total: page.total, list: page.list })
     if (requestId !== listRequestId) {
       return
     }
@@ -244,6 +245,27 @@ function createdAtText(item: ConsultationListItem) {
   return formatDate(item.createdAt, 'MM-DD HH:mm')
 }
 
+/** 列表患者性别可为空（救护车未建档），空值统一展示「—」 */
+function genderText(item: ConsultationListItem) {
+  if (item.gender === 'FEMALE') {
+    return '女'
+  }
+  if (item.gender === 'MALE') {
+    return '男'
+  }
+  return '—'
+}
+
+/** 列表患者年龄可为空，空值统一展示「—」 */
+function ageText(item: ConsultationListItem) {
+  return item.age === null ? '—' : `${item.age} 岁`
+}
+
+/** 已结束 / 已取消的会诊室已关闭，入口文案改为只读查看 */
+function enterRoomLabel(item: ConsultationListItem) {
+  return item.status === 'FINISHED' || item.status === 'CANCELLED' ? '查看会诊' : '进入会诊室'
+}
+
 /** 状态语义（新旧枚举对照）：
  *  旧 PENDING（已指定医生，待开始）    → 新 ACCEPTED
  *  旧 WAITING_ACCEPT（未接单）        → 新 WAITING
@@ -309,8 +331,8 @@ async function handleAcceptConfirm() {
     acceptVisible.value = false
     ElMessage.success(`已接下会诊 ${item.consultNo}，正在进入会诊室`)
     await refreshAll()
-    // 接单成功后直接进入会诊室，与「开始会诊」一致的工作区入口
-    await router.push({ name: 'consultation-room', params: { id: result.id } })
+    // 接单成功后进入会诊室（workspace.joinUrl → join-link 补签后跳转）
+    await gotoRoom(result.id)
   } catch (error) {
     showActionError(error)
   } finally {
@@ -454,7 +476,7 @@ function handlePatientSelected(patient: PatientRow) {
 }
 
 function openDetail(item: ConsultationListItem) {
-  detailId.value = Number(item.id)
+  detailId.value = String(item.id)
   detailVisible.value = true
 }
 
@@ -599,7 +621,29 @@ async function handleCancel(item: ConsultationListItem) {
 }
 
 function enterRoom(item: ConsultationListItem) {
-  void router.push({ name: 'consultation-room', params: { id: String(item.id) } })
+  if (item.status === 'FINISHED' || item.status === 'CANCELLED') {
+    // 已结束 / 已取消：会诊室已关闭，进入主系统只读工作区
+    void router.push({ name: 'consultation-room', params: { id: String(item.id) } })
+    return
+  }
+  void gotoRoom(String(item.id))
+}
+
+/** 统一入会：解析 workspace.joinUrl，为 null 时 join-link 补签，再跳会诊室前端。 */
+async function gotoRoom(id: string) {
+  if (enteringId.value !== null) {
+    return
+  }
+  enteringId.value = id
+  try {
+    await enterConsultationRoom(id)
+  } catch (error) {
+    showActionError(error)
+    // 入会链接暂不可用时退回只读工作区，用户可在其中重试入会
+    await router.push({ name: 'consultation-room', params: { id } })
+  } finally {
+    enteringId.value = null
+  }
 }
 </script>
 
@@ -681,9 +725,9 @@ function enterRoom(item: ConsultationListItem) {
         >
           <header class="consultation-card__head">
             <h3 class="consultation-card__name">
-              {{ item.patientName }}
+              {{ item.patientName || '未录入' }}
               <span class="consultation-card__gender">
-                {{ item.gender === 'FEMALE' ? '女' : '男' }} · {{ item.age }} 岁
+                {{ genderText(item) }} · {{ ageText(item) }}
               </span>
             </h3>
             <div class="consultation-card__tags">
@@ -763,11 +807,20 @@ function enterRoom(item: ConsultationListItem) {
                 v-if="item.status === 'IN_PROGRESS'"
                 type="primary"
                 size="small"
+                :loading="enteringId === String(item.id)"
                 @click="enterRoom(item)"
               >
                 进入会诊室
               </el-button>
-              <el-button v-else link type="primary" @click="enterRoom(item)">进入会诊室</el-button>
+              <el-button
+                v-else
+                link
+                type="primary"
+                :loading="enteringId === String(item.id)"
+                @click="enterRoom(item)"
+              >
+                {{ enterRoomLabel(item) }}
+              </el-button>
             </template>
 
             <!-- 待会诊 tab 的动作 -->
@@ -775,7 +828,7 @@ function enterRoom(item: ConsultationListItem) {
               <el-button
                 type="primary"
                 size="small"
-                :loading="acceptingId === item.id"
+                :loading="acceptingId === String(item.id)"
                 @click="openAccept(item)"
               >
                 会诊
@@ -805,7 +858,7 @@ function enterRoom(item: ConsultationListItem) {
               <el-button
                 type="primary"
                 size="small"
-                :loading="handoverAcceptingId === item.id"
+                :loading="handoverAcceptingId === String(item.id)"
                 @click="handleAcceptHandover(item)"
               >
                 接受转交
@@ -822,7 +875,7 @@ function enterRoom(item: ConsultationListItem) {
                 v-if="canStart(item)"
                 type="primary"
                 size="small"
-                :loading="actingId === item.id"
+                :loading="actingId === String(item.id)"
                 @click="handleStart(item)"
               >
                 开始会诊
@@ -831,7 +884,7 @@ function enterRoom(item: ConsultationListItem) {
                 v-if="canFinish(item)"
                 type="success"
                 size="small"
-                :loading="actingId === item.id"
+                :loading="actingId === String(item.id)"
                 @click="handleFinish(item)"
               >
                 结束会诊
@@ -841,7 +894,7 @@ function enterRoom(item: ConsultationListItem) {
                 type="danger"
                 size="small"
                 plain
-                :loading="actingId === item.id"
+                :loading="actingId === String(item.id)"
                 @click="handleCancel(item)"
               >
                 取消会诊

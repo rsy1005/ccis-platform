@@ -7,7 +7,6 @@ import type {
   ConsultationListItem,
   ConsultationRequest,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
-import { Clock } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { requiredText } from '@/constants/validation'
 import { fetchConsultationDoctorsByName } from '@/shared/api/consultation-api'
@@ -195,16 +194,6 @@ async function handleSubmit() {
       </el-form-item>
       <el-form-item label="备注" prop="note">
         <el-input v-model="form.note" type="textarea" :rows="2" placeholder="如 请尽快会诊" />
-      </el-form-item>
-      <el-form-item label="预约时间" prop="appointmentTime">
-        <el-date-picker
-          v-model="form.appointmentTime"
-          class="consultation-create__field"
-          type="datetime"
-          placeholder="可选，不填立即会诊"
-          value-format="YYYY-MM-DDTHH:mm:ss"
-          :prefix-icon="Clock"
-        />
       </el-form-item>
     </el-form>
 

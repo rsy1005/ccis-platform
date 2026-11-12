@@ -10,7 +10,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  invite: []
   finish: []
 }>()
 
@@ -34,12 +33,11 @@ const visible = computed({
       <el-icon class="register-success__icon"><CircleCheckFilled /></el-icon>
       <p class="register-success__title">患者 {{ patientName }} 已登记</p>
       <p class="register-success__no">患者编号：{{ patientNo }}</p>
-      <p class="register-success__hint">可向患者或家属发送会诊邀请短信，进入院前远程会诊。</p>
+      <p class="register-success__hint">患者档案已保存，可返回患者列表继续处理或发起会诊。</p>
     </div>
 
     <template #footer>
-      <el-button @click="emit('finish')">返回患者列表</el-button>
-      <el-button type="primary" @click="emit('invite')">发送会诊邀请短信</el-button>
+      <el-button type="primary" @click="emit('finish')">返回患者列表</el-button>
     </template>
   </el-dialog>
 </template>

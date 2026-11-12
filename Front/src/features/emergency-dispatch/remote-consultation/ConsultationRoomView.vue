@@ -1,17 +1,24 @@
-<!-- 路由 /consultations/:id/room · 远程会诊工作区：视频画面 + 患者面板，支持过程意见、现签入会链接分享与结束会诊 -->
+<!-- 路由 /consultations/:id/room · 远程会诊工作区（兜底查看页）· 患者面板 + 参会人，入会统一跳会诊室前端 -->
 <script setup lang="ts">
 import type {
+  ConsultationDoctor,
   ConsultationRoomView,
   ConsultationStatus,
+  ConsultationWorkspacePermissions,
 } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
-import { ArrowLeft, Microphone, VideoCamera, WarningFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConsultationOpinionDrawer from '@/features/emergency-dispatch/remote-consultation/components/ConsultationOpinionDrawer.vue'
 import ConsultationRoomPanel from '@/features/emergency-dispatch/remote-consultation/components/ConsultationRoomPanel.vue'
 import { consultationRoomRoleLabel } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
 import {
+  enterConsultationRoom,
+  normalizeConsultationJoinUrl,
+} from '@/features/emergency-dispatch/remote-consultation/utils/consultation-room-entry'
+import {
+  fetchConsultationDoctors,
   fetchConsultationJoinUrl,
   fetchConsultationWorkspace,
   finishConsultation,
@@ -24,7 +31,7 @@ import {
 import { showActionError } from '@/utils/request'
 
 const STATUS_LABEL: Record<ConsultationStatus, string> = {
-  PENDING: '等待中',
+  PENDING: '待开始',
   WAITING_ACCEPT: '待会诊',
   ONGOING: '会诊中',
   FINISHED: '已结束',
@@ -48,37 +55,64 @@ const GRASSROOTS_BLOCK_REASON: Record<ConsultationStatus, string> = {
   CANCELED: '该会诊已取消，无法进入会诊工作区。',
 }
 
+const EMPTY_PERMISSIONS: ConsultationWorkspacePermissions = {
+  canAccept: false,
+  canStart: false,
+  canFinish: false,
+  canHandover: false,
+}
+
 const route = useRoute()
 const router = useRouter()
 const consultationId = computed(() => String(route.params.id))
 const isGrassroots = computed(() => route.name === 'grassroots-consultation-room')
 
 const detail = ref<ConsultationRoomView | null>(null)
-/** 入会链接为短时效，点击分享时现签，不做缓存 */
-const joinLinkLoading = ref(false)
+/** 01B §3.16 工作区权限：按钮按后端返回置灰，不再按 status 自行推断 */
+const permissions = ref<ConsultationWorkspacePermissions>({ ...EMPTY_PERMISSIONS })
 const blockedReason = ref('')
 const loading = ref(false)
+const entering = ref(false)
+const starting = ref(false)
 const finishing = ref(false)
-/** 会诊过程意见抽屉（与列表页同一套接口） */
 const opinionVisible = ref(false)
-const micOn = ref(true)
-const cameraOn = ref(false)
-const cameraError = ref('')
-const startingCamera = ref(false)
-const localVideoRef = ref<HTMLVideoElement | null>(null)
-let cameraStream: MediaStream | null = null
-/** 页面切换或卸载时使尚未返回的 getUserMedia 失效。 */
-let cameraRequestToken = 0
+
+// —— 邀请专家入会（01B §3.7：房主可指定 userId 签发 GUEST 链接，默认 30 分钟）——
+const inviteVisible = ref(false)
+const inviteLoading = ref(false)
+const inviteSubmitting = ref(false)
+const inviteDoctorId = ref('')
+const inviteDoctors = ref<ConsultationDoctor[]>([])
 
 const onlineCount = computed(
   () => detail.value?.roomParticipants.filter((p) => p.online).length ?? 0,
 )
 
+/** 会诊室入口是否可用：已结束 / 已取消不再签链接，只读查看。 */
+const canEnterRoom = computed(() => {
+  const status = detail.value?.status
+  return !isGrassroots.value && status !== 'FINISHED' && status !== 'CANCELED'
+})
+
+/** 结束按钮：远程会诊走 permissions，基层会诊（演示模块）按状态判断 */
+const canFinishRoom = computed(() =>
+  isGrassroots.value ? detail.value?.status === 'ONGOING' : permissions.value.canFinish,
+)
+
+const roomHint = computed(() => {
+  const status = detail.value?.status
+  if (status === 'FINISHED') {
+    return '会诊已结束，会诊室已关闭，仅可查看会诊记录。'
+  }
+  if (status === 'CANCELED') {
+    return '会诊已取消，会诊室已关闭，仅可查看会诊记录。'
+  }
+  return '音视频会诊在会诊室前端进行，点击「进入会诊室」后按 01B §4.4 现场签发入会链接。'
+})
+
 onMounted(() => {
   void load()
 })
-
-onBeforeUnmount(stopCamera)
 
 watch(
   () => route.fullPath,
@@ -91,7 +125,7 @@ async function load() {
   loading.value = true
   blockedReason.value = ''
   detail.value = null
-  stopCamera()
+  permissions.value = { ...EMPTY_PERMISSIONS }
   try {
     if (isGrassroots.value) {
       const room = await fetchGrassrootsConsultationRoom(consultationId.value)
@@ -101,23 +135,16 @@ async function load() {
         return
       }
       detail.value = room
-      void startCamera()
       return
     }
 
-    // 01B §3.16：工作区一次拿齐详情 + 房间 + 入会链接 + 权限
-    const workspace = await fetchConsultationWorkspace(Number(consultationId.value))
+    // 01B §3.16：工作区一次拿齐详情 + 房间 + 入会链接 + 权限；进入工作区不再自动开始会诊
+    const workspace = await fetchConsultationWorkspace(consultationId.value)
+    permissions.value = workspace.permissions
     if (!workspace.room) {
       throw new Error('会诊房间尚未创建，请稍后重试')
     }
-    let room = workspace.room
-    if (room.status === 'PENDING') {
-      // 01B §3.5：进入工作区即开始（已接单待开始 → 会诊中）
-      await startConsultation(String(consultationId.value))
-      room = { ...room, status: 'ONGOING', startedAt: new Date().toISOString() }
-    }
-    detail.value = room
-    void startCamera()
+    detail.value = workspace.room
   } catch (error) {
     blockedReason.value =
       error instanceof Error && error.message ? error.message : '无法进入该会诊工作区。'
@@ -138,95 +165,52 @@ function goBack() {
   router.back()
 }
 
-/** 调起前置摄像头，仅采集视频，不主动申请麦克风权限。 */
-async function startCamera() {
-  if (startingCamera.value || cameraStream) {
+/** 进入会诊室前端：主系统只负责跳转，不在本地渲染音视频。 */
+async function handleEnterRoom() {
+  if (entering.value) {
     return
   }
-  if (!window.isSecureContext) {
-    cameraError.value = '当前页面未使用 HTTPS，浏览器禁止调用摄像头，请通过 HTTPS 访问'
-    cameraOn.value = false
-    return
-  }
-  if (!navigator.mediaDevices?.getUserMedia) {
-    cameraError.value = '当前浏览器不支持调用摄像头'
-    cameraOn.value = false
-    return
-  }
-  startingCamera.value = true
-  cameraError.value = ''
-  const token = cameraRequestToken
+  entering.value = true
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user' },
-      audio: false,
-    })
-    if (token !== cameraRequestToken) {
-      stream.getTracks().forEach((track) => track.stop())
-      return
-    }
-    cameraStream = stream
-    cameraOn.value = true
-    await nextTick()
-    const video = localVideoRef.value
-    if (video) {
-      video.srcObject = stream
-      void video.play().catch(() => undefined)
-    }
-  } catch {
-    cameraError.value = '无法调用前置摄像头，请检查浏览器权限、设备或页面嵌入权限'
-    cameraOn.value = false
-    ElMessage.error(cameraError.value)
+    await enterConsultationRoom(consultationId.value)
+  } catch (error) {
+    showActionError(error)
   } finally {
-    if (token === cameraRequestToken) {
-      startingCamera.value = false
-    }
+    entering.value = false
   }
 }
 
-function stopCamera() {
-  cameraRequestToken += 1
-  cameraStream?.getTracks().forEach((track) => track.stop())
-  cameraStream = null
-  if (localVideoRef.value) {
-    localVideoRef.value.srcObject = null
-  }
-  cameraOn.value = false
-  startingCamera.value = false
-}
-
-async function toggleCamera() {
-  if (cameraOn.value) {
-    stopCamera()
+/** 01B §4.2：用户点「开始」才推进状态，不再进入工作区即自动开始。 */
+async function handleStart() {
+  if (starting.value) {
     return
   }
-  await startCamera()
+  starting.value = true
+  try {
+    await startConsultation(consultationId.value)
+    ElMessage.success('会诊已开始')
+    await load()
+  } catch (error) {
+    showActionError(error)
+  } finally {
+    starting.value = false
+  }
 }
 
 async function handleFinish() {
-  if (!detail.value || finishing.value) {
+  if (finishing.value) {
     return
   }
   finishing.value = true
   try {
     if (isGrassroots.value) {
       await finishGrassrootsConsultation(consultationId.value)
-      detail.value = {
-        ...detail.value,
-        status: 'FINISHED',
-        finishedAt: new Date().toISOString(),
-      }
     } else {
-      // 01B §3.6：结束会诊走专用动作接口
-      await finishConsultation(String(consultationId.value))
-      detail.value = {
-        ...detail.value,
-        status: 'FINISHED',
-        finishedAt: new Date().toISOString(),
-      }
+      // 01B §3.6：结束会诊走专用动作接口，时间字段以接口为准，前端不补值
+      await finishConsultation(consultationId.value)
     }
     ElMessage.success('会诊已结束')
-    setTimeout(() => router.back(), 600)
+    await load()
   } catch (error) {
     showActionError(error)
   } finally {
@@ -234,32 +218,41 @@ async function handleFinish() {
   }
 }
 
-async function writeJoinUrl(url: string, expireAt?: string) {
+async function openInvite() {
+  inviteVisible.value = true
+  inviteDoctorId.value = ''
+  inviteLoading.value = true
   try {
-    await navigator.clipboard.writeText(url)
-    ElMessage.success(expireAt ? `入会链接已复制，有效期至 ${expireAt}` : '入会链接已复制')
-  } catch {
-    ElMessage.info(url)
+    const page = await fetchConsultationDoctors({ pageNum: 1, pageSize: 50 })
+    inviteDoctors.value = page.list
+  } catch (error) {
+    inviteDoctors.value = []
+    showActionError(error)
+  } finally {
+    inviteLoading.value = false
   }
 }
 
-/** 分享入会链接：01B §3.7 现场签一次短时效链接，过期需重新点击。 */
-async function copyJoinUrl() {
-  if (joinLinkLoading.value) {
+async function submitInvite() {
+  if (!inviteDoctorId.value) {
+    ElMessage.warning('请选择要邀请的专家')
     return
   }
-  joinLinkLoading.value = true
+  inviteSubmitting.value = true
   try {
-    if (isGrassroots.value) {
-      await writeJoinUrl(`${location.origin}${route.fullPath}`)
-      return
+    const link = await fetchConsultationJoinUrl(consultationId.value, inviteDoctorId.value)
+    const joinUrl = normalizeConsultationJoinUrl(link.joinUrl)
+    try {
+      await navigator.clipboard.writeText(joinUrl)
+      ElMessage.success(`受邀专家入会链接已复制，有效期至 ${link.expireAt}`)
+    } catch {
+      ElMessage.info(joinUrl)
     }
-    const link = await fetchConsultationJoinUrl(consultationId.value)
-    await writeJoinUrl(link.joinUrl, link.expireAt)
+    inviteVisible.value = false
   } catch (error) {
     showActionError(error)
   } finally {
-    joinLinkLoading.value = false
+    inviteSubmitting.value = false
   }
 }
 </script>
@@ -280,11 +273,24 @@ async function copyJoinUrl() {
         <span class="room__online">{{ onlineCount }} 人在线</span>
         <div class="room__bar-actions">
           <el-button size="small" @click="opinionVisible = true">过程意见</el-button>
-          <el-button size="small" :loading="joinLinkLoading" @click="copyJoinUrl">
-            分享入会链接
+          <el-button
+            v-if="!isGrassroots && canEnterRoom"
+            size="small"
+            @click="openInvite"
+          >
+            邀请专家入会
           </el-button>
           <el-button
-            v-if="detail.status !== 'FINISHED'"
+            v-if="permissions.canStart"
+            size="small"
+            type="primary"
+            :loading="starting"
+            @click="handleStart"
+          >
+            开始会诊
+          </el-button>
+          <el-button
+            v-if="canFinishRoom"
             size="small"
             type="danger"
             :loading="finishing"
@@ -296,56 +302,39 @@ async function copyJoinUrl() {
       </header>
 
       <div class="room__body">
-        <div class="room__video-area">
-          <div class="room__video-grid">
-            <div class="room__cell room__cell--self">
-              <video
-                v-show="cameraOn"
-                ref="localVideoRef"
-                class="room__local-video"
-                autoplay
-                playsinline
-                muted
-              />
-              <div v-if="!cameraOn" class="room__local-fallback">
-                <span class="room__avatar">我</span>
-                <span class="room__cell-name">{{ cameraError || '摄像头已关闭' }}</span>
-              </div>
-              <span class="room__role">本地画面</span>
-            </div>
-            <div
-              v-for="p in detail.roomParticipants"
-              :key="p.id"
-              class="room__cell"
-              :class="{ 'is-speaking': p.speaking }"
-            >
-              <span class="room__avatar">{{ p.name.slice(0, 1) }}</span>
-              <span class="room__cell-name">{{ p.name }}</span>
-              <span v-if="p.speaking" class="room__speaking">发言中</span>
-              <span class="room__role">{{ consultationRoomRoleLabel(p.role) }}</span>
-            </div>
+        <div class="room__stage">
+          <div class="room__stage-head">
+            <h2 class="room__stage-title">会诊室</h2>
+            <el-tag :type="detail.rtcStatus === 'ONLINE' ? 'success' : 'info'" size="small">
+              {{ detail.rtcStatus === 'ONLINE' ? '音视频已连接' : '音视频未连接' }}
+            </el-tag>
           </div>
+          <p class="room__stage-desc">{{ roomHint }}</p>
+          <el-button
+            v-if="canEnterRoom"
+            type="primary"
+            size="large"
+            :loading="entering"
+            @click="handleEnterRoom"
+          >
+            进入会诊室
+          </el-button>
 
-          <div class="room__controls">
-            <button
-              type="button"
-              class="room__ctrl"
-              :class="{ 'is-off': !micOn }"
-              @click="micOn = !micOn"
-            >
-              <el-icon><Microphone /></el-icon>
-              {{ micOn ? '麦克风' : '已静音' }}
-            </button>
-            <button
-              type="button"
-              class="room__ctrl"
-              :class="{ 'is-off': !cameraOn }"
-              :disabled="startingCamera"
-              @click="toggleCamera"
-            >
-              <el-icon><VideoCamera /></el-icon>
-              {{ startingCamera ? '正在开启' : cameraOn ? '摄像头' : '已关闭' }}
-            </button>
+          <div class="room__participants">
+            <div v-for="p in detail.roomParticipants" :key="p.id" class="room__participant">
+              <span class="room__avatar">{{ p.name.slice(0, 1) }}</span>
+              <span class="room__participant-name">{{ p.name }}</span>
+              <span class="room__participant-dept">{{ p.departmentName }}</span>
+              <span class="room__role">{{ consultationRoomRoleLabel(p.role) }}</span>
+              <span class="room__participant-status">
+                {{ p.online ? '在线' : '待加入' }}
+              </span>
+            </div>
+            <el-empty
+              v-if="detail.roomParticipants.length === 0"
+              description="暂无参会人员"
+              :image-size="64"
+            />
           </div>
         </div>
 
@@ -361,6 +350,37 @@ async function copyJoinUrl() {
     </div>
 
     <ConsultationOpinionDrawer v-model="opinionVisible" :consultation="detail" />
+
+    <!-- 邀请专家：01B §3.7 指定 userId 签发 GUEST 链接（30 分钟），与「我自己入会」区分 -->
+    <el-dialog v-model="inviteVisible" title="邀请专家入会" width="460px">
+      <el-form label-width="90px">
+        <el-form-item label="受邀专家" required>
+          <el-select
+            v-model="inviteDoctorId"
+            v-loading="inviteLoading"
+            class="room__invite-select"
+            placeholder="选择专家"
+            filterable
+          >
+            <el-option
+              v-for="doctor in inviteDoctors"
+              :key="doctor.userId"
+              :label="`${doctor.name}${doctor.deptName ? ` · ${doctor.deptName}` : ''}`"
+              :value="doctor.userId"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p class="room__invite-hint">
+        将生成受邀专家专用的 30 分钟入会链接，请通过站内消息发送给对方。
+      </p>
+      <template #footer>
+        <el-button @click="inviteVisible = false">取消</el-button>
+        <el-button type="primary" :loading="inviteSubmitting" @click="submitInvite">
+          生成并复制链接
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -396,11 +416,7 @@ async function copyJoinUrl() {
   color: var(--color-text);
 }
 
-.room__patient {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-}
-
+.room__patient,
 .room__online {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
@@ -420,135 +436,99 @@ async function copyJoinUrl() {
   grid-template-columns: minmax(0, 1fr) 340px;
 }
 
-.room__video-area {
-  position: relative;
+.room__stage {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: var(--spacing-md);
   min-height: 420px;
-  overflow: hidden;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+  padding: var(--spacing-xl);
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border);
   border-radius: var(--border-radius-lg);
 }
 
-.room__video-grid {
-  display: grid;
-  gap: 14px;
-  width: 100%;
-  max-width: 720px;
-  padding: 24px;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-}
-
-.room__cell {
-  position: relative;
+.room__stage-head {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  aspect-ratio: 16 / 10;
-  background: rgba(2, 8, 24, 0.6);
-  border: 1px solid rgba(103, 232, 249, 0.3);
-  border-radius: 8px;
-
-  &.is-speaking {
-    border-color: #26d7ff;
-    box-shadow: 0 0 12px rgba(38, 215, 255, 0.35);
-  }
+  gap: var(--spacing-sm);
 }
 
-.room__cell--self {
-  overflow: hidden;
-  border-color: rgba(38, 215, 255, 0.55);
+.room__stage-title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-text);
 }
 
-.room__local-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: #000;
-  transform: scaleX(-1);
-}
-
-.room__local-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+.room__stage-desc {
+  max-width: 520px;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
   text-align: center;
+}
+
+.room__participants {
+  display: grid;
+  width: 100%;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.room__participant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--color-bg-muted);
+  border-radius: var(--border-radius-sm);
 }
 
 .room__avatar {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
-  font-size: 22px;
-  color: #e6f1ff;
-  background: rgba(38, 215, 255, 0.18);
+  width: 32px;
+  height: 32px;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
   border-radius: 50%;
 }
 
-.room__cell-name {
-  font-size: 13px;
-  color: #f0f9ff;
+.room__participant-name {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
 }
 
-.room__speaking {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 2px 8px;
-  font-size: 11px;
-  color: #fff;
-  background: var(--color-success);
-  border-radius: 4px;
+.room__participant-dept {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .room__role {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 2px 8px;
-  font-size: 11px;
-  color: #cfe3f7;
-  background: rgba(2, 8, 24, 0.6);
-  border-radius: 4px;
-}
-
-.room__controls {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  padding: 12px;
-  background: linear-gradient(180deg, rgba(2, 8, 24, 0), rgba(2, 8, 24, 0.7));
-}
-
-.room__ctrl {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  font-size: 13px;
-  color: #e6f1ff;
-  cursor: pointer;
-  background: rgba(2, 8, 24, 0.6);
-  border: 1px solid rgba(103, 232, 249, 0.35);
+  flex: none;
+  padding: 1px 8px;
+  font-size: var(--font-size-xs);
+  color: var(--color-secondary);
+  background: var(--color-primary-soft);
   border-radius: 999px;
+}
 
-  &.is-off {
-    color: #94a3b8;
-    border-color: rgba(148, 163, 184, 0.4);
-  }
+.room__participant-status {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-success);
 }
 
 .room__blocked {
@@ -578,6 +558,17 @@ async function copyJoinUrl() {
   max-width: 460px;
   margin: 0;
   font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.room__invite-select {
+  width: 100%;
+}
+
+.room__invite-hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
   line-height: 1.6;
   color: var(--color-text-secondary);
 }

@@ -41,7 +41,6 @@ import {
   mockAcceptHandoverResult,
   mockAddParticipantItem,
   mockCancelConsultationResult,
-  mockConsultationByVehicle,
   mockConsultationDetail,
   mockConsultationDoctors,
   mockConsultationHandovers,
@@ -163,19 +162,6 @@ export function createQuickConsultation(
   return mockCreateQuickConsultation(payload)
 }
 
-/**
- * 车辆 / 急救事件已发起的会诊 · 有则直接进入同一条会诊（接口文档 3.1 幂等关联）。
- *
- * 返回旧类型 ConsultationRequest（详情接口 3.2 结构），供 ConsultationCreateView.vue
- * 在车辆发起时判断是否已有进行中会诊并跳转进入。
- */
-export function fetchConsultationByVehicle(
-  vehicleId: number | null,
-  eventId: number | null,
-): Promise<ConsultationRequest | null> {
-  return mockConsultationByVehicle(vehicleId, eventId)
-}
-
 /** 01B §3.3 详情原始响应 → 页面沿用的扁平详情结构（患者字段由 patient 嵌套展开） */
 function adaptConsultationDetail(dto: ConsultationDetailDto): ConsultationRequest {
   const status: ConsultationRequest['status'] =
@@ -282,24 +268,16 @@ function adaptWorkspaceDto(dto: ConsultationWorkspaceDto): ConsultationWorkspace
     | 'member',
   }))
   const roomMedia = dto.room
+  // 患者面板与体征由会诊室提供，主系统无数据源时一律 null，页面展示「—」，禁止伪造 0 值
   const roomDetail: ConsultationRoomDetail = {
     ...detail,
-    bedNo: '',
-    visitNo: '',
-    admissionDiagnosis: '',
-    allergyNote: '',
-    riskLevel: 'low',
-    keyPoints: '',
-    vitals: {
-      heartRate: 0,
-      systolicPressure: 0,
-      diastolicPressure: 0,
-      oxygenSaturation: 0,
-      respiratoryRate: 0,
-      temperature: 0,
-      collectedAt: '',
-      deviceOnline: false,
-    },
+    bedNo: null,
+    visitNo: null,
+    admissionDiagnosis: null,
+    allergyNote: null,
+    riskLevel: null,
+    keyPoints: null,
+    vitals: null,
     roomParticipants,
     rtcStatus: roomMedia?.rtcStatus === 'CONNECTED' ? 'ONLINE' : 'OFFLINE',
   }
@@ -330,10 +308,7 @@ function adaptWorkspaceDto(dto: ConsultationWorkspaceDto): ConsultationWorkspace
     canAccept: false,
     canStart: false,
     canFinish: false,
-    canCancel: false,
     canHandover: false,
-    canAddParticipant: false,
-    canRecordOpinion: false,
   }
   return {
     detail,
@@ -405,7 +380,7 @@ export function fetchConsultationJoinUrl(
 
 /** 过程意见 · GET /consultations/{id}/opinions（01B §3.9） */
 export function fetchConsultationOpinions(
-  consultationId: number,
+  consultationId: string | number,
   query: { pageNum?: number; pageSize?: number } = {},
 ): Promise<PageData<ConsultationOpinion>> {
   if (!isMockEnabled()) {
@@ -415,7 +390,7 @@ export function fetchConsultationOpinions(
     )
   }
   return mockConsultationOpinions({
-    consultationId,
+    consultationId: Number(consultationId),
     pageNum: query.pageNum ?? 1,
     pageSize: query.pageSize ?? 20,
   })
@@ -423,7 +398,7 @@ export function fetchConsultationOpinions(
 
 /** 提交过程意见 · POST /consultations/{id}/opinions（01B §3.9） */
 export function submitConsultationOpinion(
-  consultationId: number,
+  consultationId: string | number,
   content: string,
 ): Promise<ConsultationOpinion> {
   if (!isMockEnabled()) {
@@ -431,7 +406,7 @@ export function submitConsultationOpinion(
       content,
     })
   }
-  return mockSubmitOpinion(consultationId, { content })
+  return mockSubmitOpinion(Number(consultationId), { content })
 }
 
 /** 修改会诊单 · PUT /api/v1/consultations/{id}（01B §3.4，version 必填） */
@@ -494,7 +469,7 @@ export function cancelConsultation(id: string): Promise<ConsultationActionResult
 
 /** 参与人列表 · GET /api/v1/consultations/{id}/participants（01B §3.8） */
 export function fetchConsultationParticipants(
-  id: number,
+  id: string | number,
   query: ConsultationParticipantQuery = {},
 ): Promise<PageData<ConsultationParticipantItem>> {
   if (!isMockEnabled()) {
@@ -503,18 +478,18 @@ export function fetchConsultationParticipants(
       { params: query },
     )
   }
-  return mockConsultationParticipants(id, query)
+  return mockConsultationParticipants(Number(id), query)
 }
 
 /** 追加参与人 · POST /api/v1/consultations/{id}/participants（01B §3.8） */
 export function addConsultationParticipant(
-  id: number,
+  id: string | number,
   payload: ConsultationAddParticipantPayload,
 ): Promise<ConsultationParticipantItem> {
   if (!isMockEnabled()) {
     return httpPost<ConsultationParticipantItem>(`/v1/consultations/${id}/participants`, payload)
   }
-  return mockAddParticipantItem(id, payload)
+  return mockAddParticipantItem(Number(id), payload)
 }
 
 /** 转交记录 · GET /api/v1/consultations/{id}/handovers（01B §3.13） */

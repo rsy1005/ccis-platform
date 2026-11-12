@@ -1679,7 +1679,6 @@ export async function mockConsultationWorkspace(id: number): Promise<Consultatio
     pageSize: 50,
   })
   const assignment = buildAssignment(detail)
-  const active = detail.status !== 'FINISHED' && detail.status !== 'CANCELED'
   return {
     detail,
     assignment,
@@ -1691,10 +1690,7 @@ export async function mockConsultationWorkspace(id: number): Promise<Consultatio
       canAccept: detail.status === 'WAITING_ACCEPT' && assignment.status === 'PENDING',
       canStart: detail.status === 'PENDING',
       canFinish: detail.status === 'ONGOING',
-      canCancel: detail.status === 'PENDING' || detail.status === 'WAITING_ACCEPT',
       canHandover: assignment.status === 'ACCEPTED' && detail.status === 'PENDING',
-      canAddParticipant: active,
-      canRecordOpinion: active,
     },
   }
 }

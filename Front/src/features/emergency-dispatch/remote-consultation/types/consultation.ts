@@ -176,15 +176,20 @@ export interface ConsultationRoomParticipant extends ConsultationParticipant {
   role: 'host' | 'initiator' | 'member'
 }
 
-/** 会诊房间详情：会诊单 + 患者临床信息 + 实时监护 + 参会状态 */
+/**
+ * 会诊房间详情：会诊单 + 患者临床信息 + 实时监护 + 参会状态。
+ *
+ * 患者面板与体征由会诊室提供，主系统只读回显；无数据源时字段为 null，
+ * 页面统一展示「—」，禁止用 0 值或默认风险等级冒充真实体征（01B §4.7）。
+ */
 export interface ConsultationRoomDetail extends ConsultationRequest {
-  bedNo: string
-  visitNo: string
-  admissionDiagnosis: string
-  allergyNote: string
-  riskLevel: 'high' | 'medium' | 'low'
-  keyPoints: string
-  vitals: ConsultationRoomVitals
+  bedNo: string | null
+  visitNo: string | null
+  admissionDiagnosis: string | null
+  allergyNote: string | null
+  riskLevel: 'high' | 'medium' | 'low' | null
+  keyPoints: string | null
+  vitals: ConsultationRoomVitals | null
   roomParticipants: ConsultationRoomParticipant[]
 }
 
@@ -255,14 +260,14 @@ export interface ConsultationListItem {
   source: ConsultationSource
   /** 患者 ID */
   patientId: string | null
-  /** 患者编号（01B 列表必返） */
-  patientNo: string
-  /** 患者姓名 */
-  patientName: string
-  /** 性别（01B 枚举大写 MALE / FEMALE） */
-  gender: 'MALE' | 'FEMALE'
-  /** 年龄 */
-  age: number
+  /** 患者编号（01B 列表必返；临时身份可能为 null） */
+  patientNo: string | null
+  /** 患者姓名（救护车未建档时可为 null） */
+  patientName: string | null
+  /** 性别（01B 枚举大写 MALE / FEMALE；未建档时可为 null） */
+  gender: 'MALE' | 'FEMALE' | null
+  /** 年龄（未建档时可为 null） */
+  age: number | null
   /** 申请人姓名 */
   applicantName: string
   /** 指定会诊医生，未指定为 null（01B 列表字段 targetDoctorName） */
@@ -531,15 +536,12 @@ export interface ConsultationDoctorQuery {
   pageSize?: number
 }
 
-/** 工作区权限（01B §3.16） */
+/** 工作区权限（01B §3.16，后端实际只返回这四个字段） */
 export interface ConsultationWorkspacePermissions {
   canAccept: boolean
   canStart: boolean
   canFinish: boolean
-  canCancel: boolean
   canHandover: boolean
-  canAddParticipant: boolean
-  canRecordOpinion: boolean
 }
 
 /** 会诊工作区 · GET /consultations/{id}/workspace（前端组件期望结构，由 adaptWorkspaceDto 从 3.16 适配而来） */

@@ -14,7 +14,7 @@ import { showActionError } from '@/utils/request'
 interface OpinionConsultationRef {
   id: number | string
   status?: string
-  patientName?: string
+  patientName?: string | null
   consultationNo?: string
   consultNo?: string
 }
@@ -69,7 +69,7 @@ async function load() {
   }
   loading.value = true
   try {
-    const result = await fetchConsultationOpinions(Number(consultation.id), {
+    const result = await fetchConsultationOpinions(consultation.id, {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     })
@@ -94,7 +94,7 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    await submitConsultationOpinion(Number(props.consultation.id), content.value)
+    await submitConsultationOpinion(props.consultation.id, content.value)
     content.value = ''
     resetPage()
     await load()
@@ -154,7 +154,7 @@ function timeText(value: string) {
           v-model="content"
           type="textarea"
           :rows="3"
-          maxlength="500"
+          maxlength="2000"
           show-word-limit
           :disabled="!canSubmit"
           placeholder="填写会诊过程意见"

@@ -4,10 +4,12 @@ import type {
   RealtimeVehicle,
   VehicleDevice,
 } from '@/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch'
+import type { VehicleConsultationStatus } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { VideoCamera } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import { fetchVehicleDevices } from '@/features/emergency-dispatch/realtime-dispatch/api/vehicle-devices-api'
+import { fetchVehicleConsultationStatus } from '@/shared/api/consultation-api'
 import { fetchEventTreatmentPlan } from '@/shared/api/event-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
@@ -43,6 +45,26 @@ const dialogTitle = computed(() =>
 
 const crewText = computed(() => props.vehicle?.crewNames.join(' / ') || '—')
 
+/** 车辆维度会诊状态（01B §3.12）：无进行中会诊时各字段为 null */
+const consultStatus = ref<VehicleConsultationStatus | null>(null)
+const consultLoading = ref(false)
+
+/** 5G 远程会诊面板展示口径：无进行中会诊时统一「—」 */
+const consultStateText = computed(() => {
+  if (!consultStatus.value?.consultationId) {
+    return '未发起'
+  }
+  return consultStatus.value.rtcStatus === 'CONNECTED' ? '进行中' : '已创建'
+})
+
+const consultParticipantsText = computed(() => {
+  const list = consultStatus.value?.participants ?? []
+  if (list.length === 0) {
+    return '—'
+  }
+  return list.map((item) => (item.online ? `${item.name}（在线）` : item.name)).join('、')
+})
+
 const expanded = reactive({
   score: true,
   plan: true,
@@ -65,8 +87,10 @@ watch(
     devices.value = []
     treatmentPlans.value = []
     planFailed.value = false
+    consultStatus.value = null
     planEventId.value = props.vehicle.eventId
     void loadDevices()
+    void loadConsultStatus()
     if (expanded.plan) {
       void loadPlan()
     }
@@ -89,6 +113,21 @@ async function loadDevices() {
   } catch (error) {
     devices.value = []
     showActionError(error)
+  }
+}
+
+/** 01B §3.12：车辆维度会诊状态与在线参与人，无进行中会诊时字段为 null */
+async function loadConsultStatus() {
+  if (!props.vehicle) {
+    return
+  }
+  consultLoading.value = true
+  try {
+    consultStatus.value = await fetchVehicleConsultationStatus(String(props.vehicle.id))
+  } catch {
+    consultStatus.value = null
+  } finally {
+    consultLoading.value = false
   }
 }
 
@@ -298,25 +337,25 @@ function handleConsult() {
             <span class="video-panel__signal">NO SIGNAL</span>
           </section>
 
-          <section class="consult-panel">
+          <section v-loading="consultLoading" class="consult-panel">
             <h3 class="consult-panel__title">5G 远程会诊</h3>
             <dl class="consult-panel__list">
               <div class="info-row">
                 <dt>会议状态</dt>
-                <dd>未连接</dd>
+                <dd>{{ consultStateText }}</dd>
               </div>
               <div class="info-row">
                 <dt>会议号</dt>
-                <dd>—</dd>
+                <dd>{{ consultStatus?.consultNo || '—' }}</dd>
               </div>
               <div class="info-row">
                 <dt>参与方</dt>
-                <dd>—</dd>
+                <dd>{{ consultParticipantsText }}</dd>
               </div>
             </dl>
             <el-button class="consult-panel__button" @click="handleConsult">
               <el-icon><VideoCamera /></el-icon>
-              发起会诊
+              {{ consultStatus?.consultationId ? '进入会诊' : '发起会诊' }}
             </el-button>
           </section>
         </div>

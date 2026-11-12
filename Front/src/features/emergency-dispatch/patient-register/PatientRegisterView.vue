@@ -9,7 +9,6 @@ import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
-import ConsultationInviteDialog from '@/features/emergency-dispatch/patient-register/components/ConsultationInviteDialog.vue'
 import IdScanDialog from '@/features/emergency-dispatch/patient-register/components/IdScanDialog.vue'
 import MockOfflineSwitch from '@/features/emergency-dispatch/patient-register/components/MockOfflineSwitch.vue'
 import PatientVitalSignsForm from '@/features/emergency-dispatch/patient-register/components/PatientVitalSignsForm.vue'
@@ -44,7 +43,6 @@ const formChannel = ref<RegisterChannel>(route.hash === CHANNEL_HASH.sync ? 'syn
 const activeChannel = computed(() => swapChannel(formChannel.value))
 const createVisible = ref(false)
 const successVisible = ref(false)
-const inviteVisible = ref(false)
 const idScanVisible = ref(false)
 const registerResult = ref<RegisterResult | null>(null)
 
@@ -148,16 +146,7 @@ function handleEventCreated() {
   ElMessage.success('新增急救事件成功（演示）')
 }
 
-function handleInvite() {
-  successVisible.value = false
-  inviteVisible.value = true
-}
-
 function handleFinish() {
-  void router.push({ name: 'patients' })
-}
-
-function handleInviteClosed() {
   void router.push({ name: 'patients' })
 }
 
@@ -441,21 +430,12 @@ function handleCancel() {
     <EventCreateDialog v-model="createVisible" @created="handleEventCreated" />
     <!-- 证件识别：侧边栏「证件识别」触发，识别结果回填到当前登记表单 -->
     <IdScanDialog v-model="idScanVisible" @finished="handleIdScanned" />
-    <!-- 登记成功：登记接口返回后弹出，展示患者姓名/编号，可继续发起会诊邀请或完成退出 -->
+    <!-- 登记成功：登记接口返回后弹出，展示患者姓名/编号，确认后返回患者列表 -->
     <RegisterSuccessDialog
       v-model="successVisible"
       :patient-name="registerResult?.name ?? ''"
       :patient-no="registerResult?.patientNo ?? ''"
-      @invite="handleInvite"
       @finish="handleFinish"
-    />
-    <!-- 会诊邀请：登记成功弹窗点「邀请会诊」后进入，默认带入登记时的联系电话，关闭即返回患者列表 -->
-    <ConsultationInviteDialog
-      v-model="inviteVisible"
-      :patient-name="registerResult?.name ?? ''"
-      :patient-no="registerResult?.patientNo ?? ''"
-      :default-phone="form.phone"
-      @closed="handleInviteClosed"
     />
   </section>
 </template>

@@ -8,16 +8,16 @@ import type {
 import type { PatientRow } from '@/features/emergency-dispatch/patient-list/types/patient'
 import type { ConsultationCreateSource, ConsultationDoctor, ConsultationQuickCreateResult } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import type { ConsultationForm } from '@/shared/api/consultation-api'
-import { ArrowLeft, Clock } from '@element-plus/icons-vue'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { requiredSelect, requiredText } from '@/constants/validation'
+import { openConsultationRoomUrl } from '@/features/emergency-dispatch/remote-consultation/utils/consultation-room-entry'
 import { fetchAmbulanceDetail } from '@/shared/api/ambulance-api'
 import {
   createConsultation,
-  fetchConsultationByVehicle,
-  fetchConsultationDoctorsByName,
+  fetchConsultationDoctors,
 } from '@/shared/api/consultation-api'
 import { fetchEventDetail } from '@/shared/api/event-api'
 import { fetchPatientByEventNo, fetchPatientById } from '@/shared/api/patient-api'
@@ -60,8 +60,6 @@ const rules: FormRules<ConsultationForm> = {
   gender: [requiredSelect('请选择性别')],
   age: [requiredSelect('请输入年龄')],
   chiefComplaint: [requiredText('请输入主诉')],
-  targetHospitalName: [requiredSelect('请选择目标医院')],
-  targetDepartmentName: [requiredSelect('请选择目标科室')],
 }
 
 const formRef = ref<FormInstance>()
@@ -95,6 +93,9 @@ const doctorOptions = ref<ConsultationDoctor[]>([])
 /** 医生目录（全量加载一次）：目标医院/科室下拉选项的数据源 */
 const doctorDirectory = ref<ConsultationDoctor[]>([])
 const submitting = ref(false)
+/** 目标机构 / 科室 ID：下拉直接持有 ID，避免提交时按名称反查丢失（FE-02） */
+const targetOrgId = ref('')
+const targetDeptId = ref('')
 
 /** 发起会诊时带入的来源：车辆 / 救治事件 / 患者，用于页面内核对与复用会诊。 */
 const originVehicleId = queryNumber('vehicleId')
@@ -127,63 +128,61 @@ onMounted(() => {
 
 /** 全量加载医生目录，用于目标医院/科室下拉选项（接口就绪后可改为机构科室树接口）。 */
 async function loadDoctorDirectory() {
-  const page = await fetchConsultationDoctorsByName()
+  const page = await fetchConsultationDoctors({ pageNum: 1, pageSize: 100 })
   doctorDirectory.value = page.list
 }
 
-/** 目标医院选项：医生目录内按机构名去重 */
+/** 目标医院选项：医生目录内按机构 ID 去重，value 直接是 orgId */
 const targetHospitalOptions = computed(() => {
-  const names = new Set<string>()
+  const map = new Map<string, string>()
   for (const doctor of doctorDirectory.value) {
-    if (doctor.orgName) {
-      names.add(doctor.orgName)
+    if (doctor.orgId && doctor.orgName && !map.has(doctor.orgId)) {
+      map.set(doctor.orgId, doctor.orgName)
     }
   }
-  return [...names]
+  return [...map].map(([value, label]) => ({ value, label }))
 })
 
-/** 目标科室选项：已选医院时仅取该院科室，未选时展示全部 */
+/** 目标科室选项：已选医院时仅取该院科室，value 直接是 deptId */
 const targetDepartmentOptions = computed(() => {
-  const names = new Set<string>()
+  const map = new Map<string, string>()
   for (const doctor of doctorDirectory.value) {
-    if (!doctor.deptName) {
+    if (!doctor.deptId || !doctor.deptName) {
       continue
     }
-    if (form.value.targetHospitalName && doctor.orgName !== form.value.targetHospitalName) {
+    if (targetOrgId.value && doctor.orgId !== targetOrgId.value) {
       continue
     }
-    names.add(doctor.deptName)
+    if (!map.has(doctor.deptId)) {
+      map.set(doctor.deptId, doctor.deptName)
+    }
   }
-  return [...names]
+  return [...map].map(([value, label]) => ({ value, label }))
 })
 
 /** 切换目标医院后，原科室不属于该院时清空，避免出现目录外的孤儿值 */
-watch(
-  () => form.value.targetHospitalName,
-  () => {
-    if (
-      form.value.targetDepartmentName &&
-      !targetDepartmentOptions.value.includes(form.value.targetDepartmentName)
-    ) {
-      form.value.targetDepartmentName = ''
-    }
-  },
-)
+watch(targetOrgId, () => {
+  if (
+    targetDeptId.value &&
+    !targetDepartmentOptions.value.some((option) => option.value === targetDeptId.value)
+  ) {
+    targetDeptId.value = ''
+  }
+  void loadDoctors()
+})
 
-/** 表单目标医院/科室变化后重新拉可呼医生（级联过滤）。 */
-watch(
-  () => [form.value.targetHospitalName, form.value.targetDepartmentName],
-  () => {
-    void loadDoctors()
-  },
-)
+/** 目标科室变化后重新拉可呼医生（按 orgId / deptId 服务端筛选）。 */
+watch(targetDeptId, () => {
+  void loadDoctors()
+})
 
 async function loadDoctors() {
-  const { targetHospitalName, targetDepartmentName } = form.value
-  const page = await fetchConsultationDoctorsByName(
-    targetHospitalName || undefined,
-    targetDepartmentName || undefined,
-  )
+  const page = await fetchConsultationDoctors({
+    orgId: targetOrgId.value || undefined,
+    deptId: targetDeptId.value || undefined,
+    pageNum: 1,
+    pageSize: 50,
+  })
   doctorOptions.value = page.list
 }
 
@@ -198,25 +197,17 @@ async function loadOrigin() {
   }
 }
 
-/** 带入当前车辆与救治事件；已有进行中的会诊时直接进入同一条。 */
+/** 带入当前车辆与救治事件；同车已有进行中会诊时由后端在发起时幂等复用。 */
 async function loadVehicleOrigin() {
   if (originVehicleId === null) {
     return
   }
   originLoading.value = true
   try {
-    const [vehicle, existing] = await Promise.all([
-      fetchAmbulanceDetail(originVehicleId),
-      fetchConsultationByVehicle(originVehicleId, originEventId),
-    ])
+    const vehicle = await fetchAmbulanceDetail(originVehicleId)
     originVehicle.value = vehicle
     if (vehicle.hospitalName) {
       form.value.organizationName = vehicle.hospitalName
-    }
-    if (existing && (existing.status === 'PENDING' || existing.status === 'ONGOING')) {
-      ElMessage.info(`该车辆已有会诊 ${existing.consultationNo}，正在进入`)
-      await router.replace({ name: 'consultation-room', params: { id: String(existing.id) } })
-      return
     }
     if (originEventId === null) {
       return
@@ -273,16 +264,18 @@ function goBack() {
   router.back()
 }
 
-/** 一键发起成功：后端已保证同车复用，直接进入会诊室；音视频未就绪时给出提示。 */
+/** 一键发起成功：01B §3.2.1 ownerJoinUrl 非空直接跳会诊室，为空提示后进入只读工作区。 */
 async function handleQuickCreated(result: ConsultationQuickCreateResult) {
   if (result.reused) {
     ElMessage.info(`本车已有进行中会诊 ${result.consultNo}，已为你进入`)
   } else {
     ElMessage.success('会诊已发起')
   }
-  if (!result.ownerJoinUrl) {
-    ElMessage.warning('音视频未就绪，可稍后在会诊详情重试入会')
+  if (result.ownerJoinUrl) {
+    openConsultationRoomUrl(result.ownerJoinUrl)
+    return
   }
+  ElMessage.warning('音视频未就绪，可在会诊详情重新获取入会链接')
   await router.replace({ name: 'consultation-room', params: { id: result.id } })
 }
 
@@ -294,13 +287,18 @@ async function handleSubmit() {
   if (!valid) {
     return
   }
+  if (!targetOrgId.value) {
+    ElMessage.warning('请选择目标医院')
+    return
+  }
+  if (!targetDeptId.value) {
+    ElMessage.warning('请选择目标科室')
+    return
+  }
   submitting.value = true
   try {
-    // 从 form.doctorName 反查 targetDoctorId
+    // 指定医生为选填；未选医生时仍按目标机构/科室 ID 建单，避免后端回落到申请人机构
     const matchedDoctor = doctorOptions.value.find((d) => d.name === form.value.doctorName)
-    const matchedOrg = matchedDoctor?.orgName === form.value.targetHospitalName ? matchedDoctor : undefined
-    const targetOrgId = matchedOrg?.orgId
-    const targetDeptId = matchedOrg?.deptId
 
     // 决定 source 枚举：有 vehicleId → AMBULANCE；无 vehicleId 有 eventId → EMERGENCY；否则 HOSPITAL
     const source: ConsultationCreateSource =
@@ -312,8 +310,8 @@ async function handleSubmit() {
       eventId: originEventId != null ? String(originEventId) : undefined,
       vehicleId: originVehicleId != null ? String(originVehicleId) : undefined,
       title: form.value.chiefComplaint,
-      targetOrgId,
-      targetDeptId,
+      targetOrgId: targetOrgId.value,
+      targetDeptId: targetDeptId.value,
       targetDoctorId: matchedDoctor?.userId,
       remark: form.value.note,
       // 演练环境：带旧 vehicleId/eventId 让 mock 层做幂等复用
@@ -321,10 +319,13 @@ async function handleSubmit() {
       originEventId,
     })
 
-    // 优先跳房主一次性入会链接（60 秒有效），退到常规路由
-    const target = created.ownerJoinUrl
-      ? { name: 'consultation-room', params: { id: created.id } }
-      : { name: 'consultation-room', params: { id: created.id } }
+    // 01B §4.4：发起成功且 ownerJoinUrl 非空时立即入会（约 60 秒有效），不做缓存
+    if (created.ownerJoinUrl) {
+      openConsultationRoomUrl(created.ownerJoinUrl)
+      return
+    }
+    ElMessage.warning('音视频未就绪，可在会诊详情重新获取入会链接')
+    const target = { name: 'consultation-room', params: { id: created.id } }
     // 带来源进入时创建页只是过渡页，替换掉，返回时直接回到来源页面。
     if (originVehicleId !== null || originPatientId !== null) {
       await router.replace(target)
@@ -495,9 +496,9 @@ async function handleSubmit() {
             <el-form-item label="发起科室" prop="departmentName">
               <el-input v-model="form.departmentName" readonly />
             </el-form-item>
-            <el-form-item label="目标医院" prop="targetHospitalName">
+            <el-form-item label="目标医院" prop="targetOrgId" required>
               <el-select
-                v-model="form.targetHospitalName"
+                v-model="targetOrgId"
                 class="consult-create__field"
                 placeholder="请选择目标医院"
                 clearable
@@ -505,15 +506,15 @@ async function handleSubmit() {
               >
                 <el-option
                   v-for="item in targetHospitalOptions"
-                  :key="item"
-                  :label="item"
-                  :value="item"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
                 />
               </el-select>
             </el-form-item>
-            <el-form-item label="目标科室" prop="targetDepartmentName">
+            <el-form-item label="目标科室" prop="targetDeptId" required>
               <el-select
-                v-model="form.targetDepartmentName"
+                v-model="targetDeptId"
                 class="consult-create__field"
                 placeholder="请选择目标科室"
                 clearable
@@ -521,9 +522,9 @@ async function handleSubmit() {
               >
                 <el-option
                   v-for="item in targetDepartmentOptions"
-                  :key="item"
-                  :label="item"
-                  :value="item"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
                 />
               </el-select>
             </el-form-item>
@@ -536,16 +537,6 @@ async function handleSubmit() {
                   :value="doctor.name"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="预约时间" prop="appointmentTime">
-              <el-date-picker
-                v-model="form.appointmentTime"
-                class="consult-create__field"
-                type="datetime"
-                placeholder="选填，不填立即会诊"
-                value-format="YYYY-MM-DDTHH:mm:ss"
-                :prefix-icon="Clock"
-              />
             </el-form-item>
           </div>
 
