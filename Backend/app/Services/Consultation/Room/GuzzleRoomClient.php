@@ -37,6 +37,7 @@ class GuzzleRoomClient implements RoomClientInterface
         try {
             $response = Http::connectTimeout($this->connectTimeout())
                 ->timeout($this->timeout())
+                ->withOptions(['verify' => $this->verifyOption()])
                 ->withHeaders($this->headers())
                 ->post($baseUrl.'/api/rooms', $payload);
         } catch (Throwable $e) {
@@ -83,6 +84,7 @@ class GuzzleRoomClient implements RoomClientInterface
         try {
             $response = Http::connectTimeout($this->connectTimeout())
                 ->timeout($this->timeout())
+                ->withOptions(['verify' => $this->verifyOption()])
                 ->withHeaders($this->headers())
                 ->delete($baseUrl.'/api/rooms/'.urlencode($sessionId));
         } catch (Throwable $e) {
@@ -135,6 +137,7 @@ class GuzzleRoomClient implements RoomClientInterface
         try {
             $response = Http::connectTimeout($this->connectTimeout())
                 ->timeout($this->timeout())
+                ->withOptions(['verify' => $this->verifyOption()])
                 ->withHeaders($this->headers())
                 ->get($baseUrl.'/api/rooms/'.urlencode($sessionId));
         } catch (Throwable $e) {
@@ -195,6 +198,7 @@ class GuzzleRoomClient implements RoomClientInterface
         try {
             $response = Http::connectTimeout($this->connectTimeout())
                 ->timeout($this->timeout())
+                ->withOptions(['verify' => $this->verifyOption()])
                 ->withHeaders($this->headers())
                 ->post($baseUrl.'/api/rooms/'.urlencode($sessionId).'/join-link', [
                     'userId' => $userId,
@@ -243,6 +247,30 @@ class GuzzleRoomClient implements RoomClientInterface
     private function probeFailure(string $error): array
     {
         return ['ok' => false, 'notFound' => false, 'data' => [], 'error' => $error];
+    }
+
+    /**
+     * HTTPS 证书校验选项。
+     *
+     * PHP 未配置 curl.cainfo 时（Windows 常见），cURL 会报 error 60，
+     * 这里优先使用 config 指定的 CA 包（项目内置 resources/certs/cacert.pem），
+     * 找不到时回退系统默认 CA。
+     */
+    private function verifyOption(): bool|string
+    {
+        $configured = trim((string) config('services.teleconsultation.ca_bundle', ''));
+
+        if ($configured !== '') {
+            $isAbsolute = str_starts_with($configured, '/')
+                || preg_match('/^[A-Za-z]:[\\\\\\/]/', $configured) === 1;
+            $path = $isAbsolute ? $configured : base_path($configured);
+
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+
+        return true;
     }
 
     /**

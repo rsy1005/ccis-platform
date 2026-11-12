@@ -49,6 +49,8 @@ return [
         'service_token' => env('TELECONSULTATION_SERVICE_TOKEN', ''),
         'connect_timeout' => (int) env('TELECONSULTATION_CONNECT_TIMEOUT', 2),
         'timeout' => (int) env('TELECONSULTATION_TIMEOUT', 5),
+        // 会诊室 HTTPS 证书校验：PHP 未配置 curl.cainfo 时使用项目内置 CA，避免 cURL error 60
+        'ca_bundle' => env('TELECONSULTATION_CA_BUNDLE', 'resources/certs/cacert.pem'),
     ],
 
     /*
