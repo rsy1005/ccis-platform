@@ -267,6 +267,9 @@ class ConsultationJoinLinkService
 
     /**
      * 会诊室返回 ISO-8601，接口统一输出 Y-m-d H:i:s；无法解析时原样返回。
+     *
+     * 会诊室实际给的是 UTC（`2026-11-13T02:35:26.726699045Z`），不转时区会直接
+     * 输出成 02:35，比本地时间早 8 小时，前端「有效期至」会显示成已过期。
      */
     private function expireAt(mixed $value): ?string
     {
@@ -275,7 +278,9 @@ class ConsultationJoinLinkService
         }
 
         try {
-            return Carbon::parse($value)->format('Y-m-d H:i:s');
+            return Carbon::parse($value)
+                ->setTimezone((string) config('app.timezone', 'Asia/Shanghai'))
+                ->format('Y-m-d H:i:s');
         } catch (Throwable) {
             return $value;
         }

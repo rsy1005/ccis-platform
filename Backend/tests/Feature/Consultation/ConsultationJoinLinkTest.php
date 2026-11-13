@@ -96,6 +96,18 @@ class ConsultationJoinLinkTest extends TestCase
         $this->assertSame('受邀专家', $this->room->links[0]['name']);
     }
 
+    public function test_入会链接有效期按本地时区输出(): void
+    {
+        $fixture = $this->seedRoomConsultation();
+        // 会诊室真实返回 UTC（带 Z），不能原样输出成比本地早 8 小时
+        $this->room->expireAt = '2026-10-27T02:15:00.726699045Z';
+
+        $this->actingAs($fixture['applicant'], 'api')
+            ->getJson(self::URL.'/'.$fixture['consultation']->id.'/join-link')
+            ->assertStatus(200)
+            ->assertJsonPath('data.expireAt', '2026-10-27 10:15:00');
+    }
+
     public function test_非参与人为自己获取链接返回403(): void
     {
         $fixture = $this->seedRoomConsultation();
