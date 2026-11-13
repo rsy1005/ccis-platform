@@ -96,6 +96,34 @@ class ConsultationJoinLinkTest extends TestCase
         $this->assertSame('受邀专家', $this->room->links[0]['name']);
     }
 
+    public function test_非参与人为自己获取链接返回403(): void
+    {
+        $fixture = $this->seedRoomConsultation();
+        $stranger = $this->makeUser(['occupation' => 'DOCTOR']);
+
+        $this->actingAs($stranger, 'api')
+            ->getJson(self::URL.'/'.$fixture['consultation']->id.'/join-link')
+            ->assertStatus(403)
+            ->assertJsonPath('code', 20005)
+            ->assertJsonPath('msg', '您不是该会诊的参与人，无权获取入会链接');
+
+        $this->assertSame([], $this->room->links);
+    }
+
+    public function test_管理员以受邀人身份获取入会链接(): void
+    {
+        $fixture = $this->seedRoomConsultation();
+        $admin = $this->makeUser(['name' => '系统管理员', 'occupation' => 'ADMIN']);
+
+        $this->actingAs($admin, 'api')
+            ->getJson(self::URL.'/'.$fixture['consultation']->id.'/join-link')
+            ->assertStatus(200)
+            ->assertJsonPath('data.role', 'GUEST')
+            ->assertJsonPath('data.joinUrl', $this->room->joinUrl);
+
+        $this->assertSame((string) $admin->id, $this->room->links[0]['userId']);
+    }
+
     public function test_非房主为他人获取链接返回403(): void
     {
         $fixture = $this->seedRoomConsultation();

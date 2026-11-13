@@ -6,12 +6,17 @@ use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Models\CstConsultation;
 use App\Models\CstConsultationHandover;
+use App\Models\User;
 
 /**
  * 会诊单详情查询（接口文档 4.3.3）。
  *
  * 只读一次主表 + 预加载患者/队列/医生，不返回参与人/意见/素材；
  * 房间字段由会诊室写入，这里只读回显。
+ *
+ * 访问控制与 4.3.9 / 4.3.28 共用 ConsultationAccessPolicy：参与人可读，
+ * 管理员可读（只读巡查），其余 403。此前的「任何登录用户都能读任意会诊详情」
+ * 与工作区的严格校验互相矛盾，同一条会诊一半打得开一半 403。
  */
 class ConsultationDetailService
 {
@@ -34,12 +39,15 @@ class ConsultationDetailService
         'version', 'created_at', 'updated_at',
     ];
 
-    public function __construct(private readonly ConsultationDetailPresenter $presenter) {}
+    public function __construct(
+        private readonly ConsultationDetailPresenter $presenter,
+        private readonly ConsultationAccessPolicy $accessPolicy,
+    ) {}
 
     /**
      * @return array<string, mixed>
      */
-    public function detail(int $id): array
+    public function detail(int $id, User $operator): array
     {
         // 取消会诊是软删，详情仍要允许查看取消单（4.3.28 已结束/已取消仅可查看）
         $consultation = CstConsultation::withTrashed()
@@ -59,6 +67,8 @@ class ConsultationDetailService
         if ($consultation === null) {
             throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
         }
+
+        $this->accessPolicy->assertCanView($consultation, $operator, '您不是该会诊的参与人，无权查看该会诊');
 
         return $this->presenter->present($consultation, $this->pendingHandover($id));
     }

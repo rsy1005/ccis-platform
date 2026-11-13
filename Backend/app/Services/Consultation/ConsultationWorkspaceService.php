@@ -19,8 +19,10 @@ use Illuminate\Support\Facades\Log;
  * 一次返回进入会诊所需全部数据：详情摘要、承接块、参与人（前 20）、
  * 最近 20 条意见（倒序）、素材（本期固定空）、房间三态、本人入会链接与可用动作。
  *
- * 权限口径：
- *   - 非参与人访问 403（参与人 = 会诊单归属人 + cst_participant 内的本人行）；
+ * 权限口径（判定统一走 ConsultationAccessPolicy，与 4.3.3 详情、4.3.9 入会链接同一套）：
+ *   - 参与人 = 会诊单归属人 + cst_participant 内的本人行，可进入并按状态拿可用动作；
+ *   - 管理员（occupation=ADMIN）可进入**查看**，permissions 全 false，入会链接按 GUEST 身份签发；
+ *   - 两者之外 403；
  *   - 已结束 / 已取消允许查看，permissions 全 false，msg 说明原因；
  *   - joinUrl 复用 4.3.9 现签逻辑，签发失败降级为 null，不阻断整页渲染；
  *     已结束 / 已取消不再现签，避免为已关闭的会诊重建房间。
@@ -51,6 +53,7 @@ class ConsultationWorkspaceService
         private readonly ConsultationParticipantPresenter $participantPresenter,
         private readonly ConsultationOpinionPresenter $opinionPresenter,
         private readonly ConsultationJoinLinkService $joinLinkService,
+        private readonly ConsultationAccessPolicy $accessPolicy,
     ) {}
 
     /**
@@ -77,7 +80,7 @@ class ConsultationWorkspaceService
             throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
         }
 
-        $this->assertParticipant($consultation, $operator);
+        $this->assertViewable($consultation, $operator);
 
         $detail = $this->detailPresenter->present($consultation, $this->pendingHandover($id));
         $permissions = $this->permissions($consultation, $operator);
@@ -102,38 +105,39 @@ class ConsultationWorkspaceService
     }
 
     /**
-     * 参与人判定：会诊单归属人或参与人表内本人行。
+     * 访问判定：参与人或管理员可进入，其余 403。
+     *
+     * 管理员不是参与人时只读（permissions 由 permissions() 判定），但仍会拿到一条
+     * 以 GUEST 身份签发的本人入会链接，供巡查时旁听。
      */
-    private function assertParticipant(CstConsultation $consultation, User $operator): void
+    private function assertViewable(CstConsultation $consultation, User $operator): void
     {
-        $ownerIds = array_filter([
-            $consultation->applicant_id,
-            $consultation->assignee_id,
-            $consultation->target_doctor_id,
-            $consultation->accepted_doctor_id,
-        ]);
-
-        if (in_array((int) $operator->id, array_map('intval', $ownerIds), true)) {
-            return;
-        }
-
-        $exists = CstParticipant::query()
-            ->where('consultation_id', $consultation->id)
-            ->where('user_id', (int) $operator->id)
-            ->exists();
-
-        if (! $exists) {
-            throw new BusinessException('您不是该会诊的参与人，无权进入工作区', ResponseCode::FORBIDDEN, null, 403);
-        }
+        $this->accessPolicy->assertCanView(
+            $consultation,
+            $operator,
+            '您不是该会诊的参与人，无权进入工作区'
+        );
     }
 
     /**
      * 可用动作：与 4.3.5 / 4.3.6 / 4.3.7 / 4.3.21 的实际校验口径保持一致。
      *
+     * 管理员旁路只放行查看，不产生任何动作权限：非参与人一律四项 false，
+     * 否则页面会出现「管理员点开始会诊 → 后端 403」的死按钮。
+     *
      * @return array{canAccept: bool, canHandover: bool, canStart: bool, canFinish: bool}
      */
     private function permissions(CstConsultation $consultation, User $operator): array
     {
+        if (! $this->accessPolicy->canOperate($consultation, $operator)) {
+            return [
+                'canAccept' => false,
+                'canHandover' => false,
+                'canStart' => false,
+                'canFinish' => false,
+            ];
+        }
+
         $active = ! in_array($consultation->status, [
             ConsultationStatus::FINISHED->value,
             ConsultationStatus::CANCELLED->value,

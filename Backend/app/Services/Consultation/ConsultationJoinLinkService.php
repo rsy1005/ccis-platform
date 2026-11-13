@@ -14,8 +14,12 @@ use Throwable;
 /**
  * 获取入会链接（接口文档 4.3.9）。
  *
- * 编排顺序：判定目标人员与入会角色 → 探活房间（404 按同一 consultNo 重建）
+ * 编排顺序：校验访问权限 → 判定目标人员与入会角色 → 探活房间（404 按同一 consultNo 重建）
  * → 转调会诊室现签逐人链接。主系统不自行签 token，链接不落库。
+ *
+ * 权限：与 4.3.3 / 4.3.28 共用 ConsultationAccessPolicy。此前这里只校验
+ * 「替他人签发」，任何人给自己签都能拿到入会链接 —— 工作区的参与人 403 形同虚设，
+ * 绕开工作区直接调本接口即可进会诊室。
  *
  * 房间字段由会诊室直写 cst_consultation，本类只读；重建房间后
  * 本次响应直接使用会诊室返回的 sessionId，不依赖本地回读时机。
@@ -30,6 +34,7 @@ class ConsultationJoinLinkService
 
     public function __construct(
         private readonly RoomClientInterface $roomClient,
+        private readonly ConsultationAccessPolicy $accessPolicy,
     ) {}
 
     /**
@@ -42,6 +47,8 @@ class ConsultationJoinLinkService
         if ($consultation === null) {
             throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
         }
+
+        $this->accessPolicy->assertCanView($consultation, $operator, '您不是该会诊的参与人，无权获取入会链接');
 
         $target = $this->resolveTarget($targetUserId, $operator);
 

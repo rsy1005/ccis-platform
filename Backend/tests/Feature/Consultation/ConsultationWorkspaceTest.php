@@ -128,10 +128,57 @@ class ConsultationWorkspaceTest extends TestCase
     {
         $consultation = $this->makeConsultation(['applicant_id' => $this->makeUser()->id]);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAs($this->makeUser(['occupation' => 'DOCTOR']), 'api')
             ->getJson(self::URL.'/'.$consultation->id.'/workspace')
             ->assertStatus(403)
             ->assertJsonPath('code', 20005);
+    }
+
+    public function test_管理员可进入非本人发起的会诊工作区且只读(): void
+    {
+        $applicant = $this->makeUser(['name' => '申请人']);
+        $admin = $this->makeUser(['name' => '系统管理员', 'occupation' => 'ADMIN']);
+
+        $consultation = $this->makeConsultation([
+            'applicant_id' => $applicant->id,
+            'status' => 'IN_PROGRESS',
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $applicant->id,
+        ]);
+        $consultation->forceFill(['rtc_session_id' => 'sess-ws-admin'])->save();
+
+        $response = $this->actingAs($admin, 'api')
+            ->getJson(self::URL.'/'.$consultation->id.'/workspace');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.consultation.id', (string) $consultation->id)
+            // 管理员旁路只放行查看，不产生任何动作权限
+            ->assertJsonPath('data.permissions.canAccept', false)
+            ->assertJsonPath('data.permissions.canHandover', false)
+            ->assertJsonPath('data.permissions.canStart', false)
+            ->assertJsonPath('data.permissions.canFinish', false);
+
+        // 巡查旁听：仍按受邀人身份签发本人入会链接
+        $this->assertSame($this->room->joinUrl, $response->json('data.joinUrl'));
+        $this->assertSame('GUEST', $this->room->links[0]['role']);
+        $this->assertSame((string) $admin->id, $this->room->links[0]['userId']);
+    }
+
+    public function test_管理员进入已结束会诊不签发入会链接(): void
+    {
+        $consultation = $this->makeConsultation([
+            'applicant_id' => $this->makeUser()->id,
+            'status' => 'FINISHED',
+            'assignment_status' => 'ACCEPTED',
+        ]);
+        $admin = $this->makeUser(['occupation' => 'ADMIN']);
+
+        $this->actingAs($admin, 'api')
+            ->getJson(self::URL.'/'.$consultation->id.'/workspace')
+            ->assertStatus(200)
+            ->assertJsonPath('msg', '会诊已结束，仅可查看')
+            ->assertJsonPath('data.joinUrl', null);
     }
 
     public function test_已结束会诊仅可查看(): void
