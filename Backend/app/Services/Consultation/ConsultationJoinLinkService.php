@@ -9,13 +9,18 @@ use App\Models\SysDutyQueue;
 use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * 获取入会链接（接口文档 4.3.9）。
  *
- * 编排顺序：判定目标人员与入会角色 → 探活房间（404 按同一 consultNo 重建）
+ * 编排顺序：校验访问权限 → 判定目标人员与入会角色 → 探活房间（404 按同一 consultNo 重建）
  * → 转调会诊室现签逐人链接。主系统不自行签 token，链接不落库。
+ *
+ * 权限：与 4.3.3 / 4.3.28 共用 ConsultationAccessPolicy。此前这里只校验
+ * 「替他人签发」，任何人给自己签都能拿到入会链接 —— 工作区的参与人 403 形同虚设，
+ * 绕开工作区直接调本接口即可进会诊室。
  *
  * 房间字段由会诊室直写 cst_consultation，本类只读；重建房间后
  * 本次响应直接使用会诊室返回的 sessionId，不依赖本地回读时机。
@@ -30,6 +35,7 @@ class ConsultationJoinLinkService
 
     public function __construct(
         private readonly RoomClientInterface $roomClient,
+        private readonly ConsultationAccessPolicy $accessPolicy,
     ) {}
 
     /**
@@ -42,6 +48,8 @@ class ConsultationJoinLinkService
         if ($consultation === null) {
             throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
         }
+
+        $this->accessPolicy->assertCanView($consultation, $operator, '您不是该会诊的参与人，无权获取入会链接');
 
         $target = $this->resolveTarget($targetUserId, $operator);
 
@@ -164,6 +172,11 @@ class ConsultationJoinLinkService
             }
 
             if (($probe['notFound'] ?? false) !== true) {
+                $this->logRoomFailure('探活房间失败', $consultation, [
+                    'session_id' => $sessionId,
+                    'reason' => $probe['error'] ?? null,
+                ]);
+
                 throw new BusinessException(
                     '会诊室服务不可用，请稍后重试',
                     ResponseCode::THIRD_PARTY_TIMEOUT,
@@ -197,6 +210,13 @@ class ConsultationJoinLinkService
         $sessionId = $room['data']['sessionId'] ?? null;
 
         if (($room['ok'] ?? false) !== true || ! is_string($sessionId) || $sessionId === '') {
+            // 会诊室只回一句笼统的「重建失败」，排查时必须能拿到底层原因
+            // （未配置 / 连接超时 / 非 200 及响应体），否则只能靠猜。
+            $this->logRoomFailure('重建房间失败', $consultation, [
+                'reason' => $room['error'] ?? null,
+                'has_session_id' => is_string($sessionId) && $sessionId !== '',
+            ]);
+
             throw new BusinessException(
                 '会诊室房间不可用且重建失败，请稍后重试',
                 ResponseCode::THIRD_PARTY_TIMEOUT,
@@ -228,7 +248,28 @@ class ConsultationJoinLinkService
     }
 
     /**
+     * 会诊室交互失败留痕。
+     *
+     * 接口只回笼统文案，底层原因（未配置 / 超时 / 非 200）必须落日志，
+     * 否则 50008 无法定位是哪一环断的。
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function logRoomFailure(string $scene, CstConsultation $consultation, array $context): void
+    {
+        Log::channel('business')->warning('会诊室交互失败', array_merge([
+            'scene' => $scene,
+            'consultation_id' => $consultation->id,
+            'consult_no' => $consultation->consult_no,
+            'base_url' => (string) config('services.teleconsultation.base_url', ''),
+        ], $context));
+    }
+
+    /**
      * 会诊室返回 ISO-8601，接口统一输出 Y-m-d H:i:s；无法解析时原样返回。
+     *
+     * 会诊室实际给的是 UTC（`2026-11-13T02:35:26.726699045Z`），不转时区会直接
+     * 输出成 02:35，比本地时间早 8 小时，前端「有效期至」会显示成已过期。
      */
     private function expireAt(mixed $value): ?string
     {
@@ -237,7 +278,9 @@ class ConsultationJoinLinkService
         }
 
         try {
-            return Carbon::parse($value)->format('Y-m-d H:i:s');
+            return Carbon::parse($value)
+                ->setTimezone((string) config('app.timezone', 'Asia/Shanghai'))
+                ->format('Y-m-d H:i:s');
         } catch (Throwable) {
             return $value;
         }

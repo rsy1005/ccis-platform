@@ -113,13 +113,36 @@ class ConsultationDetailTest extends TestCase
     public function test_无患者时不返回患者块(): void
     {
         $viewer = $this->makeUser();
-        $consultation = $this->makeConsultation();
+        $consultation = $this->makeConsultation(['applicant_id' => $viewer->id]);
 
         $this->actingAs($viewer, 'api')
             ->getJson('/api/v1/consultations/'.$consultation->id)
             ->assertStatus(200)
             ->assertJsonPath('data.patient', null)
             ->assertJsonPath('data.assignment.assigneeId', null);
+    }
+
+    public function test_非参与人查看详情返回403(): void
+    {
+        $consultation = $this->makeConsultation(['applicant_id' => $this->makeUser()->id]);
+
+        $this->actingAs($this->makeUser(), 'api')
+            ->getJson('/api/v1/consultations/'.$consultation->id)
+            ->assertStatus(403)
+            ->assertJsonPath('code', 20005)
+            ->assertJsonPath('msg', '您不是该会诊的参与人，无权查看该会诊');
+    }
+
+    public function test_管理员可查看非本人发起的会诊详情(): void
+    {
+        $consultation = $this->makeConsultation(['applicant_id' => $this->makeUser()->id]);
+        $admin = $this->makeUser(['name' => '系统管理员', 'occupation' => 'ADMIN']);
+
+        $this->actingAs($admin, 'api')
+            ->getJson('/api/v1/consultations/'.$consultation->id)
+            ->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.id', (string) $consultation->id);
     }
 
     public function test_详情返回备注结论与时间字段(): void
