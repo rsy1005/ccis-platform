@@ -9,6 +9,7 @@ use App\Models\SysDutyQueue;
 use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -171,6 +172,11 @@ class ConsultationJoinLinkService
             }
 
             if (($probe['notFound'] ?? false) !== true) {
+                $this->logRoomFailure('探活房间失败', $consultation, [
+                    'session_id' => $sessionId,
+                    'reason' => $probe['error'] ?? null,
+                ]);
+
                 throw new BusinessException(
                     '会诊室服务不可用，请稍后重试',
                     ResponseCode::THIRD_PARTY_TIMEOUT,
@@ -204,6 +210,13 @@ class ConsultationJoinLinkService
         $sessionId = $room['data']['sessionId'] ?? null;
 
         if (($room['ok'] ?? false) !== true || ! is_string($sessionId) || $sessionId === '') {
+            // 会诊室只回一句笼统的「重建失败」，排查时必须能拿到底层原因
+            // （未配置 / 连接超时 / 非 200 及响应体），否则只能靠猜。
+            $this->logRoomFailure('重建房间失败', $consultation, [
+                'reason' => $room['error'] ?? null,
+                'has_session_id' => is_string($sessionId) && $sessionId !== '',
+            ]);
+
             throw new BusinessException(
                 '会诊室房间不可用且重建失败，请稍后重试',
                 ResponseCode::THIRD_PARTY_TIMEOUT,
@@ -232,6 +245,24 @@ class ConsultationJoinLinkService
         }
 
         return $fallback ?? self::RTC_DEFAULT;
+    }
+
+    /**
+     * 会诊室交互失败留痕。
+     *
+     * 接口只回笼统文案，底层原因（未配置 / 超时 / 非 200）必须落日志，
+     * 否则 50008 无法定位是哪一环断的。
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function logRoomFailure(string $scene, CstConsultation $consultation, array $context): void
+    {
+        Log::channel('business')->warning('会诊室交互失败', array_merge([
+            'scene' => $scene,
+            'consultation_id' => $consultation->id,
+            'consult_no' => $consultation->consult_no,
+            'base_url' => (string) config('services.teleconsultation.base_url', ''),
+        ], $context));
     }
 
     /**
