@@ -3,6 +3,8 @@
 namespace App\Services\Consultation;
 
 use App\Enums\Consultation\ConsultationSource;
+use App\Enums\ResponseCode;
+use App\Exceptions\BusinessException;
 use App\Models\SysDutyQueue;
 use App\Models\SysDutyShift;
 use App\Models\User;
@@ -71,6 +73,25 @@ class DutyQueueResolver
         $firstUserId = $shift?->user_ids[0] ?? null;
 
         return ['doctorId' => $firstUserId === null ? null : (int) $firstUserId, 'fromShift' => true];
+    }
+
+    /**
+     * 队列可用性：兜底值班医生一个都没有 → 队列不可用。
+     *
+     * 接口文档 4.3.26：fallback_doctor_id 优先、为空取该时刻当班人员第一人，
+     * 两者都没有则队列视为不可用，会诊发起/改目标报 422 40020，
+     * 不得静默落成无人接单。
+     */
+    public function assertUsable(SysDutyQueue $queue): void
+    {
+        if ($this->resolveFallbackDoctorId($queue)['doctorId'] === null) {
+            throw new BusinessException(
+                '该科室值班队列当前无可接单人员，请稍后重试或指定接诊医生',
+                ResponseCode::DUTY_QUEUE_NOT_CONFIGURED,
+                null,
+                422
+            );
+        }
     }
 
     /**

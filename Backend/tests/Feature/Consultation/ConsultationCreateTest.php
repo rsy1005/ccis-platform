@@ -3,6 +3,7 @@
 namespace Tests\Feature\Consultation;
 
 use App\Models\CstConsultation;
+use App\Models\OrgOrganization;
 use App\Services\Consultation\Room\RoomClientInterface;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
@@ -115,7 +116,7 @@ class ConsultationCreateTest extends TestCase
         $org = $this->makeOrg();
         $dept = $this->makeDept($org);
         $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
-        $queue = $this->makeQueue($org, $dept, ['confirm_limit_minutes' => 45]);
+        $queue = $this->makeUsableQueue($org, $dept, ['confirm_limit_minutes' => 45]);
 
         $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
             'source' => 'GRASSROOTS',
@@ -156,14 +157,52 @@ class ConsultationCreateTest extends TestCase
             ->assertJsonPath('code', 40020)
             ->assertJsonPath('msg', '该科室未配置值班队列');
 
-        $this->assertSame(0, CstConsultation::query()->count());
+        $this->assertSame(0, $this->countFor($org));
+    }
+
+    public function test_队列无可接单人员返回422(): void
+    {
+        // 队列存在，但既无兜底值班医生也无当班人员 → 队列不可用，不能建单
+        $org = $this->makeOrg();
+        $viewer = $this->makeUser(['org_id' => $org->id]);
+        $this->makeQueue($org, null);
+
+        $this->actingAs($viewer, 'api')
+            ->postJson(self::URL, [
+                'source' => 'AMBULANCE',
+                'targetOrgId' => (string) $org->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 40020)
+            ->assertJsonPath('msg', '该科室值班队列当前无可接单人员，请稍后重试或指定接诊医生');
+
+        $this->assertSame(0, $this->countFor($org));
+    }
+
+    public function test_指定医生时不受队列可用性限制(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $doctor = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $this->makeQueue($org, $dept);
+
+        $this->actingAs($viewer, 'api')
+            ->postJson(self::URL, [
+                'source' => 'AMBULANCE',
+                'targetOrgId' => (string) $org->id,
+                'targetDeptId' => (string) $dept->id,
+                'targetDoctorId' => (string) $doctor->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.targetDoctorId', (string) $doctor->id);
     }
 
     public function test_同车同事件重复发起返回原会诊单(): void
     {
         $org = $this->makeOrg();
         $viewer = $this->makeUser(['org_id' => $org->id]);
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
 
         $body = [
             'source' => 'AMBULANCE',
@@ -179,17 +218,20 @@ class ConsultationCreateTest extends TestCase
         $second->assertStatus(200)
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.reused', true)
-            ->assertJsonPath('data.id', $first->json('data.id'));
+            ->assertJsonPath('data.id', $first->json('data.id'))
+            // 复用分支同样要建房：上次建房失败的会诊要能靠重试恢复
+            ->assertJsonPath('data.ownerJoinUrl', $this->room->ownerJoinUrl);
 
-        $this->assertSame(1, CstConsultation::query()->count());
-        $this->assertCount(1, $this->room->calls);
+        $this->assertSame(1, $this->countFor($org));
+        $this->assertCount(2, $this->room->calls);
+        $this->assertSame($first->json('data.consultNo'), $this->room->calls[1]['consultNo']);
     }
 
     public function test_只传事件不做幂等校验(): void
     {
         $org = $this->makeOrg();
         $viewer = $this->makeUser(['org_id' => $org->id]);
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
 
         $body = [
             'source' => 'AMBULANCE',
@@ -200,7 +242,7 @@ class ConsultationCreateTest extends TestCase
         $this->actingAs($viewer, 'api')->postJson(self::URL, $body)->assertJsonPath('data.reused', false);
         $this->actingAs($viewer, 'api')->postJson(self::URL, $body)->assertJsonPath('data.reused', false);
 
-        $this->assertSame(2, CstConsultation::query()->count());
+        $this->assertSame(2, $this->countFor($org));
     }
 
     public function test_会诊室建房失败时保留本地单并标记待重试(): void
@@ -209,7 +251,7 @@ class ConsultationCreateTest extends TestCase
 
         $org = $this->makeOrg();
         $viewer = $this->makeUser(['org_id' => $org->id]);
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
 
         $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
             'source' => 'AMBULANCE',
@@ -234,7 +276,7 @@ class ConsultationCreateTest extends TestCase
     {
         $org = $this->makeOrg();
         $viewer = $this->makeUser(['org_id' => $org->id]);
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
         $patient = $this->makePatient(['name' => '张三']);
 
         $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
@@ -252,7 +294,7 @@ class ConsultationCreateTest extends TestCase
         $dept = $this->makeDept($org);
         $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
         $someoneElse = $this->makeUser();
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
 
         $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
             'source' => 'AMBULANCE',
@@ -275,7 +317,7 @@ class ConsultationCreateTest extends TestCase
     {
         $org = $this->makeOrg();
         $viewer = $this->makeUser(['org_id' => $org->id]);
-        $this->makeQueue($org, null);
+        $this->makeUsableQueue($org, null);
 
         $this->actingAs($viewer, 'api')
             ->postJson(self::URL, [
@@ -300,5 +342,16 @@ class ConsultationCreateTest extends TestCase
             ])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
+    }
+
+    /**
+     * 统计目标机构为指定机构的会诊单。
+     *
+     * 不能用全表 count：测试库会残留联调/演示数据，
+     * 全表计数会把这些数据算进用例断言里。
+     */
+    private function countFor(OrgOrganization $org): int
+    {
+        return CstConsultation::query()->where('target_org_id', $org->id)->count();
     }
 }

@@ -7,7 +7,7 @@ import type {
   StandardStatus,
   StandardSummary,
 } from './types/quality-standard'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -93,11 +93,6 @@ function resetFilters() {
 function handlePageChange(page: number) {
   pagination.onPageChange(page)
   void load()
-}
-
-function openCreate() {
-  editing.value = null
-  formVisible.value = true
 }
 
 function openEdit(row: QualityStandard) {
@@ -194,10 +189,10 @@ onBeforeUnmount(() => {
       </div>
       <div class="page-head__actions">
         <el-button @click="router.push('/medical-quality/rules')">质控规则管理</el-button>
-        <el-button type="primary" @click="openCreate">
+        <!-- <el-button type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           新增标准
-        </el-button>
+        </el-button> -->
       </div>
     </header>
 

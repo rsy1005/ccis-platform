@@ -21,6 +21,11 @@ class VehicleDevice extends Model
         'stream_url',
         'stream_expire_at',
         'last_online_at',
+        // ext_source/ext_id/synced_at 已确认存在于真实表（只读探查 information_schema），
+        // V-01/C-04 同步需写入（主系统调用模拟器接口文档 §5.8/§5.12）
+        'ext_source',
+        'ext_id',
+        'synced_at',
         'sync_status',
     ];
 
@@ -28,5 +33,6 @@ class VehicleDevice extends Model
         'online' => 'boolean',
         'stream_expire_at' => 'datetime',
         'last_online_at' => 'datetime',
+        'synced_at' => 'datetime',
     ];
 }

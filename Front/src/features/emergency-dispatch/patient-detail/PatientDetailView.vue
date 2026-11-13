@@ -55,6 +55,8 @@ const ledgerUnitLabel = computed(() =>
 )
 
 const activeTab = ref('overview')
+/** 页面根节点，用于切换 Tab 后找回外层滚动容器。 */
+const pageRoot = ref<HTMLElement | null>(null)
 const detail = ref<PatientDetail | null>(null)
 const overview = ref<PatientOverview | null>(null)
 const loading = ref(false)
@@ -199,12 +201,29 @@ function openHandover() {
 }
 
 function locateSummaryTab(tab: string) {
+  scrollPageToTop()
   activeTab.value = tab
+}
+
+/**
+ * 各 Tab 的内容高度差别很大，保留上一页的滚动位置会直接落到新内容中段，
+ * 看起来像页面在乱跳。切换后把外层滚动容器复位到顶部。
+ */
+function scrollPageToTop() {
+  let node: HTMLElement | null = pageRoot.value?.parentElement ?? null
+  while (node) {
+    const { overflowY } = getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+      node.scrollTop = 0
+      return
+    }
+    node = node.parentElement
+  }
 }
 </script>
 
 <template>
-  <section v-loading="loading" class="feature-page detail-page">
+  <section ref="pageRoot" v-loading="loading" class="feature-page detail-page">
     <PageBack class="detail-page__back" />
 
     <template v-if="detail">
@@ -220,7 +239,7 @@ function locateSummaryTab(tab: string) {
         @locate="locateSummaryTab"
       />
 
-      <el-tabs v-model="activeTab" class="detail-tabs">
+      <el-tabs v-model="activeTab" class="detail-tabs" @tab-change="scrollPageToTop">
         <el-tab-pane label="概览" name="overview">
           <section class="detail-section">
             <h2 class="detail-section__title">生命体征</h2>

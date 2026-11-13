@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Log;
  * 发起远程会诊（接口文档 4.3.2）。
  *
  * 编排顺序（顺序不能换）：
- *   1. 幂等判定：vehicle_id + event_id 命中未结束会诊 → 直接返回既有单，reused=true；
+ *   1. 幂等判定：vehicle_id + event_id 命中未结束会诊 → 复用既有单，reused=true，
+ *      并按同一 consultNo 重建房间（会诊室侧幂等），保证上次建房失败的会诊能恢复；
  *   2. 本地建单：先落库再调外部，会诊室按 consult_no 查不到会返回 404；
  *   3. 调会诊室建房：事务之外执行（HTTP 不进事务，避免长时间持锁）；
  *   4. 建房失败不回滚本地单：置 media_mode=PLACEHOLDER、rtc_sync_status=2 待重试，
@@ -41,13 +42,14 @@ class ConsultationCreateService
 
     /**
      * @param  array<string, mixed>  $input  已过校验的入参（snake_case）
+     * @param  bool  $vehicleOnlyIdempotency  救护车一键发起：同车未结束即复用，不要求 event_id
      * @return array{data: array<string, mixed>, reused: bool, msg: string}
      */
-    public function create(array $input, User $applicant): array
+    public function create(array $input, User $applicant, bool $vehicleOnlyIdempotency = false): array
     {
         $source = ConsultationSource::from((string) $input['source']);
 
-        $reused = $this->findReusable($input);
+        $reused = $this->findReusable($input, $vehicleOnlyIdempotency);
 
         if ($reused !== null) {
             Log::channel('business')->info('会诊发起命中幂等，复用未结束会诊', [
@@ -57,22 +59,14 @@ class ConsultationCreateService
                 'event_id' => $reused->event_id,
             ]);
 
-            return [
-                'data' => $this->presenter->present($reused, null, true),
-                'reused' => true,
-                'msg' => '同车同事件已有未结束的会诊，已返回该会诊单',
-            ];
+            return $this->openRoom($reused, $applicant, true);
         }
 
         $target = $this->targetResolver->resolve($input, $applicant, $source);
-        $consultation = $this->persistOrReuse($input, $applicant, $source, $target);
+        $consultation = $this->persistOrReuse($input, $applicant, $source, $target, $vehicleOnlyIdempotency);
 
         if ($consultation['reused'] !== null) {
-            return [
-                'data' => $this->presenter->present($consultation['reused'], null, true),
-                'reused' => true,
-                'msg' => '同车同事件已有未结束的会诊，已返回该会诊单',
-            ];
+            return $this->openRoom($consultation['reused'], $applicant, true);
         }
 
         return $this->openRoom($consultation['created'], $applicant);
@@ -81,9 +75,12 @@ class ConsultationCreateService
     /**
      * 建房并回读会诊室写入的房间字段。
      *
+     * 幂等复用分支同样要走这里：会诊室按 consultNo 幂等，重建是安全的；
+     * 不重建的话，上次建房失败的会诊会永远停在 PLACEHOLDER。
+     *
      * @return array{data: array<string, mixed>, reused: bool, msg: string}
      */
-    private function openRoom(CstConsultation $consultation, User $applicant): array
+    private function openRoom(CstConsultation $consultation, User $applicant, bool $reused = false): array
     {
         $room = $this->roomClient->createRoom(
             (string) $consultation->consult_no,
@@ -105,22 +102,24 @@ class ConsultationCreateService
             ]);
 
             return [
-                'data' => $this->presenter->present($this->reload($consultation), null, false),
-                'reused' => false,
-                'msg' => '会诊单已创建，音视频未就绪，稍后可重新发起',
+                'data' => $this->presenter->present($this->reload($consultation), null, $reused),
+                'reused' => $reused,
+                'msg' => $reused
+                    ? '同车同事件已有未结束的会诊，音视频未就绪，稍后可重新发起'
+                    : '会诊单已创建，音视频未就绪，稍后可重新发起',
             ];
         }
 
-        Log::channel('business')->info('会诊发起成功', [
+        Log::channel('business')->info($reused ? '会诊发起命中幂等并复用房间' : '会诊发起成功', [
             'consultation_id' => $consultation->id,
             'consult_no' => $consultation->consult_no,
             'source' => $consultation->source,
         ]);
 
         return [
-            'data' => $this->presenter->present($this->reload($consultation), $room['data'] ?? [], false),
-            'reused' => false,
-            'msg' => '发起成功',
+            'data' => $this->presenter->present($this->reload($consultation), $room['data'] ?? [], $reused),
+            'reused' => $reused,
+            'msg' => $reused ? '同车同事件已有未结束的会诊，已返回该会诊单' : '发起成功',
         ];
     }
 
@@ -130,8 +129,13 @@ class ConsultationCreateService
      * @param  array<string, mixed>  $target
      * @return array{created: ?CstConsultation, reused: ?CstConsultation}
      */
-    private function persistOrReuse(array $input, User $applicant, ConsultationSource $source, array $target): array
-    {
+    private function persistOrReuse(
+        array $input,
+        User $applicant,
+        ConsultationSource $source,
+        array $target,
+        bool $vehicleOnlyIdempotency = false
+    ): array {
         for ($attempt = 1; $attempt <= self::CONSULT_NO_MAX_ATTEMPTS; $attempt++) {
             try {
                 return [
@@ -140,7 +144,7 @@ class ConsultationCreateService
                 ];
             } catch (QueryException $e) {
                 $existing = $this->isVehicleEventConflict($e->getMessage())
-                    ? $this->findReusable($input)
+                    ? $this->findReusable($input, $vehicleOnlyIdempotency)
                     : null;
 
                 if ($existing !== null) {
@@ -202,25 +206,33 @@ class ConsultationCreateService
      * 幂等键：同一车辆 + 同一事件，且会诊未结束。
      *
      * 只传 eventId 不做幂等（同一事件允许多次会诊），因此 vehicleId 必须存在。
+     * 救护车一键发起允许没有事件，此时按「同车未结束即复用」兜底，避免连点建出两张单。
      *
      * @param  array<string, mixed>  $input
      */
-    private function findReusable(array $input): ?CstConsultation
+    private function findReusable(array $input, bool $vehicleOnlyIdempotency = false): ?CstConsultation
     {
         $vehicleId = $this->id($input['vehicle_id'] ?? null);
         $eventId = $this->id($input['event_id'] ?? null);
 
-        if ($vehicleId === null || $eventId === null) {
+        if ($vehicleId === null) {
             return null;
         }
 
-        return CstConsultation::query()
+        if (! $vehicleOnlyIdempotency && $eventId === null) {
+            return null;
+        }
+
+        $query = CstConsultation::query()
             ->open()
             ->with(['dutyQueue', 'assignee:id,name'])
-            ->where('vehicle_id', $vehicleId)
-            ->where('event_id', $eventId)
-            ->orderByDesc('id')
-            ->first();
+            ->where('vehicle_id', $vehicleId);
+
+        if (! $vehicleOnlyIdempotency) {
+            $query->where('event_id', $eventId);
+        }
+
+        return $query->orderByDesc('id')->first();
     }
 
     private function reload(CstConsultation $consultation): CstConsultation

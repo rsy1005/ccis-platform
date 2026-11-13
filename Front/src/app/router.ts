@@ -176,6 +176,13 @@ const routes: RouteRecordRaw[] = [
             meta: { title: '交班本导出', topNav: 'handover', icon: 'Notebook' },
           },
           {
+            path: 'duty-queues',
+            name: 'handover-duty-queues',
+            component: () =>
+              import('@/features/handover-center/duty-queues/DutyQueueManagementView.vue'),
+            meta: { title: '值班队列', topNav: 'handover', icon: 'Notebook' },
+          },
+          {
             path: 'settings',
             name: 'handover-settings',
             component: () => import('@/features/handover-center/settings/HandoverSettingsView.vue'),
@@ -293,7 +300,7 @@ const routes: RouteRecordRaw[] = [
         path: 'centers',
         name: 'centers',
         component: () => import('@/features/county-critical-care/five-centers/FiveCentersView.vue'),
-        meta: { title: '五大中心', topNav: 'critical', icon: 'FirstAidKit' },
+        meta: { title: '五大中心', topNav: 'centers', icon: 'FirstAidKit' },
       },
       {
         path: 'organizations',
@@ -364,6 +371,13 @@ const routes: RouteRecordRaw[] = [
             component: () =>
               import('@/features/system-config/user-management/UserManagementView.vue'),
             meta: { title: '用户管理', topNav: 'config', icon: 'Setting' },
+          },
+          {
+            path: 'experts',
+            name: 'config-experts',
+            component: () =>
+              import('@/features/system-config/expert-management/ExpertManagementView.vue'),
+            meta: { title: '专家管理', topNav: 'config', icon: 'Setting' },
           },
           {
             path: 'roles',

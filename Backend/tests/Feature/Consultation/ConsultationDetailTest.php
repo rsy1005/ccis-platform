@@ -122,6 +122,53 @@ class ConsultationDetailTest extends TestCase
             ->assertJsonPath('data.assignment.assigneeId', null);
     }
 
+    public function test_详情返回备注结论与时间字段(): void
+    {
+        $fixture = $this->seedDetailFixture();
+
+        $fixture['consultation']->forceFill([
+            'remark' => '患者胸痛 30 分钟',
+            'conclusion' => '考虑急性冠脉综合征',
+            'started_at' => Carbon::parse('2026-10-27 09:44:00'),
+            'finished_at' => Carbon::parse('2026-10-27 10:12:00'),
+        ])->saveQuietly();
+
+        $this->actingAs($fixture['viewer'], 'api')
+            ->getJson('/api/v1/consultations/'.$fixture['consultation']->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.remark', '患者胸痛 30 分钟')
+            ->assertJsonPath('data.conclusion', '考虑急性冠脉综合征')
+            ->assertJsonPath('data.startedAt', '2026-10-27 09:44:00')
+            ->assertJsonPath('data.finishedAt', '2026-10-27 10:12:00')
+            ->assertJsonPath('data.cancelledAt', null);
+    }
+
+    public function test_已取消会诊详情仍可查看并返回取消时间(): void
+    {
+        $fixture = $this->seedDetailFixture();
+        $fixture['consultation']->forceFill(['status' => 'CANCELLED'])->saveQuietly();
+        $fixture['consultation']->delete();
+        $cancelledAt = $fixture['consultation']->deleted_at->format('Y-m-d H:i:s');
+
+        $this->actingAs($fixture['viewer'], 'api')
+            ->getJson('/api/v1/consultations/'.$fixture['consultation']->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'CANCELLED')
+            ->assertJsonPath('data.cancelledAt', $cancelledAt);
+    }
+
+    public function test_患者已软删时详情仍返回患者块(): void
+    {
+        $fixture = $this->seedDetailFixture();
+        $fixture['patient']->delete();
+
+        $this->actingAs($fixture['viewer'], 'api')
+            ->getJson('/api/v1/consultations/'.$fixture['consultation']->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.patient.name', '张三')
+            ->assertJsonPath('data.patient.patientNo', $fixture['patient']->patient_no);
+    }
+
     /**
      * 详情场景：申请机构与接收机构分开、指定医生、已有接单人、房间字段齐备。
      *

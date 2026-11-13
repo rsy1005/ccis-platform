@@ -11,6 +11,7 @@ import { REGISTER_RULES } from '@/features/emergency-dispatch/patient-register/c
 import { createTemporaryPatientNo } from '@/features/emergency-dispatch/patient-register/utils/temporary-patient-no'
 import { mockVoiceRecognize } from '@/mocks/patient-register-mock'
 import { recognizeIdCard } from '@/shared/api/ocr-api'
+import { formatDate } from '@/utils/format-date'
 
 /**
  * 证件照占位地址：所选图片仅本地缩略预览，后端暂无文件上传接口；
@@ -41,6 +42,17 @@ function ageFromBirthDate(birthDate: string): number | undefined {
   return age >= 0 ? age : undefined
 }
 
+let syncRecordSequence = 0
+
+/**
+ * 生成 120 同步接入演示单号：来源记录号（幂等键）与任务号均由系统带入，用户不可编辑。
+ * 正式环境应从 120 推送报文原样取值，不做本地生成。
+ */
+function create120RecordNo(kind: 'SRC' | 'TASK'): string {
+  syncRecordSequence += 1
+  return `120-${kind}-${formatDate(new Date(), 'YYYYMMDD')}-${String(syncRecordSequence).padStart(3, '0')}`
+}
+
 /**
  * 患者登记表单的函数层：表单状态、字段处理函数与校验入口。
  * 视图只负责模板绑定，不直接修改表单字段。
@@ -60,8 +72,9 @@ export function useRegisterForm() {
     vitalSigns: {},
     patientType: 'named',
     temporaryNo: '',
-    sourceId: '',
-    extTaskNo: '',
+    eventId: '',
+    sourceId: create120RecordNo('SRC'),
+    extTaskNo: create120RecordNo('TASK'),
   })
 
   const voiceLoading = ref(false)

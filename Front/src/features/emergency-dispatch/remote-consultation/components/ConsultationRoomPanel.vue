@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type { ConsultationRoomView } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { consultationRoomRoleLabel } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
 import { formatDate } from '@/utils/format-date'
 
 type RoomTab = 'patient' | 'vitals' | 'participants'
 
-defineProps<{
+const props = defineProps<{
   detail: ConsultationRoomView
 }>()
+
+/** 体征由会诊室提供，主系统无数据时整块展示空态，不渲染 0 值 */
+const vitals = computed(() => props.detail.vitals)
 
 const RISK_LABEL: Record<string, string> = { high: '高危', medium: '中危', low: '低危' }
 const RISK_TAG: Record<string, 'danger' | 'warning' | 'success'> = {
@@ -25,16 +28,16 @@ const TABS: Array<{ key: RoomTab; label: string }> = [
 
 const activeTab = ref<RoomTab>('patient')
 
-function riskLabel(level: string) {
-  return RISK_LABEL[level] ?? level
+function riskLabel(level: string | null) {
+  return level ? (RISK_LABEL[level] ?? level) : '—'
 }
 
-function riskTag(level: string) {
-  return RISK_TAG[level] ?? 'info'
+function riskTag(level: string | null) {
+  return level ? (RISK_TAG[level] ?? 'info') : 'info'
 }
 
 function timeText(value: string) {
-  return formatDate(value, 'MM-DD HH:mm:ss')
+  return value ? formatDate(value, 'MM-DD HH:mm:ss') : '—'
 }
 </script>
 
@@ -64,19 +67,19 @@ function timeText(value: string) {
         <dl class="room__kv">
           <div class="room__kv-row">
             <dt>姓名</dt>
-            <dd>{{ detail.patientName || '未知' }}</dd>
+            <dd>{{ detail.patientName || '—' }}</dd>
           </div>
           <div class="room__kv-row">
             <dt>床号</dt>
-            <dd>{{ detail.bedNo }}</dd>
+            <dd>{{ detail.bedNo || '—' }}</dd>
           </div>
           <div class="room__kv-row">
             <dt>就诊号</dt>
-            <dd>{{ detail.visitNo }}</dd>
+            <dd>{{ detail.visitNo || '—' }}</dd>
           </div>
           <div class="room__kv-row">
             <dt>入院诊断</dt>
-            <dd>{{ detail.admissionDiagnosis }}</dd>
+            <dd>{{ detail.admissionDiagnosis || '—' }}</dd>
           </div>
           <div class="room__kv-row">
             <dt>主诉</dt>
@@ -84,7 +87,7 @@ function timeText(value: string) {
           </div>
           <div class="room__kv-row">
             <dt>本次重点</dt>
-            <dd>{{ detail.keyPoints }}</dd>
+            <dd>{{ detail.keyPoints || '—' }}</dd>
           </div>
           <div class="room__kv-row">
             <dt>过敏史</dt>
@@ -94,40 +97,42 @@ function timeText(value: string) {
       </template>
 
       <template v-else-if="activeTab === 'vitals'">
-        <div class="room__vitals">
-          <div class="room__vital">
-            <span class="room__vital-name">心率</span>
-            <b class="room__vital-value">{{ detail.vitals.heartRate }}</b>
-            <span class="room__vital-unit">次/分</span>
+        <template v-if="vitals">
+          <div class="room__vitals">
+            <div class="room__vital">
+              <span class="room__vital-name">心率</span>
+              <b class="room__vital-value">{{ vitals.heartRate }}</b>
+              <span class="room__vital-unit">次/分</span>
+            </div>
+            <div class="room__vital">
+              <span class="room__vital-name">无创血压</span>
+              <b class="room__vital-value">
+                {{ vitals.systolicPressure }}/{{ vitals.diastolicPressure }}
+              </b>
+              <span class="room__vital-unit">mmHg</span>
+            </div>
+            <div class="room__vital">
+              <span class="room__vital-name">血氧饱和度</span>
+              <b class="room__vital-value">{{ vitals.oxygenSaturation }}</b>
+              <span class="room__vital-unit">%</span>
+            </div>
+            <div class="room__vital">
+              <span class="room__vital-name">呼吸频率</span>
+              <b class="room__vital-value">{{ vitals.respiratoryRate }}</b>
+              <span class="room__vital-unit">次/分</span>
+            </div>
+            <div class="room__vital">
+              <span class="room__vital-name">体温</span>
+              <b class="room__vital-value">{{ vitals.temperature }}</b>
+              <span class="room__vital-unit">℃</span>
+            </div>
           </div>
-          <div class="room__vital">
-            <span class="room__vital-name">无创血压</span>
-            <b class="room__vital-value">
-              {{ detail.vitals.systolicPressure }}/{{ detail.vitals.diastolicPressure }}
-            </b>
-            <span class="room__vital-unit">mmHg</span>
+          <div class="room__vital-meta">
+            <span>设备状态：{{ vitals.deviceOnline ? '在线' : '离线' }}</span>
+            <span>采集时间：{{ timeText(vitals.collectedAt) }}</span>
           </div>
-          <div class="room__vital">
-            <span class="room__vital-name">血氧饱和度</span>
-            <b class="room__vital-value">{{ detail.vitals.oxygenSaturation }}</b>
-            <span class="room__vital-unit">%</span>
-          </div>
-          <div class="room__vital">
-            <span class="room__vital-name">呼吸频率</span>
-            <b class="room__vital-value">{{ detail.vitals.respiratoryRate }}</b>
-            <span class="room__vital-unit">次/分</span>
-          </div>
-          <div class="room__vital">
-            <span class="room__vital-name">体温</span>
-            <b class="room__vital-value">{{ detail.vitals.temperature }}</b>
-            <span class="room__vital-unit">℃</span>
-          </div>
-        </div>
-        <div class="room__vital-meta">
-          <span>设备状态：{{ detail.vitals.deviceOnline ? '在线' : '离线' }}</span>
-          <span>采集时间：{{ timeText(detail.vitals.collectedAt) }}</span>
-        </div>
-        <p class="room__vital-trend">近 5 分钟趋势（演示数据）</p>
+        </template>
+        <el-empty v-else description="监护数据由会诊室提供，暂无回传" :image-size="72" />
       </template>
 
       <template v-else>

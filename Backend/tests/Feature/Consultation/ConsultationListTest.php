@@ -94,21 +94,48 @@ class ConsultationListTest extends TestCase
         $byTitle->assertStatus(200)->assertJsonPath('data.total', 2);
     }
 
-    public function test_waiting_over只返回已超时未接单(): void
+    public function test_waiting_over按实时口径只返回已超时且未接单的会诊(): void
     {
-        [$viewer, $pending] = $this->seedThreeRows();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $queue = $this->makeQueue($org, $dept, ['confirm_limit_minutes' => 30]);
 
-        $this->ageConsultation(
-            $this->makeConsultation(['sla_status' => 'OVERDUE']),
-            45
-        );
+        // 队列时限 30 分钟：45 分钟前建单 → 已超时未接单
+        $overdue = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]), 45);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?waitingOver=true');
+        // 10 分钟前建单 → 未超时
+        $normal = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]), 10);
+
+        // 已超时但已接单：不能出现（语义是「已超时**未接单**」）
+        $accepted = $this->ageConsultation($this->makeConsultation([
+            'queue_id' => $queue->id,
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]), 45);
+
+        // scope=ALL：不靠 scope 过滤，只靠 waitingOver 自己的条件
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL&waitingOver=true');
 
         $response->assertStatus(200)->assertJsonPath('data.total', 1);
 
         $ids = array_column($response->json('data.list'), 'id');
-        $this->assertNotContains((string) $pending->id, $ids);
+        $this->assertContains((string) $overdue->id, $ids);
+        $this->assertNotContains((string) $normal->id, $ids);
+        $this->assertNotContains((string) $accepted->id, $ids);
     }
 
     public function test_sla_status按队列时限实时计算(): void
@@ -167,6 +194,35 @@ class ConsultationListTest extends TestCase
         $this->assertNull($row['assignment']['fallbackDoctorPhone']);
     }
 
+    public function test_远程监护单不混入会诊列表(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+        $queue = $this->makeQueue($org, $dept);
+
+        $this->makeConsultation([
+            'biz_category' => 'CONSULT',
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]);
+        $this->makeConsultation([
+            'biz_category' => 'MONITOR',
+            'queue_id' => $queue->id,
+            'assignment_status' => 'PENDING',
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'title' => '基层远程监护视频',
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame('急性胸痛远程会诊', $response->json('data.list.0.title'));
+    }
+
     public function test_分页参数生效(): void
     {
         [$viewer] = $this->seedThreeRows();
@@ -199,6 +255,122 @@ class ConsultationListTest extends TestCase
             ->getJson(self::URL.'?status=NOT_A_STATUS')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
+    }
+
+    public function test_列表返回患者编号性别年龄与申请人指定医生(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['name' => '申请医生', 'org_id' => $org->id, 'dept_id' => $dept->id]);
+        $doctor = $this->makeUser(['name' => '李四', 'org_id' => $org->id, 'dept_id' => $dept->id]);
+        $patient = $this->makePatient();
+
+        $consultation = $this->makeConsultation([
+            'patient_id' => $patient->id,
+            'applicant_id' => $viewer->id,
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'target_doctor_id' => $doctor->id,
+        ]);
+
+        $row = collect($this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?scope=ALL')
+            ->assertStatus(200)
+            ->json('data.list'))
+            ->firstWhere('id', (string) $consultation->id);
+
+        $this->assertSame($patient->patient_no, $row['patientNo']);
+        $this->assertSame('MALE', $row['gender']);
+        $this->assertSame(56, $row['age']);
+        $this->assertSame('申请医生', $row['applicantName']);
+        $this->assertSame('李四', $row['targetDoctorName']);
+    }
+
+    public function test_scope为mine时包含转交待确认的单(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+
+        $accepted = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'assignment_status' => 'ACCEPTED',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+        ]);
+        // 转交待确认期间原负责人仍是实际负责人，必须仍在「我的会诊」
+        $transferring = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'assignment_status' => 'TRANSFERRING',
+            'assignee_id' => $viewer->id,
+            'assigned_at' => now(),
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=MINE');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 2);
+
+        $ids = array_column($response->json('data.list'), 'id');
+        $this->assertContains((string) $accepted->id, $ids);
+        $this->assertContains((string) $transferring->id, $ids);
+    }
+
+    public function test_scope为all时按本机构参与范围过滤(): void
+    {
+        $myOrg = $this->makeOrg('本机构');
+        $otherOrg = $this->makeOrg('外部机构');
+        $viewer = $this->makeUser(['org_id' => $myOrg->id]);
+
+        $mine = $this->makeConsultation(['applicant_org_id' => $myOrg->id, 'target_org_id' => $otherOrg->id]);
+        $this->makeConsultation(['applicant_org_id' => $otherOrg->id, 'target_org_id' => $otherOrg->id]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?scope=ALL');
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame((string) $mine->id, $response->json('data.list.0.id'));
+    }
+
+    public function test_关键字匹配患者姓名(): void
+    {
+        $org = $this->makeOrg();
+        $viewer = $this->makeUser(['org_id' => $org->id]);
+        $patient = $this->makePatient(['name' => '李雷']);
+        $matched = $this->makeConsultation([
+            'patient_id' => $patient->id,
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+        ]);
+
+        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?keyword='.urlencode('李雷'));
+
+        $response->assertStatus(200)->assertJsonPath('data.total', 1);
+        $this->assertSame((string) $matched->id, $response->json('data.list.0.id'));
+    }
+
+    public function test_列表行带乐观锁版本号(): void
+    {
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $viewer = $this->makeUser(['org_id' => $org->id, 'dept_id' => $dept->id]);
+
+        // 不复用默认 version=0，避免「字段缺失时误判为 0」也能通过
+        $consultation = $this->makeConsultation([
+            'applicant_org_id' => $org->id,
+            'target_org_id' => $org->id,
+            'target_dept_id' => $dept->id,
+            'version' => 3,
+        ]);
+
+        $row = collect($this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?scope=ALL')
+            ->assertStatus(200)
+            ->json('data.list'))
+            ->firstWhere('id', (string) $consultation->id);
+
+        $this->assertNotNull($row);
+        $this->assertSame(3, $row['version']);
     }
 
     /**

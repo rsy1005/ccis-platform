@@ -56,6 +56,7 @@ class NursingRecordQueryService
             'id' => (string) $record->id,
             'recordNo' => $record->record_no,
             'patientId' => (string) $record->patient_id,
+            'eventId' => $record->event_id === null ? null : (string) $record->event_id,
             'nursingItem' => $record->nursing_item,
             'nursingLevel' => $record->nursing_level,
             'content' => $record->content,
@@ -63,7 +64,7 @@ class NursingRecordQueryService
             'executorName' => $record->executor_name,
             'execStatus' => $record->exec_status,
             'sourceSystem' => $record->source_system,
-            'readOnly' => (bool) $record->read_only,
+            'syncedAt' => $record->synced_at?->format('Y-m-d H:i:s'),
         ]);
 
         $paginator->setCollection($list);

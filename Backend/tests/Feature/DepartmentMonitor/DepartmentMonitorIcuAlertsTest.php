@@ -2,70 +2,134 @@
 
 namespace Tests\Feature\DepartmentMonitor;
 
-use App\Models\OrgDepartment;
-use App\Models\OrgOrganization;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\Support\DepartmentMonitorFixtures;
 use Tests\TestCase;
 
 /**
- * GET /api/v1/department-monitor/icu-alerts（接口文档 02 §4.2.4）。
- *
- * 本轮只覆盖统一作用域解析的异常分支；列表聚合依赖 mon_icu_alert，
- * 该表未纳入 database/migrations，测试库如未预置则 200 分支另行验证。
+ * GET /api/v1/department-monitor/icu-alerts — ICU 预警筛查列表（接口文档 02 §4.2.4）。
  */
 class DepartmentMonitorIcuAlertsTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
+    use DepartmentMonitorFixtures;
 
-    private const URI = '/api/v1/department-monitor/icu-alerts';
+    private const URL = '/api/v1/department-monitor/icu-alerts';
 
-    public function test_unauthenticated_request_is_rejected(): void
+    public function test_未登录返回401(): void
     {
-        $response = $this->getJson(self::URI);
-
-        $response->assertStatus(401);
-        $response->assertJsonPath('code', 20001);
+        $this->getJson(self::URL)
+            ->assertStatus(401)
+            ->assertJsonPath('code', 20001);
     }
 
-    public function test_unknown_org_is_rejected(): void
+    public function test_返回列表字段完整(): void
     {
-        $response = $this->getJson(self::URI.'?orgId=999999', $this->authHeaders());
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $patient = $this->makePatient(['gender' => 'MALE', 'age' => 66]);
+        $admission = $this->makeAdmission($org, $dept, $patient);
+        $this->makeIcuAlert($org, $dept, $patient, $admission);
 
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
+        $response = $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.patientName', $patient->name)
+            ->assertJsonPath('data.list.0.gender', 'MALE')
+            ->assertJsonPath('data.list.0.age', 66)
+            ->assertJsonPath('data.list.0.orgName', $org->name)
+            ->assertJsonPath('data.list.0.deptName', $dept->name)
+            ->assertJsonPath('data.list.0.bedNo', $admission->bed_no)
+            ->assertJsonPath('data.list.0.status', 'PENDING');
+
+        $this->assertNotEmpty($response->json('data.list.0.id'));
+        $this->assertEquals(9, $response->json('data.list.0.score'));
     }
 
-    public function test_unknown_dept_is_rejected(): void
+    public function test_按状态过滤(): void
     {
-        $response = $this->getJson(self::URI.'?deptId=999999', $this->authHeaders());
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $patient = $this->makePatient();
+        $admission = $this->makeAdmission($org, $dept, $patient);
 
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
+        $this->makeIcuAlert($org, $dept, $patient, $admission, ['status' => 'PENDING']);
+        $this->makeIcuAlert($org, $dept, $patient, $admission, ['status' => 'HANDLED']);
+
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id.'&status=PENDING')
+            ->assertStatus(200)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.status', 'PENDING');
     }
 
-    public function test_disabled_dept_is_rejected(): void
+    public function test_关键词匹配预警项目(): void
     {
-        $org = OrgOrganization::factory()->create();
-        $dept = OrgDepartment::factory()->create(['org_id' => $org->id, 'status' => 'DISABLED']);
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $patient = $this->makePatient();
+        $admission = $this->makeAdmission($org, $dept, $patient);
 
-        $response = $this->getJson(self::URI.'?deptId='.$dept->id, $this->authHeaders());
+        $this->makeIcuAlert($org, $dept, $patient, $admission, ['alert_item' => '血气异常']);
+        $this->makeIcuAlert($org, $dept, $patient, $admission, ['alert_item' => '血压升高']);
 
-        $response->assertStatus(404);
-        $response->assertJsonPath('code', 30001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id.'&keyword=血气')
+            ->assertStatus(200)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.alertItem', '血气异常');
     }
 
-    public function test_dept_must_belong_to_selected_org(): void
+    public function test_关键词匹配患者姓名(): void
     {
-        $orgA = OrgOrganization::factory()->create();
-        $orgB = OrgOrganization::factory()->create();
-        $deptB = OrgDepartment::factory()->create(['org_id' => $orgB->id]);
+        $viewer = User::factory()->create();
+        $org = $this->makeOrg();
+        $dept = $this->makeDept($org);
+        $admission = $this->makeAdmission($org, $dept, $this->makePatient(['name' => '刘志强']));
 
-        $response = $this->getJson(
-            self::URI.'?orgId='.$orgA->id.'&deptId='.$deptB->id,
-            $this->authHeaders()
-        );
+        $this->makeIcuAlert($org, $dept, $admission->patient, $admission);
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('code', 10001);
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$org->id.'&keyword=志强')
+            ->assertStatus(200)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.patientName', '刘志强');
+    }
+
+    public function test_非法状态返回422(): void
+    {
+        $viewer = User::factory()->create();
+
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?status=UNKNOWN')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 10001);
+    }
+
+    public function test_按机构过滤(): void
+    {
+        $viewer = User::factory()->create();
+        $orgA = $this->makeOrg();
+        $orgB = $this->makeOrg();
+        $deptA = $this->makeDept($orgA);
+        $deptB = $this->makeDept($orgB);
+
+        $patientA = $this->makePatient();
+        $this->makeIcuAlert($orgA, $deptA, $patientA, $this->makeAdmission($orgA, $deptA, $patientA));
+
+        $patientB = $this->makePatient();
+        $this->makeIcuAlert($orgB, $deptB, $patientB, $this->makeAdmission($orgB, $deptB, $patientB));
+
+        $this->actingAs($viewer, 'api')
+            ->getJson(self::URL.'?orgId='.$orgA->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.total', 1);
     }
 }

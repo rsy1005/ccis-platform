@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import type { TransferDetail, TransferTrackNode } from '@/shared/api/hospital-transfer-api'
+import type {
+  TransferAction,
+  TransferDetail,
+  TransferTrackNode,
+} from '@/shared/api/hospital-transfer-api'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDict } from '@/composables/useDict'
-import { mockConsultationAction } from '@/mocks/remote-consultation-mock'
-import { fetchTransferDetail, fetchTransferTrack } from '@/shared/api/hospital-transfer-api'
+import {
+  fetchTransferDetail,
+  fetchTransferTrack,
+  transferAction,
+} from '@/shared/api/hospital-transfer-api'
 import { formatDate } from '@/utils/format-date'
 import { formatGender } from '@/utils/gender'
 import { showActionError } from '@/utils/request'
@@ -112,6 +119,13 @@ function canCancel() {
   return s === 'DRAFT' || s === 'SUBMITTED'
 }
 
+/** 页面动作 → 转诊状态机动作（POST /transfers/{id}/actions） */
+const TRANSFER_ACTION_MAP: Record<'start' | 'finish' | 'cancel', TransferAction> = {
+  start: 'submit',
+  finish: 'complete',
+  cancel: 'cancel',
+}
+
 async function runAction(action: 'start' | 'finish' | 'cancel', title: string) {
   if (!detail.value || acting.value) {
     return
@@ -127,7 +141,11 @@ async function runAction(action: 'start' | 'finish' | 'cancel', title: string) {
   }
   acting.value = true
   try {
-    await mockConsultationAction(detail.value.id, action)
+    // 转诊动作走转运模块自身接口，不再借用会诊 mock（会诊单 ID 与转运单 ID 语义不同）
+    await transferAction(detail.value.id, {
+      action: TRANSFER_ACTION_MAP[action],
+      version: detail.value.version,
+    })
     ElMessage.success(`${title}成功`)
     await load()
   } catch (error) {

@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type {
+  ConsultationParticipantItem,
+  ConsultationRequest,
+} from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { computed, ref, watch } from 'vue'
 import {
   consultationStatusTag,
   consultationStatusText,
 } from '@/features/emergency-dispatch/remote-consultation/constants/consultation-options'
-import { mockConsultationDetail } from '@/mocks/remote-consultation-mock'
+import {
+  fetchConsultationDetail,
+  fetchConsultationParticipants,
+} from '@/shared/api/consultation-api'
 import { formatDate } from '@/utils/format-date'
 import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
-  /** 会诊 ID，详情必须独立请求 GET /consultations/{id} */
-  consultationId: number | null
+  /** 会诊 ID（保留字符串，避免大 ID 精度丢失），详情必须独立请求 GET /consultations/{id} */
+  consultationId: string | null
 }>()
 
 const emit = defineEmits<{
@@ -21,6 +27,8 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const detail = ref<ConsultationRequest | null>(null)
+/** 01B §3.3：详情不返回参与人，需单独请求 §3.8 */
+const participants = ref<ConsultationParticipantItem[]>([])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -28,11 +36,12 @@ const visible = computed({
 })
 
 const participantsText = computed(() => {
-  const participants = detail.value?.participants ?? []
-  if (participants.length === 0) {
+  if (participants.value.length === 0) {
     return '—'
   }
-  return participants.map((item) => `${item.departmentName} · ${item.name}`).join('、')
+  return participants.value
+    .map((item) => [item.orgName, item.roleName, item.name].filter(Boolean).join(' · '))
+    .join('、')
 })
 
 watch(
@@ -51,12 +60,22 @@ function timeText(value: string | null | undefined) {
 async function load() {
   if (!props.consultationId) {
     detail.value = null
+    participants.value = []
     return
   }
   loading.value = true
   detail.value = null
+  participants.value = []
   try {
-    detail.value = await mockConsultationDetail(props.consultationId)
+    // 详情与参与人并行请求；参与人失败不影响详情展示
+    const [dto, participantPage] = await Promise.all([
+      fetchConsultationDetail(props.consultationId),
+      fetchConsultationParticipants(props.consultationId, { pageNum: 1, pageSize: 20 }).catch(
+        () => null,
+      ),
+    ])
+    detail.value = dto
+    participants.value = participantPage?.list ?? []
   } catch (error) {
     showActionError(error)
     visible.value = false

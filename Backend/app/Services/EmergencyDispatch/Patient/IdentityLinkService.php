@@ -90,6 +90,8 @@ class IdentityLinkService
     /**
      * 关联记录查询（4.4.20）。
      *
+     * 正式患者也可查：返回以该患者为临时档案或为关联目标的全部关联。
+     *
      * @return array<string, mixed>
      */
     public function records(int|string $patientId): array
@@ -102,8 +104,11 @@ class IdentityLinkService
         }
 
         $links = PatIdentityLink::query()
-            ->where('temp_patient_id', $patient->id)
+            ->where(fn ($q) => $q
+                ->where('temp_patient_id', $patient->id)
+                ->orWhere('formal_patient_id', $patient->id))
             ->orderByDesc('linked_at')
+            ->orderByDesc('id')
             ->get();
 
         /** @var PatIdentityLink|null $current */
@@ -111,6 +116,7 @@ class IdentityLinkService
 
         return [
             'patientId' => (string) $patient->id,
+            'total' => $links->count(),
             'current' => $current === null ? null : $this->presentLink($current),
             'history' => $links
                 ->reject(fn (PatIdentityLink $link) => $link->id === $current?->id)
@@ -197,7 +203,7 @@ class IdentityLinkService
                 'new_link_id' => $link->id,
             ]);
 
-            return $this->presentResult($patient, $formal, $link, '关联已更正');
+            return $this->presentResult($patient, $formal, $link, '关联已更正', $old);
         });
     }
 
@@ -273,6 +279,51 @@ class IdentityLinkService
     }
 
     /**
+     * 4.4.19 / 4.4.21 响应组装。
+     *
+     * @param  PatIdentityLink|null  $oldLink  更正场景下的被更正原关联（4.4.21）
+     * @return array<string, mixed>
+     */
+    private function presentResult(
+        PatPatient $patient,
+        PatPatient $formal,
+        PatIdentityLink $link,
+        string $message,
+        ?PatIdentityLink $oldLink = null
+    ): array {
+        $affected = $this->affectedRecords((int) $patient->id);
+        $affected['total'] = array_sum($affected);
+
+        $data = [
+            'patientId' => (string) $patient->id,
+            'tempNo' => $patient->temp_no,
+            'tempName' => $link->temp_name,
+            'identityStatus' => $patient->identity_status,
+            'version' => (int) $patient->version,
+            'linkedPatient' => $this->presentFormal($formal, $link),
+            'linkId' => (string) $link->id,
+            'linkedAt' => $link->linked_at?->format('Y-m-d H:i:s'),
+            'linkedByName' => $link->linked_by_name,
+            'linkedBy' => [
+                'userId' => $link->linked_by === null ? null : (string) $link->linked_by,
+                'name' => $link->linked_by_name,
+            ],
+            'affectedRecords' => $affected,
+            'message' => $message,
+        ];
+
+        if ($oldLink !== null) {
+            // 4.4.21 更正关联：原关联 ID / 新关联 ID / 更正时间 / 操作人
+            $data['correctedLinkId'] = (string) $oldLink->id;
+            $data['newLinkId'] = (string) $link->id;
+            $data['correctedAt'] = $oldLink->corrected_at?->format('Y-m-d H:i:s');
+            $data['operatorName'] = RequestContext::username();
+        }
+
+        return $data;
+    }
+
+    /**
      * @param  array<string, mixed>  $detail
      */
     private function timeline(int $patientId, string $action, string $title, array $detail): void
@@ -293,29 +344,6 @@ class IdentityLinkService
     /**
      * @return array<string, mixed>
      */
-    private function presentResult(PatPatient $patient, PatPatient $formal, PatIdentityLink $link, string $message): array
-    {
-        return [
-            'patientId' => (string) $patient->id,
-            'tempNo' => $patient->temp_no,
-            'tempName' => $link->temp_name,
-            'identityStatus' => $patient->identity_status,
-            'version' => (int) $patient->version,
-            'linkedPatient' => $this->presentFormal($formal, $link),
-            'linkId' => (string) $link->id,
-            'linkedAt' => $link->linked_at?->format('Y-m-d H:i:s'),
-            'linkedBy' => [
-                'userId' => $link->linked_by === null ? null : (string) $link->linked_by,
-                'name' => $link->linked_by_name,
-            ],
-            'affectedRecords' => $this->affectedRecords((int) $patient->id),
-            'message' => $message,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
     private function presentFormal(PatPatient $formal, PatIdentityLink $link): array
     {
         return [
@@ -329,14 +357,32 @@ class IdentityLinkService
     }
 
     /**
+     * 4.4.20 关联记录条目（current / history 共用）。
+     *
      * @return array<string, mixed>
      */
     private function presentLink(PatIdentityLink $link): array
     {
         return [
+            'id' => (string) $link->id,
             'linkId' => (string) $link->id,
+            'status' => $link->status,
+            'direction' => $link->direction,
+            'tempPatientId' => $link->temp_patient_id === null ? null : (string) $link->temp_patient_id,
             'tempNo' => $link->temp_no,
             'tempName' => $link->temp_name,
+            'formalPatientId' => $link->formal_patient_id === null ? null : (string) $link->formal_patient_id,
+            'formalPatientNo' => $link->formal_patient_no,
+            'formalName' => $link->formal_name,
+            'hipPatientId' => $link->hip_patient_id,
+            'medicalRecordNo' => $link->medical_record_no,
+            'healthcareRecordNo' => $link->healthcare_record_no,
+            'confirmNote' => $link->confirm_note,
+            'reason' => $link->reason,
+            'linkedAt' => $link->linked_at?->format('Y-m-d H:i:s'),
+            'linkedByName' => $link->linked_by_name,
+            'operatorName' => $link->linked_by_name,
+            'correctedAt' => $link->corrected_at?->format('Y-m-d H:i:s'),
             'formalPatient' => [
                 'patientId' => $link->formal_patient_id === null ? null : (string) $link->formal_patient_id,
                 'patientNo' => $link->formal_patient_no,
@@ -345,15 +391,10 @@ class IdentityLinkService
                 'medicalRecordNo' => $link->medical_record_no,
                 'healthcareRecordNo' => $link->healthcare_record_no,
             ],
-            'confirmNote' => $link->confirm_note,
-            'reason' => $link->reason,
-            'status' => $link->status,
-            'linkedAt' => $link->linked_at?->format('Y-m-d H:i:s'),
             'linkedBy' => [
                 'userId' => $link->linked_by === null ? null : (string) $link->linked_by,
                 'name' => $link->linked_by_name,
             ],
-            'correctedAt' => $link->corrected_at?->format('Y-m-d H:i:s'),
         ];
     }
 }

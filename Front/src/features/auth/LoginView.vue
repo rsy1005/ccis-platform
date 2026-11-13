@@ -1,3 +1,4 @@
+<!-- 路由 /login · 账号登录页 · 账号密码登录 + 记住账号密码自动回填 + 表单校验与错误提示 -->
 <script setup lang="ts">
 import type { FormRules } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
@@ -16,17 +17,54 @@ interface LoginForm {
   password: string
 }
 
+/** 本地记住的登录凭据 */
+interface RememberedCredentials {
+  loginName: string
+  password: string
+}
+
+/** 读取本地记住的账号密码；兼容旧版仅存账号字符串的格式 */
+function readRememberedCredentials(): RememberedCredentials {
+  const raw = localStorage.getItem(REMEMBERED_ACCOUNT_KEY)
+  if (!raw) {
+    return { loginName: '', password: '' }
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Partial<RememberedCredentials>
+      return {
+        loginName: typeof record.loginName === 'string' ? record.loginName : '',
+        password: typeof record.password === 'string' ? record.password : '',
+      }
+    }
+  } catch {
+    // 旧版本只存了账号字符串，按账号回填
+    return { loginName: raw, password: '' }
+  }
+  return { loginName: '', password: '' }
+}
+
+/** 保存账号密码；密码为本地明文存储，仅用于本机便捷登录 */
+function saveRememberedCredentials(credentials: RememberedCredentials) {
+  localStorage.setItem(REMEMBERED_ACCOUNT_KEY, JSON.stringify(credentials))
+}
+
+function clearRememberedCredentials() {
+  localStorage.removeItem(REMEMBERED_ACCOUNT_KEY)
+}
+
 const features = ['实时调度与车辆定位', '远程会诊与音视频会诊室', '预警处置与重症监护']
 
 const route = useRoute()
 const router = useRouter()
-const savedAccount = localStorage.getItem(REMEMBERED_ACCOUNT_KEY) ?? ''
-const remember = ref(savedAccount !== '')
+const remembered = readRememberedCredentials()
+const remember = ref(remembered.loginName !== '')
 const loginError = ref('')
 
 const form = reactive<LoginForm>({
-  loginName: savedAccount,
-  password: '',
+  loginName: remembered.loginName,
+  password: remembered.password,
 })
 
 const serverErrors = reactive({
@@ -58,6 +96,12 @@ watch(
   },
 )
 
+watch(remember, (checked) => {
+  if (!checked) {
+    clearRememberedCredentials()
+  }
+})
+
 async function handleSubmit() {
   if (!formRef.value) {
     return
@@ -69,9 +113,9 @@ async function handleSubmit() {
   try {
     const result = await execute({ ...form })
     if (remember.value) {
-      localStorage.setItem(REMEMBERED_ACCOUNT_KEY, form.loginName)
+      saveRememberedCredentials({ loginName: form.loginName, password: form.password })
     } else {
-      localStorage.removeItem(REMEMBERED_ACCOUNT_KEY)
+      clearRememberedCredentials()
     }
     applySession(result)
     await router.push(safeRedirect(route.query.redirect))
@@ -104,7 +148,7 @@ async function handleSubmit() {
     <section class="form-panel">
       <div class="login-card">
         <header class="card-header">
-          <h2 class="card-title">账登录</h2>
+          <h2 class="card-title">账号登录</h2>
           <p class="card-desc">请使用医护账号登录指挥中心</p>
         </header>
         <el-form

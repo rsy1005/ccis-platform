@@ -27,6 +27,11 @@ const LEVEL_META: Record<NewsLevel, LevelMeta> = {
   high: { label: '高危（≥7 分）', color: CHART_COLORS.red },
 }
 
+/** 等级缺失或未收录时按低危渲染：这里抛错会中断整个 Tabs 的更新，导致点击切换失效。 */
+function levelMeta(level: NewsLevel | undefined): LevelMeta {
+  return LEVEL_META[level ?? 'low'] ?? LEVEL_META.low
+}
+
 /** 按时间正序绘制（传入记录为最新在前） */
 const chronological = computed(() => [...props.records].reverse())
 
@@ -43,7 +48,7 @@ function buildOption(): EChartsOption {
   const data = chronological.value.map((record) => ({
     value: record.score,
     itemStyle: {
-      color: LEVEL_META[record.level].color,
+      color: levelMeta(record.level).color,
       borderColor: '#ffffff',
       borderWidth: 1.5,
     },
@@ -52,7 +57,7 @@ function buildOption(): EChartsOption {
       position: 'top' as const,
       distance: 7,
       formatter: `${record.score}分`,
-      color: LEVEL_META[record.level].color,
+      color: levelMeta(record.level).color,
       fontWeight: 600 as const,
       fontSize: 11,
     },
@@ -73,7 +78,7 @@ function buildOption(): EChartsOption {
         if (!record) {
           return ''
         }
-        const level = LEVEL_META[record.level].label
+        const level = levelMeta(record.level).label
         return `${formatDate(record.scoredAt, 'YYYY-MM-DD HH:mm')}<br/>NEWS ${record.score} 分 · ${level}`
       },
     },
@@ -149,7 +154,7 @@ watch(
 )
 
 function levelText(record: NewsRecord) {
-  return LEVEL_META[record.level].label
+  return levelMeta(record.level).label
 }
 
 function levelPillClass(record: NewsRecord) {

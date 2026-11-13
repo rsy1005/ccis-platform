@@ -191,4 +191,12 @@ class GrassrootsMonitorVitalsTimelineTest extends TestCase
         $this->assertSame('2026-11-04 09:00:00', $data['points'][0]['time']);
         $this->assertSame(90, $data['points'][0]['hr']);
     }
+
+    public function test_参数非法_hours超上限与interval取值受限_返回422(): void
+    {
+        // hours 上限 72；interval 只允许 5m/1h。校验先于业务，无需真实住院记录
+        $this->getJson(self::URI.'/1/vitals?hours=73', $this->authHeaders())->assertStatus(422);
+        $this->getJson(self::URI.'/1/vitals?interval=10m', $this->authHeaders())->assertStatus(422);
+        $this->getJson(self::URI.'/1/vitals?metrics=hr,ecg', $this->authHeaders())->assertStatus(422);
+    }
 }

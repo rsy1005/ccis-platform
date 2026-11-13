@@ -72,6 +72,8 @@ export interface OrgMember {
   phone: string
   joinedAt: string
   status: MemberStatus
+  /** 是否为会诊专家（科主任及以上） */
+  isExpert: boolean
 }
 
 export interface OrgCooperationRecord {
@@ -100,10 +102,14 @@ export interface OrgDepartmentQuery {
   pageSize: number
 }
 
+/** 成员专家筛选：'' 全部 / YES 仅专家 / NO 非专家 */
+export type ExpertFilter = '' | 'YES' | 'NO'
+
 export interface OrgMemberQuery {
   orgId: string
   keyword: string
   status: MemberStatus | ''
+  expert: ExpertFilter
   pageNum: number
   pageSize: number
 }

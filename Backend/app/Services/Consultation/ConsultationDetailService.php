@@ -18,6 +18,9 @@ class ConsultationDetailService
     /**
      * 详情需要的列：剔除 ext_response（外部响应原文）、join_token / owner_token
      * （票据只随现签接口下发，详情不外泄）。
+     *
+     * 备注、结论、开始/结束时间属于详情页要展示的业务字段；
+     * deleted_at 用于已取消会诊回显取消时间。
      */
     private const COLUMNS = [
         'id', 'consult_no', 'title', 'status', 'source', 'patient_id', 'event_id',
@@ -26,7 +29,9 @@ class ConsultationDetailService
         'queue_id', 'assignment_status', 'assignee_id', 'assigned_at',
         'sla_deadline', 'sla_status',
         'media_mode', 'rtc_sync_status', 'rtc_status', 'room_status',
-        'rtc_session_id', 'room_id', 'rtc_url', 'version', 'created_at', 'updated_at',
+        'rtc_session_id', 'room_id', 'rtc_url',
+        'remark', 'conclusion', 'started_at', 'finished_at', 'deleted_at',
+        'version', 'created_at', 'updated_at',
     ];
 
     public function __construct(private readonly ConsultationDetailPresenter $presenter) {}
@@ -36,10 +41,15 @@ class ConsultationDetailService
      */
     public function detail(int $id): array
     {
-        $consultation = CstConsultation::query()
+        // 取消会诊是软删，详情仍要允许查看取消单（4.3.28 已结束/已取消仅可查看）
+        $consultation = CstConsultation::withTrashed()
+            ->where('biz_category', 'CONSULT')
             ->select(self::COLUMNS)
             ->with([
-                'patient:id,patient_no,name,gender,age,stage,patient_type,identity_status',
+                // 患者被软删（如合并档案）时仍要回显历史患者信息
+                'patient' => fn ($query) => $query->withTrashed()->select([
+                    'id', 'patient_no', 'name', 'gender', 'age', 'stage', 'patient_type', 'identity_status',
+                ]),
                 'dutyQueue',
                 'targetDoctor:id,name',
                 'assignee:id,name',

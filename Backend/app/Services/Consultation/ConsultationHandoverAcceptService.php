@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Log;
  * 转交记录置 ACCEPTED，会诊 assignee_id 切换为接收人、assignment_status 回 ACCEPTED，
  * 接收人加入参与人（role=2 接诊），原负责人退出负责人角色改为参与方（role=3）但保留在参与人中。
  * 会诊 status 不受影响。
+ *
+ * 记录已过待确认时限时：就地收敛为 EXPIRED（承接状态回退 ACCEPTED、留痕），
+ * 事务提交后返回 409 —— 不能在事务内抛异常，否则收敛会被一起回滚。
  */
 class ConsultationHandoverAcceptService
 {
@@ -31,6 +34,7 @@ class ConsultationHandoverAcceptService
         private readonly AssignmentPresenter $assignmentPresenter,
         private readonly DutyQueueResolver $queueResolver,
         private readonly ConsultationTimelineWriter $timeline,
+        private readonly ConsultationHandoverExpireService $expireService,
     ) {}
 
     /**
@@ -46,6 +50,14 @@ class ConsultationHandoverAcceptService
             }
 
             $handover = $this->pendingHandover($consultation, $handoverId);
+
+            if ($this->isExpired($handover)) {
+                // 就地收敛：置 EXPIRED + 承接状态回退 ACCEPTED + 留痕。
+                // 收敛要在事务提交后才生效，所以这里只标记，事务外再抛 409。
+                $this->expireService->expireForConsultation($consultation);
+
+                return ['expired' => true];
+            }
 
             if ($version !== (int) $consultation->version) {
                 throw new BusinessException(
@@ -86,11 +98,21 @@ class ConsultationHandoverAcceptService
             );
 
             return [
+                'expired' => false,
                 'consultation' => $consultation,
                 'handover' => $handover,
                 'acceptedAt' => $now,
             ];
         });
+
+        if ($result['expired'] === true) {
+            throw new BusinessException(
+                '该转交记录已超时',
+                ResponseCode::BUSINESS_STATE_FORBIDDEN,
+                null,
+                409
+            );
+        }
 
         $consultation = $result['consultation'];
         $consultation->load(['dutyQueue', 'assignee:id,name']);
@@ -114,7 +136,7 @@ class ConsultationHandoverAcceptService
     }
 
     /**
-     * 只能处理 PENDING 记录；已处理 / 超时 409。
+     * 只能处理 PENDING 记录；已处理 409。
      */
     private function pendingHandover(CstConsultation $consultation, int $handoverId): CstConsultationHandover
     {
@@ -127,6 +149,15 @@ class ConsultationHandoverAcceptService
             throw new BusinessException('转交记录不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
         }
 
+        if ($handover->status === 'EXPIRED') {
+            throw new BusinessException(
+                '该转交记录已超时',
+                ResponseCode::BUSINESS_STATE_FORBIDDEN,
+                null,
+                409
+            );
+        }
+
         if ($handover->status !== 'PENDING') {
             throw new BusinessException(
                 '该转交记录已处理，不能重复操作',
@@ -136,16 +167,15 @@ class ConsultationHandoverAcceptService
             );
         }
 
-        if ($handover->expires_at !== null && $handover->expires_at->isPast()) {
-            throw new BusinessException(
-                '该转交记录已超时',
-                ResponseCode::BUSINESS_STATE_FORBIDDEN,
-                null,
-                409
-            );
-        }
-
         return $handover;
+    }
+
+    /**
+     * 是否已过待确认时限。
+     */
+    private function isExpired(CstConsultationHandover $handover): bool
+    {
+        return $handover->expires_at !== null && $handover->expires_at->isPast();
     }
 
     /**
@@ -185,13 +215,21 @@ class ConsultationHandoverAcceptService
                 ]);
         }
 
-        $exists = CstParticipant::query()
+        // 同一人可能已以参与方（role=3）在参与人表中，按文档「新增/更新为 role=2」
+        // 优先复用已有行，避免同一人在参与人列表出现两条记录。
+        $existing = CstParticipant::query()
             ->where('consultation_id', $consultation->id)
             ->where('user_id', $assignee->id)
-            ->where('role', self::ROLE_ASSIGNEE)
-            ->exists();
+            ->orderByRaw('CASE WHEN role = ? THEN 0 ELSE 1 END', [self::ROLE_ASSIGNEE])
+            ->orderBy('id')
+            ->first();
 
-        if ($exists) {
+        if ($existing !== null) {
+            $existing->role = self::ROLE_ASSIGNEE;
+            $existing->role_name = '接诊';
+            $existing->name = $assignee->name;
+            $existing->save();
+
             return;
         }
 

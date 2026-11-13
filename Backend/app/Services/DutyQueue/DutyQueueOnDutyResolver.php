@@ -70,9 +70,15 @@ class DutyQueueOnDutyResolver
 
             foreach ($shift->user_ids ?? [] as $userId) {
                 $userId = (int) $userId;
+
+                // 重叠班次里同一人只出现一次，保留最早命中班次的 shiftType
+                if (isset($result[$queueId][$userId])) {
+                    continue;
+                }
+
                 $user = $users->get($userId);
 
-                $result[$queueId][] = [
+                $result[$queueId][$userId] = [
                     'userId' => $userId,
                     'name' => $user?->name,
                     'phone' => $user?->phone,
@@ -81,6 +87,6 @@ class DutyQueueOnDutyResolver
             }
         }
 
-        return $result;
+        return array_map(fn (array $people) => array_values($people), $result);
     }
 }

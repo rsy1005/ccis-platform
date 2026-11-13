@@ -1,13 +1,21 @@
+<!-- 追加参与人弹窗 · 从可呼医生名录选择或手动输入 · 仅会诊详情页/列表详情弹框触发 -->
 <script setup lang="ts">
-import type { ConsultationRequest } from '@/features/emergency-dispatch/remote-consultation/types/consultation'
+import type {
+  ConsultationDoctor,
+  ConsultationListItem,
+  ConsultationRequest,
+} from '@/features/emergency-dispatch/remote-consultation/types/consultation'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
-import { mockAddParticipants, mockConsultationDoctors } from '@/mocks/remote-consultation-mock'
+import {
+  addConsultationParticipant,
+  fetchConsultationDoctors,
+} from '@/shared/api/consultation-api'
 import { showActionError } from '@/utils/request'
 
 const props = defineProps<{
   modelValue: boolean
-  consultation: ConsultationRequest | null
+  consultation: ConsultationRequest | ConsultationListItem | null
 }>()
 
 const emit = defineEmits<{
@@ -15,7 +23,7 @@ const emit = defineEmits<{
   saved: []
 }>()
 
-const doctorOptions = ref<string[]>([])
+const doctorOptions = ref<ConsultationDoctor[]>([])
 const doctorsLoading = ref(false)
 const selectedNames = ref<string[]>([])
 const submitting = ref(false)
@@ -25,9 +33,16 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
-const existingNames = computed(
-  () => props.consultation?.participants.map((item) => item.name) ?? [],
-)
+const existingNames = computed(() => {
+  const c = props.consultation
+  if (!c) {
+    return []
+  }
+  if ('participants' in c) {
+    return c.participants.map((item) => item.name)
+  }
+  return []
+})
 
 watch(
   () => props.modelValue,
@@ -46,7 +61,8 @@ async function loadDoctors() {
   }
   doctorsLoading.value = true
   try {
-    doctorOptions.value = await mockConsultationDoctors()
+    const page = await fetchConsultationDoctors({ pageNum: 1, pageSize: 50 })
+    doctorOptions.value = page.list
   } finally {
     doctorsLoading.value = false
   }
@@ -62,9 +78,9 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    await mockAddParticipants(props.consultation.id, {
-      participantNames: [...selectedNames.value],
-    })
+    for (const name of selectedNames.value) {
+      await addConsultationParticipant(Number(props.consultation.id), { name })
+    }
     ElMessage.success('参与人已追加')
     visible.value = false
     emit('saved')
@@ -80,7 +96,7 @@ async function handleSubmit() {
   <el-dialog v-model="visible" title="追加参与人" width="520px" :close-on-click-modal="false">
     <el-form label-width="90px">
       <el-form-item label="会诊编号">
-        <span class="participant-text">{{ consultation?.consultationNo || '—' }}</span>
+        <span class="participant-text">{{ (consultation as any)?.consultationNo ?? (consultation as any)?.consultNo ?? '—' }}</span>
       </el-form-item>
       <el-form-item label="现有参与人">
         <span class="participant-text">{{ existingNames.join('、') || '暂无' }}</span>
@@ -98,9 +114,9 @@ async function handleSubmit() {
         >
           <el-option
             v-for="doctor in doctorOptions"
-            :key="doctor"
-            :label="doctor"
-            :value="doctor"
+            :key="doctor.userId"
+            :label="doctor.name"
+            :value="doctor.name"
           />
         </el-select>
       </el-form-item>

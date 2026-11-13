@@ -17,6 +17,9 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * 车辆监控只读接口（接口文档 01 §4.5）。
+ *
+ * 车载设备报警（§5.7）与实时取流（§5.9）已迁至 /internal/v1 车载侧适配层
+ * （App\Http\Controllers\Integration\SimhubGatewayController）。
  */
 class VehicleQueryController extends Controller
 {

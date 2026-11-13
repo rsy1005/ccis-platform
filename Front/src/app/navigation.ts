@@ -76,7 +76,6 @@ export const navGroups: NavGroup[] = [
         matchPrefixes: ['/critical/grassroots-monitor/'],
       },
       { id: 'devices', label: '床旁设备', path: '/devices' },
-      { id: 'centers', label: '五大中心', path: '/centers' },
       { id: 'organizations', label: '协作机构', path: '/organizations' },
       {
         id: 'consultations-grassroots',
@@ -85,6 +84,12 @@ export const navGroups: NavGroup[] = [
         matchPrefixes: ['/consultations/grassroots/'],
       },
     ],
+  },
+  {
+    key: 'centers',
+    label: '五大中心',
+    icon: FirstAidKit,
+    items: [{ id: 'centers', label: '五大中心', path: '/centers' }],
   },
   {
     key: 'quality',
@@ -121,6 +126,7 @@ export const navGroups: NavGroup[] = [
         matchPrefixes: ['/handover/special/'],
       },
       { id: 'handover-export', label: '交班本导出', path: '/handover/export' },
+      { id: 'handover-duty-queues', label: '值班队列', path: '/handover/duty-queues' },
       { id: 'handover-settings', label: '交班设置', path: '/handover/settings' },
     ],
   },
@@ -131,6 +137,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'config-departments', label: '科室管理', path: '/config/departments' },
       { id: 'config-users', label: '用户管理', path: '/config/users' },
+      { id: 'config-experts', label: '专家管理', path: '/config/experts' },
       { id: 'config-roles', label: '角色权限', path: '/config/roles' },
       { id: 'config-integration', label: '外部系统接入', path: '/config/integration' },
       { id: 'config-audit', label: '操作审计日志', path: '/config/audit' },

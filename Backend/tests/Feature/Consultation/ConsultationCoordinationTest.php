@@ -155,7 +155,9 @@ class ConsultationCoordinationTest extends TestCase
             ->postJson(self::URL.'/'.$fixture['consultation']->id.'/coordination', [])
             ->assertStatus(200)
             ->assertJsonPath('msg', '已请求协调，10 分钟内不重复通知')
-            ->assertJsonPath('data.notifiedCount', 2);
+            ->assertJsonPath('data.notifiedCount', 2)
+            // 合并分支必须还原真实角色，不能全部兜底成总值班
+            ->assertJsonPath('data.notifiedRoles', ['DEPT_ADMIN', 'DUTY_MANAGER']);
 
         // 只留一条协调记录、只投一次站内消息
         $this->assertSame(1, CstConsultationCoordination::query()
@@ -178,7 +180,7 @@ class ConsultationCoordinationTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('msg', '已发送协调提醒');
 
-        // 把已有记录的创建时间挪到 11 分钟前
+        // 把已有记录的创建时间挪到 11 分钟前，越过 10 分钟合并窗口
         CstConsultationCoordination::query()
             ->where('consultation_id', $fixture['consultation']->id)
             ->update(['created_at' => Carbon::now()->subMinutes(11)]);

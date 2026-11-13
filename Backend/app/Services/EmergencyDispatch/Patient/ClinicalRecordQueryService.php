@@ -44,16 +44,17 @@ class ClinicalRecordQueryService
         $list = $paginator->getCollection()->map(fn (ClinRecord $record) => [
             'id' => (string) $record->id,
             'recordNo' => $record->record_no,
+            'scope' => $record->scope,
             'recordType' => $record->record_type,
             'patientId' => (string) $record->patient_id,
             'patientName' => $patient->name,
-            'patientType' => $patient->patient_type,
+            'eventId' => $record->event_id === null ? null : (string) $record->event_id,
             'occurredAt' => $record->occurred_at?->format('Y-m-d H:i:s'),
             'content' => $record->content,
             'operatorName' => $record->operator_name,
-            'unit' => $record->unit,
             'reviewStatus' => $record->review_status,
             'sourceSystem' => $record->source_system,
+            'syncedAt' => $record->synced_at?->format('Y-m-d H:i:s'),
             'readOnly' => (bool) $record->read_only,
         ]);
 

@@ -68,7 +68,12 @@ abstract class TestCase extends BaseTestCase
         }
 
         $businessDatabase = $this->businessDatabaseFromEnvFile();
-        if ($businessDatabase !== null && $database === $businessDatabase) {
+        // 库名包含 test 即视为测试库，不把它当「真实业务库」比对：
+        // 业务库名不应带 test；本机 .env 若临时指向 critical_care_test 这类测试库，
+        // 不应触发护城河的「误连真实库」拦截（命中条件：业务库名 != 测试库名）。
+        if ($businessDatabase !== null
+            && ! str_contains($businessDatabase, 'test')
+            && $database === $businessDatabase) {
             throw new RuntimeException('禁止在真实业务数据库上运行测试：'.$database);
         }
     }

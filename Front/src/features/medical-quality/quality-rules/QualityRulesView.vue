@@ -9,7 +9,7 @@ import type {
   RuleSummary,
   RuleTestResult,
 } from './types/quality-rule'
-import { ArrowDown, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { ArrowDown, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -125,11 +125,6 @@ function resetFilters() {
 function handlePageChange(page: number) {
   pagination.onPageChange(page)
   void load()
-}
-
-function openCreate() {
-  editing.value = null
-  formVisible.value = true
 }
 
 function openEdit(row: QualityRule) {
@@ -252,10 +247,10 @@ onBeforeUnmount(() => {
       </div>
       <div class="page-head__actions">
         <el-button @click="router.push('/medical-quality/standards')">质控标准管理</el-button>
-        <el-button v-if="activeTab === 'rules'" type="primary" @click="openCreate">
+        <!-- <el-button v-if="activeTab === 'rules'" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           新增规则
-        </el-button>
+        </el-button> -->
       </div>
     </header>
 

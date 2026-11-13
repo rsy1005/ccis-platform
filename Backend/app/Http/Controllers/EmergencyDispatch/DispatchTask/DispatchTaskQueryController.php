@@ -13,6 +13,9 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * 调度任务读接口：待派车列表、任务详情、派车车辆下拉。
+ *
+ * 任务节点对账（§5.11）已迁至 /internal/v1 车载侧适配层
+ * （App\Http\Controllers\Integration\SimhubGatewayController@taskNodes）。
  */
 class DispatchTaskQueryController extends Controller
 {

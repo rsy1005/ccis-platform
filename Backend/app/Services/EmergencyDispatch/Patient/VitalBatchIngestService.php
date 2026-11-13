@@ -25,8 +25,8 @@ class VitalBatchIngestService
      */
     public function batch(array $items): array
     {
-        [$accepted, $ignored, $latestVitals] = DB::transaction(function () use ($items) {
-            $accepted = 0;
+        [$inserted, $ignored, $latestVitals] = DB::transaction(function () use ($items) {
+            $inserted = 0;
             $ignored = 0;
             /** @var array<int, ClinVital> $latestVitals 按 patient_id 归并最新一条 */
             $latestVitals = [];
@@ -72,10 +72,10 @@ class VitalBatchIngestService
                 ]);
 
                 $latestVitals[$patientId] = $vital;
-                $accepted++;
+                $inserted++;
             }
 
-            return [$accepted, $ignored, $latestVitals];
+            return [$inserted, $ignored, $latestVitals];
         });
 
         // 每位患者用最后一个点触发一次 NEWS 评分
@@ -89,16 +89,19 @@ class VitalBatchIngestService
         $newsTriggered = $latestVitals !== [];
 
         Log::channel('business')->info('体征批量写入', [
-            'accepted' => $accepted,
+            'accepted' => count($items),
+            'inserted' => $inserted,
             'ignored' => $ignored,
             'news_triggered' => $newsTriggered,
         ]);
 
         return [
-            'accepted' => $accepted,
+            'accepted' => count($items),
+            'inserted' => $inserted,
             'ignored' => $ignored,
             'newsTriggered' => $newsTriggered,
             'newsScoreId' => $newsScoreId,
+            'receivedAt' => now()->format('Y-m-d H:i:s'),
         ];
     }
 }

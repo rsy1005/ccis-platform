@@ -110,13 +110,15 @@ class ConsultationStatsTest extends TestCase
         $operator = $this->makeUser();
 
         // 10 分钟前建单、5 分钟前接单：耗时 300 秒
+        // 两个时间戳都从同一个基准推算，避免两次写库之间的耗时被算进均值
+        $acceptedAt = Carbon::now()->subMinutes(5);
         $recent = $this->makeConsultation([
             'status' => 'ACCEPTED',
             'assignment_status' => 'ACCEPTED',
             'assignee_id' => $operator->id,
-            'accepted_at' => Carbon::now()->subMinutes(5),
+            'accepted_at' => $acceptedAt,
         ]);
-        $this->ageConsultation($recent, 10);
+        $recent->forceFill(['created_at' => $acceptedAt->copy()->subMinutes(5)])->saveQuietly();
 
         // 8 天前接单：超出 7 天窗口，不计入均值
         $old = $this->makeConsultation([
@@ -142,6 +144,24 @@ class ConsultationStatsTest extends TestCase
             ->getJson(self::URL)
             ->assertStatus(200)
             ->assertJsonPath('data.assignment.avgAcceptSeconds', null);
+    }
+
+    public function test_远程监护单不计入会诊统计(): void
+    {
+        $operator = $this->makeUser();
+
+        $this->makeConsultation(['status' => 'WAITING', 'assignment_status' => 'PENDING']);
+        $this->makeConsultation([
+            'status' => 'WAITING',
+            'assignment_status' => 'PENDING',
+            'biz_category' => 'MONITOR',
+        ]);
+
+        $this->actingAs($operator, 'api')
+            ->getJson(self::URL)
+            ->assertStatus(200)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.waitingCount', 1);
     }
 
     public function test_非法scope返回422(): void

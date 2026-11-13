@@ -15,9 +15,12 @@ use App\Http\Controllers\Api\Consultation\ConsultationOpinionQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationParticipantCommandController;
 use App\Http\Controllers\Api\Consultation\ConsultationParticipantQueryController;
 use App\Http\Controllers\Api\Consultation\ConsultationQueryController;
+use App\Http\Controllers\Api\Consultation\ConsultationQuickCreateController;
 use App\Http\Controllers\Api\Consultation\ConsultationStatsController;
 use App\Http\Controllers\Api\Consultation\ConsultationWorkflowController;
+use App\Http\Controllers\Api\Consultation\ConsultationWorkspaceController;
 use App\Http\Controllers\Api\Consultation\VehicleConsultationStatusController;
+use App\Http\Controllers\Api\DutyQueue\DutyQueueCommandController;
 use App\Http\Controllers\Api\DutyQueue\DutyQueueController;
 use App\Http\Controllers\Api\IngestController;
 use App\Http\Controllers\Bed\BedAlertQueryController;
@@ -30,8 +33,8 @@ use App\Http\Controllers\Bed\BedSummaryQueryController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorAlertCategoriesController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorDepartmentsController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorIcuAlertsController;
-use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionWorkflowController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionsController;
+use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorInterventionWorkflowController;
 use App\Http\Controllers\DepartmentMonitor\DepartmentMonitorSummaryController;
 use App\Http\Controllers\Device\DeviceQueryController;
 use App\Http\Controllers\EmergencyDispatch\DispatchTask\DispatchScreenController;
@@ -47,6 +50,9 @@ use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\FiveCenters\FiveCentersOverviewController;
+use App\Http\Controllers\FiveCenters\FiveCentersPatientListController;
+use App\Http\Controllers\FiveCenters\FiveCentersReceiveConsultationListController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionDetailController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionRecordsController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionVitalsController;
@@ -61,7 +67,10 @@ use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
 use App\Http\Controllers\User\UserWorkflowController;
+use App\Http\Controllers\Vehicle\VehicleMileageQueryController;
 use App\Http\Controllers\Vehicle\VehicleQueryController;
+use App\Http\Controllers\Vehicle\VehicleStatusQueryController;
+use App\Http\Controllers\Vehicle\VehicleVitalLatestQueryController;
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
 use Illuminate\Http\Request;
@@ -152,6 +161,9 @@ Route::prefix('v1')->group(function () {
         // 4.3.2 发起远程会诊
         Route::post('/consultations', [ConsultationCommandController::class, 'store']);
 
+        // 3.2.1 救护车一键发起（静态路径必须先于 /consultations/{id} 注册）
+        Route::post('/consultations/quick', [ConsultationQuickCreateController::class, 'store']);
+
         // 4.3.18 会诊队列统计（静态路径必须先于 /consultations/{id} 注册）
         Route::get('/consultations/stats', [ConsultationStatsController::class, 'show']);
 
@@ -208,6 +220,9 @@ Route::prefix('v1')->group(function () {
 
         // 4.3.25 请求协调
         Route::post('/consultations/{id}/coordination', [ConsultationCoordinationController::class, 'store'])->whereNumber('id');
+
+        // 4.3.28 会诊统一工作区
+        Route::get('/consultations/{id}/workspace', [ConsultationWorkspaceController::class, 'show'])->whereNumber('id');
     });
 
     /*
@@ -222,6 +237,11 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:api', 'account.enabled'])->group(function () {
         // 4.3.26 值班队列查询
         Route::get('/duty-queues', [DutyQueueController::class, 'index']);
+
+        // 4.3.27 值班队列维护
+        Route::post('/duty-queues', [DutyQueueCommandController::class, 'store']);
+        Route::put('/duty-queues/{id}', [DutyQueueCommandController::class, 'update'])->whereNumber('id');
+        Route::put('/duty-queues/{id}/status', [DutyQueueCommandController::class, 'status'])->whereNumber('id');
     });
 
     /*
@@ -501,8 +521,17 @@ Route::prefix('v1')->group(function () {
         // 4.5.3 班组排班查询
         Route::get('/vehicles/{id}/shifts', [VehicleQueryController::class, 'shifts'])->whereNumber('id');
 
-        // 4.5.4 车辆轨迹查询回放
+        // 4.5.4 车辆轨迹查询回放（本地为空时回源 SimHub G-02 并落库）
         Route::get('/vehicles/{id}/track', [VehicleQueryController::class, 'track'])->whereNumber('id');
+
+        // 车辆里程与工时（SimHub G-04，主系统调用模拟器接口文档 §5.5，透传不入库）
+        Route::get('/vehicles/{id}/mileage', [VehicleMileageQueryController::class, 'show'])->whereNumber('id');
+
+        // 车载监护最新一条（SimHub M-01 GET，主系统调用模拟器接口文档 §5.6）
+        Route::get('/vehicles/{id}/vitals/latest', [VehicleVitalLatestQueryController::class, 'show'])->whereNumber('id');
+
+        // 车辆状态实时查询（SimHub G-03，主系统调用模拟器接口文档 §5.3，不入库）
+        Route::get('/vehicles/{id}/status', [VehicleStatusQueryController::class, 'show'])->whereNumber('id');
 
         // 4.5.6 车载设备查询（4.5.5 轨迹上报 / 4.5.7 设备状态上报为内部接口，走 /internal/v1）
         Route::get('/vehicles/{id}/devices', [VehicleQueryController::class, 'devices'])->whereNumber('id');
@@ -568,27 +597,23 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | 基层重症监护（接口文档 02 §4.6）
+    | 五大中心（接口文档 02 §3.6 / §4.5）
     |----------------------------------------------------------------------
     |
-    | 基层远程监护维度：汇总、体征一览、住院监护详情、分类记录、体征时序。
-    | /admissions/{admissionId} 参数路由必须注册在其静态子路径之后。
+    | 胸痛 / 卒中 / 创伤 / 孕产 / 新生儿五大中心：中心概览、在管患者、接收会诊。
+    | {code} 为中心编码（CHEST/STROKE/TRAUMA/MATERNAL/NEONATAL，非数字），
+    | 取值在请求层以 Rule::in 校验，因此不做 whereNumber；
+    | 鉴权沿用 auth:api + account.enabled（页面权限/RBAC 暂缓）。
     |
     */
-    Route::middleware(['auth:api', 'account.enabled'])->prefix('grassroots-monitor')->group(function () {
-        // 4.6.1 获取基层监护汇总
-        Route::get('/summary', [GrassrootsMonitorSummaryController::class, 'summary']);
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('five-centers')->group(function () {
+        // 4.5.1 获取中心概览
+        Route::get('/{code}/overview', [FiveCentersOverviewController::class, 'overview']);
 
-        // 4.6.2 获取体征一览
-        Route::get('/vitals', [GrassrootsMonitorVitalsController::class, 'index']);
+        // 4.5.2 获取中心患者列表
+        Route::get('/{code}/patients', [FiveCentersPatientListController::class, 'list']);
 
-        // 4.6.4 获取分类记录（静态子路径必须先于 /admissions/{admissionId} 注册）
-        Route::get('/admissions/{admissionId}/records', [GrassrootsMonitorAdmissionRecordsController::class, 'index'])->whereNumber('admissionId');
-
-        // 4.6.5 获取体征时序（静态子路径必须先于 /admissions/{admissionId} 注册）
-        Route::get('/admissions/{admissionId}/vitals', [GrassrootsMonitorAdmissionVitalsController::class, 'index'])->whereNumber('admissionId');
-
-        // 4.6.3 获取住院监护详情；admissionId 限制数字，非数字走路由 404
-        Route::get('/admissions/{admissionId}', [GrassrootsMonitorAdmissionDetailController::class, 'show'])->whereNumber('admissionId');
+        // 4.5.3 获取接收会诊列表
+        Route::get('/{code}/receive-consultations', [FiveCentersReceiveConsultationListController::class, 'list']);
     });
 });

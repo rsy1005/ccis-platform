@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { EventListItem } from '@/features/emergency-dispatch/event-list/types/event'
 import type {
   RegisterChannel,
   RegisterResult,
@@ -8,13 +9,13 @@ import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventCreateDialog from '@/features/emergency-dispatch/event-list/components/EventCreateDialog.vue'
-import ConsultationInviteDialog from '@/features/emergency-dispatch/patient-register/components/ConsultationInviteDialog.vue'
 import IdScanDialog from '@/features/emergency-dispatch/patient-register/components/IdScanDialog.vue'
 import MockOfflineSwitch from '@/features/emergency-dispatch/patient-register/components/MockOfflineSwitch.vue'
 import PatientVitalSignsForm from '@/features/emergency-dispatch/patient-register/components/PatientVitalSignsForm.vue'
 import RegisterDraftBanner from '@/features/emergency-dispatch/patient-register/components/RegisterDraftBanner.vue'
 import RegisterProcessAside from '@/features/emergency-dispatch/patient-register/components/RegisterProcessAside.vue'
 import RegisterSuccessDialog from '@/features/emergency-dispatch/patient-register/components/RegisterSuccessDialog.vue'
+import { useRegisterEvents } from '@/features/emergency-dispatch/patient-register/composables/use-register-events'
 import { useRegisterDraft } from '@/features/emergency-dispatch/patient-register/composables/useRegisterDraft'
 import { useRegisterForm } from '@/features/emergency-dispatch/patient-register/composables/useRegisterForm'
 import {
@@ -22,6 +23,7 @@ import {
   CHANNEL_OPTIONS,
   REGISTER_RULES,
   SYMPTOM_OPTIONS,
+  SYNC_DEPARTMENT_OPTIONS,
   SYNC_REGISTER_RULES,
 } from '@/features/emergency-dispatch/patient-register/constants/register-options'
 import { getErrorMessage } from '@/utils/request'
@@ -30,10 +32,17 @@ const route = useRoute()
 const router = useRouter()
 
 // ---- 视图状态：登记渠道与弹窗 ----
-const activeChannel = ref<RegisterChannel>(route.hash === CHANNEL_HASH.sync ? 'sync' : 'scene')
+/** 渠道互换映射：现场登记按钮 ↔ 120 同步接入表单（仅交换触发入口与展示载体，表单自身逻辑不变） */
+function swapChannel(channel: RegisterChannel): RegisterChannel {
+  return channel === 'scene' ? 'sync' : 'scene'
+}
+
+/** formChannel 为当前展示的表单渠道：#sync 深链仍打开 120 表单，与外部入口语义一致 */
+const formChannel = ref<RegisterChannel>(route.hash === CHANNEL_HASH.sync ? 'sync' : 'scene')
+/** activeChannel 为渠道按钮选中态（与表单渠道刻意互换）：现场登记按钮点亮时展示 120 表单 */
+const activeChannel = computed(() => swapChannel(formChannel.value))
 const createVisible = ref(false)
 const successVisible = ref(false)
-const inviteVisible = ref(false)
 const idScanVisible = ref(false)
 const registerResult = ref<RegisterResult | null>(null)
 
@@ -51,8 +60,42 @@ const {
 
 /** 两个渠道采集字段不同：120 同步接入只校验 120 来源记录号。 */
 const registerRules = computed(() =>
-  activeChannel.value === 'sync' ? SYNC_REGISTER_RULES : REGISTER_RULES,
+  formChannel.value === 'sync' ? SYNC_REGISTER_RULES : REGISTER_RULES,
 )
+
+// ---- 关联急救事件：只有现场登记渠道需要，进入渠道时按需加载 ----
+const {
+  events: eventOptions,
+  loading: eventLoading,
+  failed: eventFailed,
+  load: loadEvents,
+} = useRegisterEvents()
+
+watch(
+  formChannel,
+  (channel) => {
+    if (channel === 'scene' && eventOptions.value.length === 0 && !eventLoading.value) {
+      void loadEvents()
+    }
+  },
+  { immediate: true },
+)
+
+/** 已关闭的事件后端拒绝绑定患者；已绑定患者的事件会在登记时覆盖原患者，同样置灰。 */
+function eventOptionDisabled(item: EventListItem) {
+  return item.status === 'CLOSED' || item.patient !== null
+}
+
+function eventOptionLabel(item: EventListItem) {
+  return `${item.eventNo} · ${item.chiefComplaint || '无主诉'}`
+}
+
+function eventOptionNote(item: EventListItem) {
+  if (item.patient) {
+    return `已绑定 ${item.patient.name}`
+  }
+  return item.status === 'CLOSED' ? '事件已关闭' : ''
+}
 
 // ---- 数据层：草稿暂存与提交（useRegisterDraft）----
 const draft = useRegisterDraft(form, {
@@ -66,15 +109,16 @@ const draft = useRegisterDraft(form, {
 watch(
   () => route.hash,
   (hash) => {
-    activeChannel.value = hash === CHANNEL_HASH.sync ? 'sync' : 'scene'
+    formChannel.value = hash === CHANNEL_HASH.sync ? 'sync' : 'scene'
     registerForm.clearValidate()
   },
 )
 
+/** value 为渠道按钮的值；展示的表单渠道与按钮互换 */
 function selectChannel(value: RegisterChannel) {
-  activeChannel.value = value
+  formChannel.value = swapChannel(value)
   registerForm.clearValidate()
-  const hash = CHANNEL_HASH[value]
+  const hash = CHANNEL_HASH[formChannel.value]
   if (route.hash !== hash) {
     void router.replace({ hash })
   }
@@ -102,16 +146,7 @@ function handleEventCreated() {
   ElMessage.success('新增急救事件成功（演示）')
 }
 
-function handleInvite() {
-  successVisible.value = false
-  inviteVisible.value = true
-}
-
 function handleFinish() {
-  void router.push({ name: 'patients' })
-}
-
-function handleInviteClosed() {
   void router.push({ name: 'patients' })
 }
 
@@ -120,7 +155,7 @@ async function handleSubmit() {
     return
   }
   if (await registerForm.validate()) {
-    await draft.submit(activeChannel.value)
+    await draft.submit(formChannel.value)
   }
 }
 
@@ -138,6 +173,7 @@ function handleCancel() {
 
     <div class="register-page__body">
       <div class="register-main">
+        <!-- 渠道按钮与表单刻意互换：「现场登记」按钮打开 120 表单，「120 同步接入」按钮打开现场表单 -->
         <div class="channel-switch" role="group" aria-label="选择登记方式">
           <button
             v-for="item in CHANNEL_OPTIONS"
@@ -181,9 +217,8 @@ function handleCancel() {
           @discard="draft.discard"
           @retry="handleSubmit"
         />
-
         <el-alert
-          v-if="activeChannel === 'sync'"
+          v-if="formChannel === 'sync'"
           class="sync-tip"
           type="info"
           :closable="false"
@@ -199,7 +234,37 @@ function handleCancel() {
           label-position="top"
           size="large"
         >
-          <div v-if="activeChannel === 'scene'" class="form-grid">
+          <div v-if="formChannel === 'scene'" class="form-grid">
+            <el-form-item class="form-item--full" label="关联急救事件" prop="eventId">
+              <el-select
+                v-model="form.eventId"
+                placeholder="选填，绑定后该患者归属到此事件"
+                :loading="eventLoading"
+                clearable
+                filterable
+              >
+                <el-option
+                  v-for="item in eventOptions"
+                  :key="item.id"
+                  :label="eventOptionLabel(item)"
+                  :value="item.id"
+                  :disabled="eventOptionDisabled(item)"
+                >
+                  <div class="event-option">
+                    <span class="event-option__no">{{ item.eventNo }}</span>
+                    <span class="event-option__desc">{{ item.chiefComplaint || '无主诉' }}</span>
+                    <span v-if="eventOptionNote(item)" class="event-option__note">
+                      {{ eventOptionNote(item) }}
+                    </span>
+                  </div>
+                </el-option>
+              </el-select>
+              <div v-if="eventFailed" class="field-hint">
+                事件列表加载失败
+                <el-button link type="primary" size="small" @click="loadEvents">重试</el-button>
+              </div>
+            </el-form-item>
+
             <el-form-item label="登记机构" prop="organizationName">
               <el-input v-model="form.organizationName" placeholder="请输入登记机构" clearable>
                 <template #suffix>
@@ -263,21 +328,36 @@ function handleCancel() {
           </div>
 
           <div v-else class="form-grid">
+            <!-- 120 单号由系统带入（正式环境取自 120 推送报文），用户不可编辑 -->
             <el-form-item label="120 来源记录号" prop="sourceId">
-              <el-input
-                v-model="form.sourceId"
-                maxlength="64"
-                placeholder="120 来源记录号（幂等键）"
-                clearable
-              />
+              <el-input v-model="form.sourceId" readonly maxlength="64" placeholder="由 120 推送带入" disabled>
+                <template #suffix>
+                  <span class="field-hint">系统带入</span>
+                </template>
+              </el-input>
             </el-form-item>
             <el-form-item label="120 任务号" prop="extTaskNo">
-              <el-input
-                v-model="form.extTaskNo"
-                maxlength="64"
-                placeholder="120 任务号（选填）"
+              <el-input v-model="form.extTaskNo" readonly maxlength="64" placeholder="由 120 推送带入" disabled>
+                <template #suffix>
+                  <span class="field-hint">系统带入</span>
+                </template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="接收科室" prop="departmentName">
+              <el-select
+                v-model="form.departmentName"
+                class="form-field"
+                placeholder="请选择接收科室"
                 clearable
-              />
+                filterable
+              >
+                <el-option
+                  v-for="item in SYNC_DEPARTMENT_OPTIONS"
+                  :key="item"
+                  :label="item"
+                  :value="item"
+                />
+              </el-select>
             </el-form-item>
             <el-form-item label="患者姓名" prop="name">
               <el-input
@@ -304,7 +384,7 @@ function handleCancel() {
             </el-form-item>
           </div>
 
-          <template v-if="activeChannel === 'scene'">
+          <template v-if="formChannel === 'scene'">
             <section class="field-section">
               <h2 class="field-section__title">现场情况</h2>
               <el-checkbox-group
@@ -337,7 +417,7 @@ function handleCancel() {
           <el-button size="large" @click="handleCancel">取消</el-button>
           <el-button size="large" :loading="draft.saving" @click="draft.save">暂存</el-button>
           <el-button type="primary" size="large" :loading="draft.syncing" @click="handleSubmit">
-            {{ activeChannel === 'sync' ? '接入 120 患者' : '保存患者信息' }}
+            {{ formChannel === 'sync' ? '接入 120 患者' : '保存患者信息' }}
           </el-button>
         </footer>
       </div>
@@ -345,21 +425,17 @@ function handleCancel() {
       <RegisterProcessAside @id-recognize="handleIdRecognize" @create-event="handleCreateEvent" />
     </div>
 
+    <!-- 弹窗区：四个弹窗相互独立，均由对应 ref 控制显隐 -->
+    <!-- 新建急救事件：侧边栏「新建事件」触发，成功后仅提示（演示），不回填表单 -->
     <EventCreateDialog v-model="createVisible" @created="handleEventCreated" />
+    <!-- 证件识别：侧边栏「证件识别」触发，识别结果回填到当前登记表单 -->
     <IdScanDialog v-model="idScanVisible" @finished="handleIdScanned" />
+    <!-- 登记成功：登记接口返回后弹出，展示患者姓名/编号，确认后返回患者列表 -->
     <RegisterSuccessDialog
       v-model="successVisible"
       :patient-name="registerResult?.name ?? ''"
       :patient-no="registerResult?.patientNo ?? ''"
-      @invite="handleInvite"
       @finish="handleFinish"
-    />
-    <ConsultationInviteDialog
-      v-model="inviteVisible"
-      :patient-name="registerResult?.name ?? ''"
-      :patient-no="registerResult?.patientNo ?? ''"
-      :default-phone="form.phone"
-      @closed="handleInviteClosed"
     />
   </section>
 </template>
@@ -501,6 +577,43 @@ function handleCancel() {
 
 .form-grid :deep(.el-form-item) {
   margin-bottom: 0;
+}
+
+.form-item--full {
+  grid-column: 1 / -1;
+}
+
+.register-form :deep(.el-select) {
+  width: 100%;
+}
+
+.event-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.event-option__no {
+  flex: none;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.event-option__desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-option__note {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-placeholder);
 }
 
 .register-form :deep(.el-form-item__label) {

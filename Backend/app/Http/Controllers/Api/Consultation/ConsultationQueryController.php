@@ -31,7 +31,8 @@ class ConsultationQueryController extends Controller
         return Result::success('获取成功', $this->listService->paginate(
             $request->filters(),
             $pagination['pageNum'],
-            $pagination['pageSize']
+            $pagination['pageSize'],
+            $request->user()
         ));
     }
 

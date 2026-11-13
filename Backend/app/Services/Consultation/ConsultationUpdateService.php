@@ -3,16 +3,14 @@
 namespace App\Services\Consultation;
 
 use App\Enums\Consultation\AssignmentStatus;
-use App\Enums\Consultation\ConsultationSource;
 use App\Enums\Consultation\ConsultationStatus;
 use App\Enums\Consultation\MediaMode;
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Models\CstConsultation;
-use App\Models\SysDutyQueue;
 use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -21,44 +19,53 @@ use Illuminate\Support\Facades\Log;
  * 可改范围：仅 status=WAITING（尚未接诊）的会诊单；
  * 字段白名单：目标机构 / 目标科室 / 指定医生 / 标题 / 备注。
  *
- * 变更目标医生需重建外部房间：先结束旧房间，再按同一 consultNo 重新建房，
- * 房间字段仍由会诊室直写，主系统只读。
+ * 并发保护：事务 + lockForUpdate + version 校验。
+ * 校验与写入在同一把行锁内完成，A、B 并发改同一 version 时后到者必拿到
+ * 已被改过的 version，返回 409 而不是静默覆盖。
  *
- * 目标变更后重新解析值班队列与应接单时限——否则队列与目标不一致，
- * 接单路由会落到错误的科室/机构（口径与 4.3.2 建单一致）。
+ * 字段语义：目标三字段只写「本次显式传入」的（未传沿用原值、显式 null 显式清空，
+ * 细则见 ConsultationUpdateTargetResolver）；标题与备注传 null 视为未传，不清空标题。
+ *
+ * 变更目标医生需重建外部房间：先结束旧房间，再按同一 consultNo 重新建房，
+ * 房间字段仍由会诊室直写，主系统只读。重建在事务之外执行（HTTP 不进事务）。
  */
 class ConsultationUpdateService
 {
     public function __construct(
-        private readonly DutyQueueResolver $queueResolver,
+        private readonly ConsultationUpdateTargetResolver $targetResolver,
         private readonly RoomClientInterface $roomClient,
         private readonly ConsultationTimelineWriter $timeline,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $input  已过校验的入参（snake_case）
+     * @param  array<string, mixed>  $input  已过校验的入参（snake_case，保留键存在性）
      * @return array<string, mixed>
      */
     public function update(int $id, array $input, User $operator): array
     {
-        $consultation = CstConsultation::query()
-            ->with(['applicant:id,name'])
-            ->find($id);
+        $result = DB::transaction(function () use ($id, $input, $operator): array {
+            $consultation = CstConsultation::query()->lockForUpdate()->find($id);
 
-        if ($consultation === null) {
-            throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
-        }
+            if ($consultation === null) {
+                throw new BusinessException('会诊单不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
+            }
 
-        $this->assertUpdatable($consultation, (int) $input['version']);
+            $this->assertUpdatable($consultation, (int) $input['version']);
 
-        $changes = $this->resolveChanges($consultation, $input);
-        $doctorChanged = $changes['doctorChanged'];
+            $changes = $this->targetResolver->resolve($consultation, $input);
 
-        $this->applyChanges($consultation, $changes, $operator);
+            $this->applyChanges($consultation, $changes, $input, $operator);
 
-        $consultation->refresh();
+            return [
+                'consultation' => $consultation,
+                'doctorChanged' => $changes['doctorChanged'],
+            ];
+        });
 
-        if ($doctorChanged) {
+        $consultation = $result['consultation'];
+        $consultation->load(['applicant:id,name']);
+
+        if ($result['doctorChanged']) {
             $this->rebuildRoom($consultation);
             $consultation->refresh();
         }
@@ -66,7 +73,7 @@ class ConsultationUpdateService
         Log::channel('business')->info('会诊单已修改', [
             'consultation_id' => $consultation->id,
             'consult_no' => $consultation->consult_no,
-            'doctor_changed' => $doctorChanged,
+            'doctor_changed' => $result['doctorChanged'],
         ]);
 
         return $this->payload($consultation);
@@ -106,95 +113,12 @@ class ConsultationUpdateService
     }
 
     /**
-     * 解析本次要落的目标字段。
-     *
-     * @param  array<string, mixed>  $input
-     * @return array{orgId: ?int, deptId: ?int, doctorId: ?int, doctor: ?User, queue: ?SysDutyQueue, slaDeadline: ?Carbon, title: ?string, remark: ?string, doctorChanged: bool, targetChanged: bool}
-     */
-    private function resolveChanges(CstConsultation $consultation, array $input): array
-    {
-        $orgId = $this->id($input['target_org_id'] ?? null) ?? $this->id($consultation->target_org_id);
-        $deptId = $this->id($input['target_dept_id'] ?? null);
-        $doctor = $this->doctor($input['target_doctor_id'] ?? null);
-
-        $orgChanged = $orgId !== null && $orgId !== $this->id($consultation->target_org_id);
-        $deptChanged = $deptId !== null && $deptId !== $this->id($consultation->target_dept_id);
-        $doctorChanged = $doctor !== null && (int) $doctor->id !== $this->id($consultation->target_doctor_id);
-
-        // 科室未显式指定时跟随医生所属科室（与 4.3.2 建单一致）
-        if ($deptId === null && $doctor !== null) {
-            $deptId = $this->id($doctor->dept_id);
-        }
-
-        $targetChanged = $orgChanged || $deptChanged || $doctorChanged;
-
-        $queue = null;
-        $slaDeadline = null;
-
-        if ($targetChanged) {
-            $queue = $this->resolveQueue($orgId, $deptId, $doctor, $consultation);
-
-            // 未指定医生又解析不到队列 → 无人能接单，按建单口径拒绝
-            if ($doctor === null && $queue === null) {
-                throw new BusinessException(
-                    '该科室未配置值班队列',
-                    ResponseCode::DUTY_QUEUE_NOT_CONFIGURED,
-                    null,
-                    422
-                );
-            }
-
-            $slaDeadline = $queue === null
-                ? null
-                : Carbon::now()->addMinutes((int) $queue->confirm_limit_minutes);
-        }
-
-        return [
-            'orgId' => $orgId,
-            'deptId' => $deptId,
-            'doctorId' => $doctor === null ? null : (int) $doctor->id,
-            'doctor' => $doctor,
-            'queue' => $queue,
-            'slaDeadline' => $slaDeadline,
-            'title' => $input['title'] ?? null,
-            'remark' => $input['remark'] ?? null,
-            'doctorChanged' => $doctorChanged,
-            'targetChanged' => $targetChanged,
-        ];
-    }
-
-    /**
-     * 目标变更后的队列解析：指定医生时优先该医生所属队列，再退回目标机构+科室+来源。
-     */
-    private function resolveQueue(
-        ?int $orgId,
-        ?int $deptId,
-        ?User $doctor,
-        CstConsultation $consultation
-    ): ?SysDutyQueue {
-        $source = ConsultationSource::from($consultation->source);
-
-        if ($doctor !== null) {
-            $doctorOrgId = $this->id($doctor->org_id);
-
-            if ($doctorOrgId !== null) {
-                $queue = $this->queueResolver->resolve($doctorOrgId, $this->id($doctor->dept_id), $source);
-
-                if ($queue !== null) {
-                    return $queue;
-                }
-            }
-        }
-
-        return $this->queueResolver->resolve($orgId, $deptId, $source);
-    }
-
-    /**
-     * 落库变更。
+     * 落库变更：只写本次显式传入的字段，未传的字段一律保持原值。
      *
      * @param  array<string, mixed>  $changes
+     * @param  array<string, mixed>  $input
      */
-    private function applyChanges(CstConsultation $consultation, array $changes, User $operator): void
+    private function applyChanges(CstConsultation $consultation, array $changes, array $input, User $operator): void
     {
         if ($changes['targetChanged']) {
             $consultation->target_org_id = $changes['orgId'];
@@ -204,12 +128,12 @@ class ConsultationUpdateService
             $consultation->sla_deadline = $changes['slaDeadline'];
         }
 
-        if ($changes['title'] !== null) {
-            $consultation->title = $changes['title'];
+        if (isset($input['title']) && $input['title'] !== null) {
+            $consultation->title = $input['title'];
         }
 
-        if ($changes['remark'] !== null) {
-            $consultation->remark = $changes['remark'];
+        if (isset($input['remark']) && $input['remark'] !== null) {
+            $consultation->remark = $input['remark'];
         }
 
         $consultation->version = (int) $consultation->version + 1;
@@ -269,25 +193,6 @@ class ConsultationUpdateService
         }
     }
 
-    private function doctor(mixed $value): ?User
-    {
-        $doctorId = $this->id($value);
-
-        if ($doctorId === null) {
-            return null;
-        }
-
-        $doctor = User::query()
-            ->select(['id', 'name', 'org_id', 'dept_id'])
-            ->find($doctorId);
-
-        if ($doctor === null) {
-            throw new BusinessException('指定医生不存在', ResponseCode::DATA_NOT_FOUND, null, 404);
-        }
-
-        return $doctor;
-    }
-
     /**
      * @return array<string, mixed>
      */
@@ -313,10 +218,5 @@ class ConsultationUpdateService
     private function idString(mixed $value): ?string
     {
         return $value === null || $value === '' ? null : (string) $value;
-    }
-
-    private function id(mixed $value): ?int
-    {
-        return $value === null || $value === '' ? null : (int) $value;
     }
 }

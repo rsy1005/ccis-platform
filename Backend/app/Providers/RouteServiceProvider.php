@@ -39,6 +39,14 @@ class RouteServiceProvider extends ServiceProvider
             Route::middleware(['api', 'service.token'])
                 ->group(base_path('routes/internal.php'));
 
+            /*
+             * 会诊室数据回调：/openapi/video/consults/{consultNo}/*。
+             * 会诊室转调主系统取患者与体征，服务间调用，鉴权同上。
+             * 不加 api 前缀 —— 会诊室按固定路径拼接，与页面接口不在同一段。
+             */
+            Route::middleware(['api', 'service.token'])
+                ->group(base_path('routes/openapi.php'));
+
             Route::middleware('web')
                 ->group(base_path('routes/web.php'));
         });

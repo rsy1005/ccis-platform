@@ -16,7 +16,10 @@ import { formatDate } from '@/utils/format-date'
  * 字段仅用于跑通页面，不能当作正式接口字段。
  */
 /** 语音演示数据；不含患者类型、临时编号与 120 推送字段，避免覆盖用户已选择的登记方式。 */
-const VOICE_DEMO: Omit<RegisterForm, 'patientType' | 'temporaryNo' | 'sourceId' | 'extTaskNo'> = {
+const VOICE_DEMO: Omit<
+  RegisterForm,
+  'patientType' | 'temporaryNo' | 'sourceId' | 'extTaskNo' | 'eventId'
+> = {
   organizationName: '威远县人民医院',
   departmentName: '急诊科',
   name: '张伟',

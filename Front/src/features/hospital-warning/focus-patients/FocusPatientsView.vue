@@ -4,6 +4,7 @@ import type {
   FocusPatientStatus,
 } from '@/features/hospital-warning/focus-patients/types/focus-patients'
 import { Microphone, Plus } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
@@ -11,7 +12,8 @@ import {
   FOCUS_PATIENT_GENDER_LABELS,
   FOCUS_PATIENT_STATUS_LABELS,
 } from '@/features/hospital-warning/focus-patients/constants/focus-patients-theme'
-import { mockFocusPatients } from '@/mocks/focus-patients-mock'
+import { mockDowngradeFocusPatient, mockFocusPatients } from '@/mocks/focus-patients-mock'
+import CrisisStatusTag from '@/shared/ui/CrisisStatusTag.vue'
 
 const STATUS_OPTIONS: Array<{ value: FocusPatientStatus | ''; label: string }> = [
   { value: '', label: '全部状态' },
@@ -40,6 +42,26 @@ function goRegister() {
 /** 打开患者档案详情 */
 function goPatientDetail(row: FocusPatientRow) {
   void router.push(`/patients/${row.patientId}`)
+}
+
+/** 降级：确认后取消该患者的重点关注标记，并刷新列表 */
+async function handleDowngrade(row: FocusPatientRow) {
+  try {
+    await ElMessageBox.confirm(`确认将患者「${row.name}」降级并移出重点关注？`, '降级确认', {
+      type: 'warning',
+      confirmButtonText: '确认降级',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await mockDowngradeFocusPatient(row.id)
+    ElMessage.success(`患者「${row.name}」已降级，移出重点关注`)
+    void load()
+  } catch {
+    ElMessage.error('降级失败，请稍后重试')
+  }
 }
 
 async function load() {
@@ -105,6 +127,7 @@ onMounted(() => {
 })
 </script>
 
+<!-- 页面组件 重点关注患者列表 · 检索/筛选/分页 + 查看详情/降级（移出重点关注）操作 -->
 <template>
   <section v-loading="loading" class="focus-page">
     <header class="page-head">
@@ -144,14 +167,15 @@ onMounted(() => {
     <div class="panel table-panel">
       <table class="patient-table">
         <colgroup>
-          <col style="width: 16%" />
-          <col style="width: 22%" />
-          <col style="width: 9%" />
-          <col style="width: 14%" />
-          <col style="width: 10%" />
-          <col style="width: 14%" />
-          <col style="width: 8%" />
-          <col style="width: 7%" />
+          <col style="width: 14%">
+          <col style="width: 18%">
+          <col style="width: 8%">
+          <col style="width: 13%">
+          <col style="width: 9%">
+          <col style="width: 13%">
+          <col style="width: 8%">
+          <col style="width: 8%">
+          <col style="width: 9%">
         </colgroup>
         <thead>
           <tr>
@@ -162,6 +186,7 @@ onMounted(() => {
             <th>来源</th>
             <th>预警</th>
             <th>状态</th>
+            <th>危急状态</th>
             <th>操作</th>
           </tr>
         </thead>
@@ -198,13 +223,23 @@ onMounted(() => {
               </span>
             </td>
             <td>
+              <CrisisStatusTag :level="row.crisisLevel" />
+            </td>
+            <td>
               <button type="button" class="detail-link" @click="goPatientDetail(row)">
                 查看详情
+              </button>
+              <button
+                type="button"
+                class="detail-link detail-link--downgrade"
+                @click="handleDowngrade(row)"
+              >
+                降级
               </button>
             </td>
           </tr>
           <tr v-if="!patients.length">
-            <td colspan="8" class="empty">暂无匹配患者</td>
+            <td colspan="9" class="empty">暂无匹配患者</td>
           </tr>
         </tbody>
       </table>
@@ -412,6 +447,11 @@ onMounted(() => {
 
 .detail-link:hover {
   text-decoration: underline;
+}
+
+.detail-link--downgrade {
+  margin-left: 12px;
+  color: var(--color-danger);
 }
 
 .empty {

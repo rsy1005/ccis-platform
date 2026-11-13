@@ -54,6 +54,7 @@ class PrehospitalRecordQueryService
             return [
                 'id' => (string) $record->id,
                 'recordNo' => $record->record_no,
+                'scope' => $record->scope,
                 'recordType' => $record->record_type,
                 'patientId' => (string) $record->patient_id,
                 'patientName' => $patient?->name,
@@ -61,8 +62,11 @@ class PrehospitalRecordQueryService
                 'eventId' => $record->event_id === null ? null : (string) $record->event_id,
                 'formProgress' => $record->form_progress,
                 'submitStatus' => $record->submit_status,
-                'chiefComplaint' => $record->chief_complaint,
                 'occurredAt' => $record->occurred_at?->format('Y-m-d H:i:s'),
+                'diagnosis' => $record->diagnosis,
+                'sourceSystem' => $record->source_system,
+                'syncedAt' => $record->synced_at?->format('Y-m-d H:i:s'),
+                'readOnly' => (bool) $record->read_only,
             ];
         });
 
@@ -107,39 +111,37 @@ class PrehospitalRecordQueryService
         return [
             'id' => (string) $record->id,
             'recordNo' => $record->record_no,
+            'scope' => $record->scope,
             'recordType' => $record->record_type,
             'patientId' => (string) $record->patient_id,
             'patientName' => $patient?->name,
             'patientType' => $patient?->patient_type,
             'eventId' => $record->event_id === null ? null : (string) $record->event_id,
             'formProgress' => $record->form_progress,
-            'submitStatus' => $record->submit_status,
             'chiefComplaint' => $record->chief_complaint,
-            'symptomGroup' => $this->groupItems($fourGroups, 'SYMPTOM'),
-            'historyGroup' => $this->groupItems($fourGroups, 'HISTORY'),
-            'examGroup' => $this->groupItems($fourGroups, 'EXAM'),
-            'treatmentGroup' => $this->groupItems($fourGroups, 'TREATMENT'),
-            'course' => $record->content,
-            'vitalSigns' => $this->presentVital($latestVital),
-            'newsScore' => $latestNews === null ? null : [
-                'id' => (string) $latestNews->id,
+            'presentIllness' => $record->present_illness,
+            'pastHistory' => $record->past_history,
+            'physicalExam' => $record->physical_exam,
+            'diagnosis' => $record->diagnosis,
+            'treatment' => $record->treatment,
+            'fourGroups' => $fourGroups->flatten()->values()->map(fn (ClinRecordFourGroup $item) => [
+                'groupCode' => $item->group_code,
+                'groupName' => $item->group_name,
+                'optionCode' => $item->option_code,
+                'optionName' => $item->option_name,
+            ])->all(),
+            'latestVital' => $this->presentVital($latestVital),
+            'latestNews' => $latestNews === null ? null : [
                 'totalScore' => (int) $latestNews->total_score,
                 'riskLevel' => $latestNews->risk_level,
                 'calculatedAt' => $latestNews->calculated_at?->format('Y-m-d H:i:s'),
+                'ruleVersion' => $latestNews->rule_version,
+                'source' => $latestNews->source,
             ],
+            'sourceSystem' => $record->source_system,
+            'syncedAt' => $record->synced_at?->format('Y-m-d H:i:s'),
+            'readOnly' => (bool) $record->read_only,
         ];
-    }
-
-    /**
-     * @param  \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, ClinRecordFourGroup>>  $fourGroups
-     * @return array<int, string>
-     */
-    private function groupItems(\Illuminate\Support\Collection $fourGroups, string $code): array
-    {
-        return $fourGroups->get($code, collect())
-            ->map(fn (ClinRecordFourGroup $item) => $item->option_name)
-            ->values()
-            ->all();
     }
 
     /**
@@ -159,6 +161,7 @@ class PrehospitalRecordQueryService
             'temp' => $vital->temp !== null ? (float) $vital->temp : null,
             'sbp' => $vital->sbp,
             'dbp' => $vital->dbp,
+            'consciousness' => $vital->consciousness,
             'oxygenTherapy' => $vital->oxygen_therapy !== null ? (bool) $vital->oxygen_therapy : null,
         ];
     }

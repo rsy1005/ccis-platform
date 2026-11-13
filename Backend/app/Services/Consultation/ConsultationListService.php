@@ -4,6 +4,7 @@ namespace App\Services\Consultation;
 
 use App\Enums\Consultation\AssignmentStatus;
 use App\Models\CstConsultation;
+use App\Models\User;
 use App\Support\Context\RequestContext;
 use App\Support\Query\LikePattern;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -24,7 +25,7 @@ class ConsultationListService
     private const COLUMNS = [
         'id', 'consult_no', 'title', 'status', 'source', 'patient_id',
         'media_mode', 'rtc_sync_status', 'rtc_status', 'room_status',
-        'applicant_org_id', 'target_org_id', 'target_dept_id',
+        'applicant_id', 'applicant_org_id', 'target_org_id', 'target_dept_id', 'target_doctor_id',
         'queue_id', 'assignment_status', 'assignee_id', 'assigned_at',
         'sla_deadline', 'version', 'created_at',
     ];
@@ -39,12 +40,12 @@ class ConsultationListService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    public function paginate(array $filters, int $pageNum, int $pageSize): array
+    public function paginate(array $filters, int $pageNum, int $pageSize, ?User $operator = null): array
     {
         /** @var LengthAwarePaginator<CstConsultation> $paginator */
-        $paginator = $this->baseQuery($filters)
+        $paginator = $this->baseQuery($filters, $operator)
             ->with([
-                'patient:id,patient_no,name',
+                'patient:id,patient_no,name,gender,age',
                 'dutyQueue:id,dept_id,name,confirm_limit_minutes,fallback_doctor_id',
                 'assignee:id,name',
             ])
@@ -63,11 +64,14 @@ class ConsultationListService
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function baseQuery(array $filters): Builder
+    private function baseQuery(array $filters, ?User $operator): Builder
     {
-        $query = CstConsultation::query()->select(self::COLUMNS);
+        // cst_consultation 是会诊与远程监护共用表，必须按 biz_category 隔离
+        $query = CstConsultation::query()
+            ->where('biz_category', 'CONSULT')
+            ->select(self::COLUMNS);
 
-        $this->applyScopeFilter($query, $filters);
+        $this->applyScopeFilter($query, $filters, $operator);
         $this->applyCommonFilters($query, $filters);
 
         return $query;
@@ -79,7 +83,7 @@ class ConsultationListService
      * @param  Builder<CstConsultation>  $query
      * @param  array<string, mixed>  $filters
      */
-    private function applyScopeFilter(Builder $query, array $filters): void
+    private function applyScopeFilter(Builder $query, array $filters, ?User $operator): void
     {
         $assignmentStatus = $filters['assignment_status'] ?? null;
 
@@ -91,10 +95,33 @@ class ConsultationListService
 
         match ($filters['scope'] ?? 'PENDING') {
             'PENDING' => $query->where('assignment_status', AssignmentStatus::PENDING->value),
-            'MINE' => $query->where('assignment_status', AssignmentStatus::ACCEPTED->value)
-                ->where('assignee_id', (int) RequestContext::userId()),
-            default => null, // ALL：RBAC 暂缓期间不加机构过滤
+            // 转交待确认期间原负责人仍是实际负责人，必须继续出现在「我的会诊」
+            'MINE' => $query->whereIn('assignment_status', [
+                AssignmentStatus::ACCEPTED->value,
+                AssignmentStatus::TRANSFERRING->value,
+            ])->where('assignee_id', (int) RequestContext::userId()),
+            // ALL：RBAC 暂缓期间按「本机构参与」限定可见范围（申请机构或接收机构）
+            default => $this->applyOrganizationScope($query, $operator),
         };
+    }
+
+    /**
+     * 机构可见范围：申请机构或接收机构等于登录用户所属机构；账号无机构时不加过滤。
+     *
+     * @param  Builder<CstConsultation>  $query
+     */
+    private function applyOrganizationScope(Builder $query, ?User $operator): void
+    {
+        $orgId = $operator?->org_id;
+
+        if ($orgId === null) {
+            return;
+        }
+
+        $query->where(function (Builder $inner) use ($orgId) {
+            $inner->where('applicant_org_id', (int) $orgId)
+                ->orWhere('target_org_id', (int) $orgId);
+        });
     }
 
     /**
@@ -122,9 +149,21 @@ class ConsultationListService
         }
 
         if (! empty($filters['waiting_over'])) {
-            // 用定时任务落库的 sla_status 过滤（命中部分索引）；
-            // 展示用的 slaStatus 由 AssignmentPresenter 实时计算，两者口径一致
-            $query->where('sla_status', 'OVERDUE');
+            // 实时口径过滤：建单时间 + 队列当前时限 已超过当前时刻即算超时。
+            // 与 AssignmentPresenter 的展示值同一套算法（队列时限取当前值），
+            // 不依赖落库 sla_status —— 该列只有定时任务在写，未跑到时恒为 NORMAL。
+            // 必须同时限定 assignment_status='PENDING'：语义是「已超时且未接单」。
+            $query->where('assignment_status', AssignmentStatus::PENDING->value)
+                ->whereExists(function ($sub) {
+                    $sub->selectRaw('1')
+                        ->from('sys_duty_queue as q')
+                        ->whereColumn('q.id', 'cst_consultation.queue_id')
+                        ->whereNull('q.deleted_at')
+                        ->where('q.confirm_limit_minutes', '>', 0)
+                        ->whereRaw(
+                            "cst_consultation.created_at <= now() - (q.confirm_limit_minutes * interval '1 minute')"
+                        );
+                });
         }
 
         $keyword = LikePattern::contains($filters['keyword'] ?? null);
@@ -132,7 +171,8 @@ class ConsultationListService
         if ($keyword !== null) {
             $query->where(function (Builder $inner) use ($keyword) {
                 $inner->where('title', 'like', $keyword)
-                    ->orWhere('consult_no', 'like', $keyword);
+                    ->orWhere('consult_no', 'like', $keyword)
+                    ->orWhereHas('patient', fn (Builder $patient) => $patient->where('name', 'like', $keyword));
             });
         }
     }
@@ -148,9 +188,13 @@ class ConsultationListService
         );
         $deptNames = $this->names->departments($rows->pluck('target_dept_id')->all());
         $fallbackDoctors = $this->queueResolver->fallbackDoctorsForQueues($rows->pluck('dutyQueue')->filter());
+        // 申请人与指定医生姓名：列表卡片要展示，批量解析避免逐行查询
+        $users = $this->names->users(
+            $rows->flatMap(fn (CstConsultation $row) => [$row->applicant_id, $row->target_doctor_id])->all()
+        );
 
         return $rows
-            ->map(fn (CstConsultation $row) => $this->presentRow($row, $orgNames, $deptNames, $fallbackDoctors))
+            ->map(fn (CstConsultation $row) => $this->presentRow($row, $orgNames, $deptNames, $fallbackDoctors, $users))
             ->all();
     }
 
@@ -158,13 +202,15 @@ class ConsultationListService
      * @param  array<int, string>  $orgNames
      * @param  array<int, string>  $deptNames
      * @param  array<int, \App\Models\User>  $fallbackDoctors
+     * @param  array<int, \App\Models\User>  $users
      * @return array<string, mixed>
      */
     private function presentRow(
         CstConsultation $row,
         array $orgNames,
         array $deptNames,
-        array $fallbackDoctors
+        array $fallbackDoctors,
+        array $users
     ): array {
         $queue = $row->dutyQueue;
         $fallbackDoctor = $queue === null ? null : ($fallbackDoctors[(int) $queue->id] ?? null);
@@ -177,7 +223,12 @@ class ConsultationListService
             'status' => $row->status,
             'source' => $row->source,
             'patientId' => $row->patient_id === null ? null : (string) $row->patient_id,
+            'patientNo' => $row->patient?->patient_no,
             'patientName' => $row->patient?->name,
+            'gender' => $row->patient?->gender,
+            'age' => $row->patient?->age === null ? null : (int) $row->patient->age,
+            'applicantName' => $this->userName($users, $row->applicant_id),
+            'targetDoctorName' => $this->userName($users, $row->target_doctor_id),
             'applicantOrgName' => $this->name($orgNames, $row->applicant_org_id),
             'targetOrgName' => $this->name($orgNames, $row->target_org_id),
             'targetDeptName' => $this->name($deptNames, $row->target_dept_id),
@@ -189,8 +240,18 @@ class ConsultationListService
             // 冗余到行级，便于前端卡片直接展示（文档要求）
             'waitingSeconds' => $assignment['waitingSeconds'],
             'slaStatus' => $assignment['slaStatus'],
+            // 乐观锁版本号：接单/开始/转交等动作的入参，列表带出可省一次详情请求
+            'version' => (int) $row->version,
             'createdAt' => optional($row->created_at)->format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * @param  array<int, \App\Models\User>  $users  用户 ID => 模型
+     */
+    private function userName(array $users, mixed $id): ?string
+    {
+        return $id === null ? null : ($users[(int) $id]->name ?? null);
     }
 
     /**

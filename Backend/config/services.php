@@ -49,6 +49,38 @@ return [
         'service_token' => env('TELECONSULTATION_SERVICE_TOKEN', ''),
         'connect_timeout' => (int) env('TELECONSULTATION_CONNECT_TIMEOUT', 2),
         'timeout' => (int) env('TELECONSULTATION_TIMEOUT', 5),
+        // 会诊室 HTTPS 证书校验：PHP 未配置 curl.cainfo 时使用项目内置 CA，避免 cURL error 60
+        'ca_bundle' => env('TELECONSULTATION_CA_BUNDLE', 'resources/certs/cacert.pem'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | 外部系统模拟器 SimHub（主系统调用模拟器接口文档 V1.0）
+    |--------------------------------------------------------------------------
+    |
+    | 联调环境地址与密钥可以进配置文件（§2.3）；密钥不写日志、不出现在
+    | 接口响应里。正式环境落 sys_platform_integration / ext_hospital_provider。
+    |
+    | 车载侧凭据（§5.1）：一机一密，默认按公式派生
+    |   'sim-' + substr(md5('simhub-terminal|' . deviceCode), 0, 16)
+    | 可用 SIMHUB_TERMINAL_SECRETS 覆盖（格式 "TERM-120-01=xxx,TERM-120-02=yyy"）。
+    |
+    */
+
+    'simhub' => [
+        'base_url' => env('SIMHUB_BASE_URL', 'http://127.0.0.1:18790'),
+        // 主系统拉取车载数据时使用的终端身份（文档未规定，联调用默认终端）
+        'default_device_code' => env('SIMHUB_DEFAULT_DEVICE_CODE', 'TERM-120-01'),
+        'terminal_secrets' => env('SIMHUB_TERMINAL_SECRETS', ''),
+        // token 缓存键前缀（§5.1 / §10.2#5）；注意 CACHE_PREFIX 必须为空，否则双前缀
+        'token_cache_prefix' => 'eccis:ext:simhub:token:',
+        // token 有效期 7200 秒，提前 300 秒续期（§5.1）
+        'token_ttl' => (int) env('SIMHUB_TOKEN_TTL', 7200),
+        'token_renew_ahead' => (int) env('SIMHUB_TOKEN_RENEW_AHEAD', 300),
+        // 超时与重试（§8.3）：连接 2s、总 5s；重试仅 5xx/超时，指数退避，最多 3 次
+        'connect_timeout' => (int) env('SIMHUB_CONNECT_TIMEOUT', 2),
+        'timeout' => (int) env('SIMHUB_TIMEOUT', 5),
+        'retry_times' => (int) env('SIMHUB_RETRY_TIMES', 3),
     ],
 
     /*

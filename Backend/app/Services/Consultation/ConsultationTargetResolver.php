@@ -19,7 +19,8 @@ use Illuminate\Support\Carbon;
  *   队列：指定医生时优先取该医生所属队列，再退回目标机构+科室+来源
  *   队列四步回退由 DutyQueueResolver 负责，这里只决定「按什么坐标去问」
  *
- * 未指定医生又解析不到队列 → 422 DUTY_QUEUE_NOT_CONFIGURED，
+ * 未指定医生时：解析不到队列 → 422 DUTY_QUEUE_NOT_CONFIGURED；
+ * 队列存在但当前无人可接（无兜底医生且无当班人员）→ 同样 422。
  * 按基线要求不得静默落成无人接单。
  */
 class ConsultationTargetResolver
@@ -52,13 +53,24 @@ class ConsultationTargetResolver
             $deptId = $this->id($doctor->dept_id);
         }
 
-        if ($doctor === null && $queue === null) {
-            throw new BusinessException(
-                '该科室未配置值班队列',
-                ResponseCode::DUTY_QUEUE_NOT_CONFIGURED,
-                null,
-                422
-            );
+        // 仍未确定科室时，取解析到的值班队列所属科室（机构级队列可能带科室）
+        if ($deptId === null && $queue !== null && $queue->dept_id !== null) {
+            $deptId = (int) $queue->dept_id;
+        }
+
+        if ($doctor === null) {
+            if ($queue === null) {
+                throw new BusinessException(
+                    '该科室未配置值班队列',
+                    ResponseCode::DUTY_QUEUE_NOT_CONFIGURED,
+                    null,
+                    422
+                );
+            }
+
+            // 队列存在但当前无人可接（无兜底医生且无当班人员）同样算不可用，
+            // 否则会落成一张永远没人接的单（接口文档 4.3.26）。
+            $this->queueResolver->assertUsable($queue);
         }
 
         return [

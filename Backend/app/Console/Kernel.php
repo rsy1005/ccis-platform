@@ -2,6 +2,9 @@
 
 namespace App\Console;
 
+use App\Services\Vehicle\DispatchTaskSyncService;
+use App\Services\Vehicle\TerminalDeviceSyncService;
+use App\Services\Vehicle\VehicleCameraSyncService;
 use App\Support\Database\BlockedMigrator;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Migrations\Migrator;
@@ -17,6 +20,47 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         // $schedule->command('inspire')->hourly();
+
+        // 落库应接单时限状态：列表/详情实时算，落库列供大屏与统计使用
+        $schedule->command('consultation:sla-status')
+            ->everyMinute()
+            ->withoutOverlapping();
+
+        // 收敛超时的会诊转交：置 EXPIRED 并把承接状态回退 ACCEPTED
+        $schedule->command('consultation:handover-expire')
+            ->everyMinute()
+            ->withoutOverlapping();
+
+        // 全量同步 SimHub 车辆台账（GET /internal/v1/vehicles，接口文档 §5.2，15 分钟）
+        $schedule->command('simhub:sync-vehicles')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping();
+
+        /*
+         * SimHub 同步编排（主系统调用模拟器接口文档 §8.1 / §1.3）。
+         *
+         * 统一 withoutOverlapping()；频率口径以 §1.3 接口级建议为准：
+         * V-01 摄像头 5 分钟、C-04 终端 1 小时、T-02 派车单 30 秒。
+         * §8.1 将 V-01/C-04 并入 15 分钟的 SyncSimhubVehicleJob——两处不一致，
+         * 编排层定夺后如需合并只需调整此处（假设 A11）。
+         *
+         * 各服务内部已按车/按状态隔离降级（§7.2：单车失败其余继续，不告警升级）。
+         * 用 call() 同步执行而非入队，避免联调环境无队列 worker 时任务空转。
+         */
+        $schedule->call(fn () => app(VehicleCameraSyncService::class)->syncAll())
+            ->name('simhub-sync-cameras')
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
+
+        $schedule->call(fn () => app(TerminalDeviceSyncService::class)->syncAllSafe())
+            ->name('simhub-sync-terminal-devices')
+            ->hourly()
+            ->withoutOverlapping();
+
+        $schedule->call(fn () => app(DispatchTaskSyncService::class)->syncUnfinished())
+            ->name('simhub-sync-dispatch-tasks')
+            ->everyThirtySeconds()
+            ->withoutOverlapping();
     }
 
     /**
