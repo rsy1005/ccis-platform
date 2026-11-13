@@ -2,6 +2,7 @@ import type {
   CooperationType,
   MemberStatus,
   OrgCooperationRecord,
+  OrgCreatePayload,
   OrgDepartment,
   OrgDepartmentPayload,
   OrgDepartmentQuery,
@@ -365,6 +366,21 @@ export async function mockUpdateOrg(orgId: string, payload: OrgUpdatePayload): P
   }
   Object.assign(org, payload)
   return { ...org }
+}
+
+/** 新增机构 · POST /orgs（新机构默认待核实、离线） */
+export async function mockCreateOrg(payload: OrgCreatePayload): Promise<OrgRow> {
+  await mockDelay(350)
+  const created: OrgDetail = {
+    id: `org-new-${Date.now()}`,
+    ...payload,
+    online: false,
+    verifyStatus: 'PENDING',
+    code: `ORG-NEW-${String(ORGANIZATIONS.length + 1).padStart(3, '0')}`,
+    createdAt: new Date().toISOString().slice(0, 10),
+  }
+  ORGANIZATIONS.unshift(created)
+  return toRow(created)
 }
 
 /** 机构核实状态变更 · POST /orgs/{orgId}/verify */

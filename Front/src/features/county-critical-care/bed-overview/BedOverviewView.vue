@@ -14,6 +14,7 @@ import { usePagination } from '@/composables/usePagination'
 import { useRequest } from '@/composables/useRequest'
 import AddBedDialog from '@/features/county-critical-care/bed-overview/components/AddBedDialog.vue'
 import BedDeptRow from '@/features/county-critical-care/bed-overview/components/BedDeptRow.vue'
+import BedManageDrawer from '@/features/county-critical-care/bed-overview/components/BedManageDrawer.vue'
 import BedOverviewSidePanel from '@/features/county-critical-care/bed-overview/components/BedOverviewSidePanel.vue'
 import BedReservedPanel from '@/features/county-critical-care/bed-overview/components/BedReservedPanel.vue'
 import { fetchBedList, fetchBedOverview } from '@/shared/api/bed-overview-api'
@@ -40,6 +41,12 @@ const status = ref<BedStatus | ''>('')
 const keyword = ref('')
 /** 增加床位弹窗显隐 */
 const addBedVisible = ref(false)
+/** 床位管理抽屉：人工执行状态变化（绑定/换人/转床/解绑/报修） */
+const manageVisible = ref(false)
+const managedBedId = ref('')
+
+/** 管理抽屉中的床位行：操作后随列表刷新自动更新 */
+const managedRow = computed(() => beds.value.find((bed) => bed.id === managedBedId.value) ?? null)
 
 const pagination = usePagination({ pageSize: 20 })
 const { pageNum, pageSize, total } = pagination
@@ -109,6 +116,18 @@ function handleBedAdded() {
   void loadBeds()
 }
 
+/** 打开床位管理抽屉 */
+function handleManage(bed: BedTile) {
+  managedBedId.value = bed.id
+  manageVisible.value = true
+}
+
+/** 床位管理操作完成：刷新列表与全局统计 */
+function handleManageChanged() {
+  void loadBeds()
+  void execute()
+}
+
 /** 点击床位直接跳转到床位监护详情页 */
 function handleBedClick(bed: BedTile) {
   void router.push({
@@ -160,10 +179,6 @@ onMounted(() => {
         <div class="bo-stat">
           <div class="bo-stat__num bo-stat__num--success">{{ stats.available }}</div>
           <div class="bo-stat__label">空床</div>
-        </div>
-        <div class="bo-stat">
-          <div class="bo-stat__num bo-stat__num--warning">{{ stats.cleaning }}</div>
-          <div class="bo-stat__label">待清洁</div>
         </div>
         <div class="bo-stat">
           <div class="bo-stat__num bo-stat__num--gray">{{ stats.maintenance }}</div>
@@ -241,6 +256,7 @@ onMounted(() => {
               :row="dept"
               class="bo-dept-row"
               @bed-click="handleBedClick"
+              @manage="handleManage"
             />
           </div>
         </div>
@@ -272,6 +288,9 @@ onMounted(() => {
 
     <!-- 预留床位：同样仅展示本院 -->
     <BedReservedPanel v-else :hospitals="[hospital]" />
+
+    <!-- 床位管理抽屉：人工执行状态变化 -->
+    <BedManageDrawer v-model="manageVisible" :bed="managedRow" @changed="handleManageChanged" />
   </div>
 </template>
 

@@ -6,8 +6,10 @@ import type {
   RemoteVitalRow,
   Severity,
 } from '@/shared/api/grassroots-monitor-api'
+import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import AddMonitorDialog from '@/features/county-critical-care/grassroots-monitor/components/AddMonitorDialog.vue'
 import RemoteVideoCard from '@/features/county-critical-care/grassroots-monitor/components/RemoteVideoCard.vue'
 import {
   createMonitorConsultation,
@@ -53,6 +55,11 @@ const loading = ref(false)
 const scopeKey = ref<ScopeKey>('MULTI')
 const selectedInstId = ref<string | null>(null)
 const filterKey = ref<FilterKey>('ALL')
+/** 视频墙整体收起状态（收起后仅保留标题栏） */
+const wallCollapsed = ref(false)
+/** 增加监护弹窗：从机构卡片进入时预选该机构 */
+const addMonitorVisible = ref(false)
+const addMonitorOrgName = ref('')
 let tickTimer: ReturnType<typeof setInterval> | null = null
 
 async function loadOverview() {
@@ -149,6 +156,12 @@ function selectInstitution(inst: RemoteInstitution) {
 function switchScope(scope: ScopeKey) {
   scopeKey.value = scope
   selectedInstId.value = null
+}
+
+/** 机构卡片入口：为该机构增加远程监护视频 */
+function openAddMonitor(inst: RemoteInstitution) {
+  addMonitorOrgName.value = inst.name
+  addMonitorVisible.value = true
 }
 
 /** 获取入会链接（短时效现签）。 */
@@ -258,31 +271,82 @@ function fmtVital(v: number | null, unit = ''): string {
           }"
           @click="selectInstitution(inst)"
         >
-          <span class="gr-inst__name">{{ inst.name }}</span>
-          <span class="gr-inst__meta">
-            <span
-              class="gr-inst__dot"
-              :class="{ 'is-online': inst.online, 'is-offline': !inst.online }"
-            />
-            {{ inst.online ? '在线' : '离线' }} · {{ inst.patientCount }} 床
+          <span class="gr-inst__main">
+            <span class="gr-inst__name">{{ inst.name }}</span>
+            <span class="gr-inst__meta">
+              <span
+                class="gr-inst__dot"
+                :class="{ 'is-online': inst.online, 'is-offline': !inst.online }"
+              />
+              {{ inst.online ? '在线' : '离线' }} · {{ inst.patientCount }} 床
+            </span>
+          </span>
+          <span
+            class="gr-inst__add"
+            role="button"
+            title="增加该机构的远程监护视频"
+            @click.stop="openAddMonitor(inst)"
+          >
+            <el-icon><Plus /></el-icon>
           </span>
         </button>
         <div v-if="selectedInstId" class="gr-inst-hint">再次点击可取消筛选</div>
       </aside>
 
-      <!-- 中央：视频墙 -->
+      <!-- 中央：视频墙（支持整体收起，卡片支持单个收起） -->
       <section class="gr-video-wall">
-        <div v-if="displayFeeds.length === 0" class="gr-empty">该机构暂无远程视频源</div>
-        <RemoteVideoCard
-          v-for="feed in displayFeeds"
-          :key="feed.id"
-          :session="feed"
-          :institution-name="feed.organizationName"
-          class="gr-video-wall__item"
-          @click="handleCardClick"
-          @start="handleStartConsultation"
-          @alert="handleAlert"
-        />
+        <header class="gr-video-wall__head">
+          <div class="gr-video-wall__title-wrap">
+            <h2 class="gr-video-wall__title">远程视频墙</h2>
+            <span class="gr-video-wall__count">共 {{ displayFeeds.length }} 路视频</span>
+          </div>
+          <el-button size="small" plain @click="wallCollapsed = !wallCollapsed">
+            {{ wallCollapsed ? '展开视频墙' : '收起视频墙' }}
+          </el-button>
+        </header>
+
+        <template v-if="!wallCollapsed">
+          <div v-if="displayFeeds.length === 0" class="gr-empty">该机构暂无远程视频源</div>
+          <div v-else class="gr-video-wall__grid">
+            <RemoteVideoCard
+              v-for="feed in displayFeeds"
+              :key="feed.id"
+              :session="feed"
+              :institution-name="feed.organizationName"
+              class="gr-video-wall__item"
+              @click="handleCardClick"
+              @start="handleStartConsultation"
+              @alert="handleAlert"
+            />
+          </div>
+        </template>
+
+        <!-- 收起态：以紧凑列表展示视频墙信息，可查看入会链接 -->
+        <el-table
+          v-else
+          :data="displayFeeds"
+          size="small"
+          class="gr-wall-table"
+          empty-text="该机构暂无远程视频源"
+        >
+          <el-table-column prop="organizationName" label="机构" min-width="180" show-overflow-tooltip />
+          <el-table-column prop="roomName" label="病房" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="patientName" label="患者" min-width="110" show-overflow-tooltip />
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.rtcStatus === 'ONLINE' ? 'success' : 'info'" size="small">
+                {{ row.rtcStatus === 'ONLINE' ? '在线' : '离线' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="handleCardClick(row)">
+                查看详情
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
     </div>
 
@@ -354,6 +418,9 @@ function fmtVital(v: number | null, unit = ''): string {
         </el-table-column>
       </el-table>
     </section>
+
+    <!-- 增加监护弹窗：预选机构 -->
+    <AddMonitorDialog v-model="addMonitorVisible" :preset-org-name="addMonitorOrgName" />
   </section>
 </template>
 
@@ -431,6 +498,7 @@ function fmtVital(v: number | null, unit = ''): string {
 .gr-body {
   display: grid;
   grid-template-columns: 240px 1fr;
+  align-items: start;
   gap: var(--spacing-md);
 }
 
@@ -456,8 +524,9 @@ function fmtVital(v: number | null, unit = ''): string {
 
 .gr-inst {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   width: 100%;
   padding: 8px 10px;
   border: 1px solid transparent;
@@ -482,6 +551,14 @@ function fmtVital(v: number | null, unit = ''): string {
     .gr-inst__name::before {
       content: '🏥 ';
     }
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
   }
 
   &__name {
@@ -514,6 +591,32 @@ function fmtVital(v: number | null, unit = ''): string {
       background: var(--el-text-color-placeholder);
     }
   }
+
+  /* 悬浮出现的「增加监护」入口 */
+  &__add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--el-text-color-secondary);
+    opacity: 0;
+    transition:
+      opacity 0.15s,
+      background 0.15s,
+      color 0.15s;
+
+    &:hover {
+      background: var(--el-color-primary);
+      color: #fff;
+    }
+  }
+
+  &:hover .gr-inst__add {
+    opacity: 1;
+  }
 }
 
 .gr-inst-hint {
@@ -525,9 +628,43 @@ function fmtVital(v: number | null, unit = ''): string {
 
 /* --- 视频墙 --- */
 .gr-video-wall {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
+  border-radius: var(--border-radius-base);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  &__title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-sm);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: 600;
+  }
+
+  &__count {
+    font-size: var(--font-size-xs);
+    color: var(--el-text-color-secondary);
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--spacing-sm);
+  }
 
   &__item {
     min-width: 0;
@@ -540,11 +677,9 @@ function fmtVital(v: number | null, unit = ''): string {
   justify-content: center;
   min-height: 200px;
   border-radius: var(--border-radius-base);
-  background: var(--el-bg-color);
   border: 1px dashed var(--el-border-color);
   color: var(--el-text-color-secondary);
   font-size: var(--font-size-sm);
-  grid-column: 1 / -1;
 }
 
 /* --- 筛选 tab --- */

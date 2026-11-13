@@ -204,6 +204,13 @@ const routes: RouteRecordRaw[] = [
             meta: { title: '预警总览', topNav: 'warning', icon: 'Bell' },
           },
           {
+            path: 'records',
+            name: 'warning-records',
+            component: () =>
+              import('@/features/hospital-warning/warning-records/WarningRecordsView.vue'),
+            meta: { title: '预警记录', topNav: 'warning', icon: 'Bell' },
+          },
+          {
             path: 'departments',
             name: 'warning-departments',
             component: () =>

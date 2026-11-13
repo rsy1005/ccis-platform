@@ -33,7 +33,7 @@ export interface GrassrootsConsultationRow {
   mode?: ConsultationMode
 }
 
-export type ConsultationMode = 'normal' | 'emergency'
+export type ConsultationMode = 'normal' | 'emergency' | 'expert'
 
 export interface GrassrootsConsultationForm {
   patientName: string
@@ -44,7 +44,7 @@ export interface GrassrootsConsultationForm {
   sourceDept?: string
   targetExpert?: string
   notes?: string
-  /** 发起模式：普通会诊 / 紧急求助 */
+  /** 发起模式：普通会诊 / 紧急求助 / 专家会诊 */
   mode?: ConsultationMode
 }
 
@@ -269,16 +269,19 @@ export async function mockCreateGrassrootsConsultation(
   const timeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
   const code = `HZ-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${String(rowsStore.length + 1).padStart(3, '0')}`
   const isEmergency = form.mode === 'emergency'
+  const isExpert = form.mode === 'expert'
   const created: GrassrootsConsultationRow = {
     id: `gc-new-${Date.now()}`,
     type: 'remote',
-    code: isEmergency ? `EMG-${code.slice(3)}` : code,
+    code: isEmergency ? `EMG-${code.slice(3)}` : isExpert ? `EXP-${code.slice(3)}` : code,
     patientName: form.patientName,
     gender: form.gender,
     age: form.age ?? null,
     sourceOrg: form.sourceOrg || '待补充',
     sourceDept: form.sourceDept,
-    targetOrg: '四川大学华西医院',
+    targetOrg: isExpert && form.targetExpert?.includes('威远县医院')
+      ? '威远县人民医院'
+      : '四川大学华西医院',
     targetExpert: form.targetExpert || '待分配值班',
     chiefComplaint: form.chiefComplaint,
     status: 'PENDING',

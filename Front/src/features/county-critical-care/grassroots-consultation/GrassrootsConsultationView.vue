@@ -35,16 +35,19 @@ const ORG_OPTIONS = [
   '威远县人民医院',
 ]
 const DEPT_OPTIONS = ['观察床', '综合内科', '急诊科', 'ICU', '神经内科', '呼吸科']
-const EXPERT_OPTIONS = [
-  '唐耘熳（华西）',
-  '梁鹏（华西）',
-  '康焰（华西）',
-  '周杰（华西）',
-  '陈茂（华西）',
-  '邓勇（华西）',
-  '张佳美（威远县医院）',
-  '王志强（威远县医院）',
+
+/** 专家台账：专家会诊模式按「会诊科室」过滤可选专家 */
+const EXPERTS: Array<{ name: string; dept: string }> = [
+  { name: '唐耘熳（华西）', dept: '综合内科' },
+  { name: '梁鹏（华西）', dept: '急诊科' },
+  { name: '康焰（华西）', dept: 'ICU' },
+  { name: '周杰（华西）', dept: '神经内科' },
+  { name: '陈茂（华西）', dept: '观察床' },
+  { name: '邓勇（华西）', dept: '呼吸科' },
+  { name: '张佳美（威远县医院）', dept: '综合内科' },
+  { name: '王志强（威远县医院）', dept: '急诊科' },
 ]
+const EXPERT_OPTIONS = EXPERTS.map((item) => item.name)
 
 /** 当前登录机构（模拟从用户上下文自动带入） */
 const CURRENT_ORG = '威远县新场镇卫生院'
@@ -98,6 +101,14 @@ const form = reactive<SubmitForm>({ ...EMPTY_FORM })
 
 /** 根据模式动态生成校验规则 */
 const rules = computed<FormRules<SubmitForm>>(() => {
+  if (mode.value === 'expert') {
+    // 专家会诊：病情描述 + 会诊科室 + 按科室指定专家
+    return {
+      chiefComplaint: [requiredText('请描述病情')],
+      sourceDept: [requiredSelect('请选择会诊科室')],
+      targetExpert: [requiredSelect('请选择会诊专家')],
+    }
+  }
   if (mode.value === 'emergency') {
     // 紧急：只要求现场情况
     return {
@@ -114,6 +125,13 @@ const rules = computed<FormRules<SubmitForm>>(() => {
     targetExpert: [requiredSelect('请选择会诊医生')],
   }
 })
+
+/** 专家会诊：会诊科室决定可选专家范围 */
+const expertOptionsByDept = computed(() =>
+  form.sourceDept
+    ? EXPERTS.filter((item) => item.dept === form.sourceDept).map((item) => item.name)
+    : [],
+)
 
 function resetForm() {
   Object.assign(form, { ...EMPTY_FORM })
@@ -184,6 +202,8 @@ async function handleSubmit() {
     resetForm()
     if (mode.value === 'emergency') {
       ElMessage.success(`紧急求助已提交，编号 ${created.code}，华西值班专家将尽快响应`)
+    } else if (mode.value === 'expert') {
+      ElMessage.success(`专家会诊已提交，编号 ${created.code}，${form.targetExpert}将响应`)
     } else {
       ElMessage.success(`已为 ${created.patientName} 发起会诊，编号 ${created.code}`)
     }
@@ -230,6 +250,20 @@ function openDetail(row: GrassrootsConsultationRow) {
   detailVisible.value = true
 }
 
+/** 详情弹窗内「主诉」区块标题按模式区分 */
+const detailChiefTitle = computed(() => {
+  if (!currentDetail.value) {
+    return '主诉'
+  }
+  if (currentDetail.value.mode === 'emergency') {
+    return '现场情况'
+  }
+  if (currentDetail.value.mode === 'expert') {
+    return '病情描述'
+  }
+  return '主诉'
+})
+
 function closeDetail() {
   detailVisible.value = false
   currentDetail.value = null
@@ -244,7 +278,7 @@ function closeDetail() {
         <h1 class="page-title">基层会诊</h1>
         <p class="gc-header__subtitle">
           县域上下级双向会诊通道，支持基层卫生院向县医院、华西医院发起远程会诊、双向转诊会诊。
-          <br />
+          <br>
           会诊申请实时接收、统一排队、分级响应。
         </p>
       </div>
@@ -258,6 +292,9 @@ function closeDetail() {
           <span v-if="mode === 'emergency'" class="gc-form-card__hint">
             紧急求助：填写最少信息即可提交，华西值班专家自动响应
           </span>
+          <span v-else-if="mode === 'expert'" class="gc-form-card__hint">
+            专家会诊：先选会诊科室，再按科室指定专家发起会诊
+          </span>
           <span v-else class="gc-form-card__hint"> 填写会诊申请，确认后自动进入会诊队列 </span>
         </div>
         <!-- 模式切换 -->
@@ -269,6 +306,14 @@ function closeDetail() {
             @click="mode = 'normal'"
           >
             <span class="gc-mode-btn__label">普通会诊</span>
+          </button>
+          <button
+            type="button"
+            class="gc-mode-btn"
+            :class="{ 'is-active': mode === 'expert' }"
+            @click="mode = 'expert'"
+          >
+            <span class="gc-mode-btn__label">专家会诊</span>
           </button>
           <button
             type="button"
@@ -347,6 +392,88 @@ function closeDetail() {
             <el-col :span="24">
               <el-form-item label="备注说明">
                 <el-input v-model="form.notes" placeholder="选填，可附补充信息" clearable />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </template>
+
+        <!-- 专家会诊：字段与紧急求助相近，但需先选会诊科室、再按科室过滤专家 -->
+        <template v-else-if="mode === 'expert'">
+          <el-row :gutter="16">
+            <el-col :span="24">
+              <el-form-item label="病情描述" prop="chiefComplaint" label-width="100px">
+                <el-input
+                  v-model="form.chiefComplaint"
+                  type="textarea"
+                  :rows="3"
+                  placeholder="请描述病情（如：反复胸闷1周，加重伴气促1天，基层心电图提示 ST 段改变）"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-row :gutter="16">
+            <el-col :span="6">
+              <el-form-item label="患者姓名">
+                <el-input v-model="form.patientName" placeholder="选填" clearable />
+              </el-form-item>
+            </el-col>
+            <el-col :span="4">
+              <el-form-item label="年龄">
+                <el-input-number
+                  v-model="form.age"
+                  :min="0"
+                  :max="120"
+                  class="gc-form__full"
+                  controls-position="right"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="7">
+              <el-form-item label="就诊医院">
+                <el-select
+                  v-model="form.sourceOrg"
+                  placeholder="已自动带入，可修改"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="o in ORG_OPTIONS" :key="o" :label="o" :value="o" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="7">
+              <el-form-item label="会诊科室" prop="sourceDept">
+                <el-select
+                  v-model="form.sourceDept"
+                  placeholder="请选择会诊科室"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                  @change="form.targetExpert = ''"
+                >
+                  <el-option v-for="d in DEPT_OPTIONS" :key="d" :label="d" :value="d" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-row :gutter="16">
+            <el-col :span="12">
+              <el-form-item label="会诊专家" prop="targetExpert">
+                <el-select
+                  v-model="form.targetExpert"
+                  :placeholder="form.sourceDept ? '请选择该科室专家' : '请先选择会诊科室'"
+                  :disabled="!form.sourceDept"
+                  filterable
+                  clearable
+                  class="gc-form__full"
+                >
+                  <el-option v-for="e in expertOptionsByDept" :key="e" :label="e" :value="e" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="备注说明">
+                <el-input v-model="form.notes" placeholder="选填，可附病情资料说明" clearable />
               </el-form-item>
             </el-col>
           </el-row>
@@ -448,6 +575,14 @@ function closeDetail() {
           >
             🚨 紧急求助
           </el-button>
+          <el-button
+            v-else-if="mode === 'expert'"
+            type="primary"
+            :loading="creating"
+            @click="handleSubmit"
+          >
+            发起专家会诊
+          </el-button>
           <el-button v-else type="primary" :loading="creating" @click="handleSubmit">
             发起会诊
           </el-button>
@@ -496,6 +631,15 @@ function closeDetail() {
               class="gc-emergency-tag"
             >
               紧急
+            </el-tag>
+            <el-tag
+              v-else-if="row.mode === 'expert'"
+              type="primary"
+              size="small"
+              effect="light"
+              class="gc-emergency-tag"
+            >
+              专家
             </el-tag>
           </template>
         </el-table-column>
@@ -614,6 +758,14 @@ function closeDetail() {
             >
               紧急求助
             </el-tag>
+            <el-tag
+              v-else-if="currentDetail.mode === 'expert'"
+              type="primary"
+              size="small"
+              effect="light"
+            >
+              专家会诊
+            </el-tag>
             <el-tag size="small" effect="plain">
               {{ CONSULTATION_TYPE_LABELS[currentDetail.type] }}
             </el-tag>
@@ -661,8 +813,7 @@ function closeDetail() {
               <span class="gc-detail__value">
                 {{ formatSourceOrg(currentDetail.sourceOrg) }}
                 <template v-if="currentDetail.sourceDept">
-                  · {{ currentDetail.sourceDept }}</template
-                >
+                  · {{ currentDetail.sourceDept }}</template>
               </span>
             </div>
             <div class="gc-detail__item">
@@ -685,7 +836,7 @@ function closeDetail() {
         <!-- 现场情况 / 主诉 -->
         <section class="gc-detail__block">
           <h3 class="gc-detail__block-title">
-            {{ currentDetail.mode === 'emergency' ? '现场情况' : '主诉' }}
+            {{ detailChiefTitle }}
           </h3>
           <p class="gc-detail__chief">{{ currentDetail.chiefComplaint }}</p>
         </section>

@@ -295,7 +295,7 @@ onMounted(() => {
     </div>
 
     <div class="warning-overview__bottom">
-      <WarningPanel title="预警台账">
+      <WarningPanel title="今天预警台账">
         <template #extra>
           <span>共 {{ ledgerTotal }} 条 · 点击行查看详情</span>
         </template>

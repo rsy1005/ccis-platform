@@ -10,6 +10,7 @@ const props = defineProps<{
 
 defineEmits<{
   bedClick: [bed: BedTileType]
+  manage: [bed: BedTileType]
 }>()
 
 const { label: typeLabel, color: typeColor } = useDict('bed_type')
@@ -44,7 +45,13 @@ function deptBadgeColor(c: string) {
       <span class="bed-dept__count"> {{ occupiedCount }} / {{ totalCount }} 床已占用 </span>
     </header>
     <div class="bed-dept__row">
-      <BedTile v-for="bed in row.beds" :key="bed.id" :row="bed" @click="$emit('bedClick', bed)" />
+      <BedTile
+        v-for="bed in row.beds"
+        :key="bed.id"
+        :row="bed"
+        @click="$emit('bedClick', bed)"
+        @manage="$emit('manage', bed)"
+      />
     </div>
   </div>
 </template>

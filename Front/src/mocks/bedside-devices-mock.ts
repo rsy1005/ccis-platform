@@ -426,6 +426,48 @@ export async function mockDevices(query: DeviceListQuery = {}): Promise<DevicePa
   }
 }
 
+/** 床旁绑定入参：床位号 + 绑定科室（演示环境直接取床位管理数据）。 */
+export interface BindDeviceBedPayload {
+  bedNo: string
+  boundDept: string
+}
+
+/** POST /devices/{id}/bed-bind —— 设备绑定床旁（维修中禁绑）。 */
+export async function mockBindDeviceBed(id: string, payload: BindDeviceBedPayload): Promise<void> {
+  await mockDelay(180)
+  const device = BASE_DEVICES.find((item) => item.id === id)
+  if (!device) {
+    throw new Error('设备不存在或已被删除，请刷新后重试。')
+  }
+  if (device.status === 'MAINTENANCE') {
+    throw new Error('维修中的设备不可绑定床旁。')
+  }
+  device.boundDept = payload.boundDept
+  device.bedNo = payload.bedNo
+  device.patientName = ''
+  device.startTime = undefined
+  device.useDuration = undefined
+  device.status = 'BOUND'
+}
+
+/** POST /devices/{id}/bed-unbind —— 设备解除床旁绑定。 */
+export async function mockUnbindDeviceBed(id: string): Promise<void> {
+  await mockDelay(180)
+  const device = BASE_DEVICES.find((item) => item.id === id)
+  if (!device) {
+    throw new Error('设备不存在或已被删除，请刷新后重试。')
+  }
+  if (device.status === 'IDLE' || !device.bedNo) {
+    throw new Error('该设备尚未绑定床旁。')
+  }
+  device.boundDept = ''
+  device.bedNo = ''
+  device.patientName = ''
+  device.startTime = undefined
+  device.useDuration = undefined
+  device.status = 'IDLE'
+}
+
 /** GET /devices/{id} —— 设备详情，独立于列表接口。 */
 export async function mockDeviceDetail(id: string): Promise<DeviceDetail> {
   await mockDelay(150)

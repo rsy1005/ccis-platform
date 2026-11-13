@@ -143,6 +143,11 @@ function handleDeviceAdded() {
   void loadDevices()
 }
 
+/** 详情弹窗内床旁绑定变更后同步刷新列表状态。 */
+function handleDetailChanged() {
+  void loadDevices()
+}
+
 function openDetailDialog(row: DeviceRow) {
   activeDeviceId.value = row.id
   detailVisible.value = true
@@ -321,7 +326,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <DeviceDetailDialog v-model="detailVisible" :device-id="activeDeviceId" />
+    <DeviceDetailDialog v-model="detailVisible" :device-id="activeDeviceId" @changed="handleDetailChanged" />
 
     <!-- 增加设备弹窗：选择设备编号 + 输入接口路径 -->
     <AddDeviceDialog v-model="addDeviceVisible" @confirm="handleDeviceAdded" />

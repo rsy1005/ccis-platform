@@ -52,6 +52,7 @@ export const navGroups: NavGroup[] = [
     icon: Bell,
     items: [
       { id: 'warning', label: '预警总览', path: '/warning' },
+      { id: 'warning-records', label: '预警记录', path: '/warning/records' },
       {
         id: 'warning-departments',
         label: '科室监控',

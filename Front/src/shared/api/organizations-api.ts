@@ -4,6 +4,7 @@ import type {
   ExpertFilter,
   MemberStatus,
   OrgCooperationRecord,
+  OrgCreatePayload,
   OrgDepartment,
   OrgDepartmentPayload,
   OrgDepartmentQuery,
@@ -22,6 +23,7 @@ import {
   mockBatchMemberStatus,
   mockCooperationRecords,
   mockCreateDepartment,
+  mockCreateOrg,
   mockDepartmentDetail,
   mockDepartments,
   mockDisableDepartment,
@@ -39,6 +41,7 @@ export type {
   ExpertFilter,
   MemberStatus,
   OrgCooperationRecord,
+  OrgCreatePayload,
   OrgDepartment,
   OrgDepartmentPayload,
   OrgDepartmentQuery,
@@ -66,6 +69,11 @@ export function fetchOrgDetail(orgId: string): Promise<OrgDetail> {
 /** 修改机构 · PUT /orgs/{orgId} */
 export function updateOrg(orgId: string, payload: OrgUpdatePayload): Promise<OrgDetail> {
   return mockUpdateOrg(orgId, payload)
+}
+
+/** 新增机构 · POST /orgs */
+export function createOrg(payload: OrgCreatePayload): Promise<OrgRow> {
+  return mockCreateOrg(payload)
 }
 
 /** 机构核实状态变更 · POST /orgs/{orgId}/verify */

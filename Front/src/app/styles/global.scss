@@ -35,3 +35,46 @@ textarea {
 .feature-page {
   padding: 24px;
 }
+
+/* ===== el-select 全局统一规范 =====
+   统一选择器外观：与输入框同高同圆角，悬浮/聚焦/校验错误用主题色描边，
+   下拉面板选项悬浮淡填充、选中项主题色加粗。 */
+.el-select {
+  min-width: 180px;
+
+  .el-select__wrapper {
+    min-height: 32px;
+    border-radius: var(--border-radius-base);
+    box-shadow: 0 0 0 1px var(--el-border-color) inset;
+    transition: box-shadow 0.2s;
+
+    &:hover {
+      box-shadow: 0 0 0 1px var(--el-color-primary-light-3) inset;
+    }
+
+    &.is-focused {
+      box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+    }
+
+    &.is-error {
+      box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+    }
+  }
+
+  .el-select__placeholder {
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.el-select-dropdown {
+  .el-select-dropdown__item {
+    &.is-hovering {
+      background: var(--el-fill-color-light);
+    }
+
+    &.is-selected {
+      color: var(--el-color-primary);
+      font-weight: 600;
+    }
+  }
+}

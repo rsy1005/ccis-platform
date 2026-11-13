@@ -109,12 +109,6 @@ function handleAlertClick(alert: CriticalAlert) {
           <span class="bo-monitor__label">已占用</span>
           <span class="bo-monitor__val">{{ monitor.occupied }}</span>
         </div>
-        <div class="bo-monitor__row">
-          <span class="bo-monitor__label">待清洁</span>
-          <span class="bo-monitor__val bo-monitor__val--warning">
-            {{ monitor.cleaning }}
-          </span>
-        </div>
         <el-button type="primary" size="default" class="bo-monitor__btn">进入指挥台</el-button>
       </div>
     </div>
