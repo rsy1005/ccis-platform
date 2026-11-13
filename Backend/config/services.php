@@ -51,4 +51,31 @@ return [
         'timeout' => (int) env('TELECONSULTATION_TIMEOUT', 5),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | 医院信息平台模拟器（SimHub，接口文档《主系统调用模拟器接口文档 V1.0》）
+    |--------------------------------------------------------------------------
+    |
+    | 一个进程两套凭据：
+    |   - 医院侧 /api/v1：X-App-Id / X-App-Secret；
+    |   - 车载侧 /internal/v1：T-01 换取的 Bearer token，一机一密。
+    |
+    | 超时与重试按文档 §8.3：连接 2s、总 5s；仅 5xx/超时重试，最多 3 次。
+    |
+    */
+
+    'simhub' => [
+        'base_url' => env('SIMHUB_BASE_URL', 'http://127.0.0.1:18790'),
+        'hospital_base_path' => env('SIMHUB_HOSPITAL_BASE_PATH', '/api/v1'),
+        'terminal_base_path' => env('SIMHUB_TERMINAL_BASE_PATH', '/internal/v1'),
+        'app_id' => env('SIMHUB_APP_ID', 'sim-hospital-app'),
+        'app_secret' => env('SIMHUB_APP_SECRET', 'sim-hospital-secret'),
+        'terminal_secret' => env('SIMHUB_TERMINAL_SECRET', ''),
+        'connect_timeout' => (int) env('SIMHUB_CONNECT_TIMEOUT', 2),
+        'timeout' => (int) env('SIMHUB_TIMEOUT', 5),
+        'retry_max' => (int) env('SIMHUB_RETRY_MAX', 3),
+        'retry_sleep_ms' => (int) env('SIMHUB_RETRY_SLEEP_MS', 1000),
+        'token_ttl' => (int) env('SIMHUB_TOKEN_TTL', 7200),
+    ],
+
 ];

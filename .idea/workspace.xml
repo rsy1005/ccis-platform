@@ -5,62 +5,11 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="f39bf8d8-9a77-473d-9b06-28ffcfd5c22c" name="更改" comment="">
-      <change afterPath="$PROJECT_DIR$/.github/workflows/deploy.yml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.github/workflows/main.yml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Controllers/DepartmentMonitor/DepartmentMonitorInterventionWorkflowController.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/app/Http/Requests/DepartmentMonitor/DepartmentMonitorInterventionActionRequest.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/app/Services/DepartmentMonitor/DepartmentMonitorInterventionArchiveService.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/app/Services/DepartmentMonitor/DepartmentMonitorInterventionReviewService.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/Patient/PatientSummaryRecordBlocksService.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/deploy/deploy.sh" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/deploy/nginx-eccis.conf.example" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/docs/开发手册/数据库变更记录/bed_monitor_seed_20261104.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Backend/tests/Feature/EmergencyDispatch/PatientSummaryRecordBlocksTest.php" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/01-智慧急救调度模块接口文档(2).md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/agent.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/00-详细设计总览.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/02-路由与导航详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/06-权限体系详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/07-布局与样式体系详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/08-版本巡检详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/09-工程化与质量保障详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/10-业务模块结构与编码约束详细设计.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/11-监控大屏新增数据文档.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/docs/项目架构/project-architecture.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/AutoRollList.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/GisBedResourcePanel.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/GisGrassrootsPanel.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/ScreenOverviewPanel.vue" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/features/gis-map/types/screen-overview.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/mocks/screen-overview-mock.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Front/src/shared/api/screen-api.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/Patient/PatientSummaryService.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Services/EmergencyDispatch/Patient/PatientSummaryService.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/deploy/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/deploy/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/routes/api.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/routes/api.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/Front/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/app/router.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/app/router.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/auth/LoginView.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/auth/LoginView.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/EventListView.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/EventListView.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/components/EventEditDialog.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/components/EventEditDialog.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/types/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/event-list/types/event.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/RealtimeDispatchView.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/RealtimeDispatchView.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/components/ManualTaskCreateDialog.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/components/ManualTaskCreateDialog.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/emergency-dispatch/realtime-dispatch/types/realtime-dispatch.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/GisMapView.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/GisMapView.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/components/CenterMetricsBar.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/CenterMetricsBar.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorCurrentPanel.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorCurrentPanel.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorEventFeed.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorEventFeed.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorPanel.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorPanel.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorVehiclePanel.vue" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/components/MonitorVehiclePanel.vue" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/features/gis-map/utils/mount-map-scene.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/features/gis-map/utils/mount-map-scene.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/mocks/grassroots-monitor-mock.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/mocks/grassroots-monitor-mock.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/mocks/icu-mock.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/mocks/icu-mock.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/mocks/realtime-dispatch-mock.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/mocks/realtime-dispatch-mock.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/shared/api/consultation-api.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/shared/api/consultation-api.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/shared/api/dispatch-task-api.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/shared/api/dispatch-task-api.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/shared/api/event-api.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/shared/api/event-api.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/src/shared/api/realtime-dispatch-api.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/src/shared/api/realtime-dispatch-api.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Front/vite.config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/Front/vite.config.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/.env.example" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/.env.example" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/config/services.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/config/services.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/docs/单元测试/单元测试用例（急救事件·实时报警·人员管理·科室管理）.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/routes/api_v1.php" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -208,19 +157,19 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "正在合并 main",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "vue.rearranger.settings.migration": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
-}]]></component>
+}</component>
   <component name="RunManager">
     <configuration name="主" type="PHPUnitRunConfigurationType" factoryName="PHPUnit">
       <TestRunner configuration_file="$PROJECT_DIR$/Backend/phpunit.xml" scope="XML" use_alternative_configuration_file="true" />
@@ -247,7 +196,9 @@
       <workItem from="1793669732321" duration="6809000" />
       <workItem from="1793699308232" duration="5002000" />
       <workItem from="1793755289308" duration="11729000" />
-      <workItem from="1793841812022" duration="1067000" />
+      <workItem from="1793841812022" duration="4683000" />
+      <workItem from="1793935375379" duration="1860000" />
+      <workItem from="1794307087880" duration="8000" />
     </task>
     <servers />
   </component>
