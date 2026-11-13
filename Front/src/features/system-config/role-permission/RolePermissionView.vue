@@ -6,6 +6,9 @@ import type {
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { fetchRolePermissionList } from '@/shared/api/role-permission-api'
+import { useUserStore } from '@/stores/user-store'
+import RoleCreateDialog from './components/RoleCreateDialog.vue'
+import RoleEditDialog from './components/RoleEditDialog.vue'
 import RolePermissionDrawer from './components/RolePermissionDrawer.vue'
 
 const rows = ref<RolePermissionRow[]>([])
@@ -14,6 +17,13 @@ const keyword = ref('')
 const moduleFilter = ref<PermissionModule | ''>('')
 const detailVisible = ref(false)
 const currentRole = ref<RolePermissionRow | null>(null)
+const createVisible = ref(false)
+const editVisible = ref(false)
+const editRole = ref<RolePermissionRow | null>(null)
+
+const userStore = useUserStore()
+/** 仅系统管理员可新增/编辑角色（权限调整在抽屉内同样仅管理员可操作） */
+const canManage = computed(() => userStore.profile?.roleCode === 'ADMIN')
 
 const MODULE_OPTIONS: Array<{ value: PermissionModule | ''; label: string }> = [
   { value: '', label: '全部模块' },
@@ -55,6 +65,11 @@ function openDetail(row: RolePermissionRow) {
   detailVisible.value = true
 }
 
+function openEdit(row: RolePermissionRow) {
+  editRole.value = row
+  editVisible.value = true
+}
+
 onMounted(() => {
   void load()
 })
@@ -90,6 +105,9 @@ onMounted(() => {
         <el-icon><Refresh /></el-icon>
         刷新
       </el-button>
+      <el-button v-if="canManage" type="primary" @click="createVisible = true">
+        新增角色
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="visibleRows" class="role-page__table">
@@ -107,9 +125,12 @@ onMounted(() => {
       </el-table-column>
       <el-table-column prop="userCount" label="用户数" width="90" align="right" />
       <el-table-column prop="updatedAt" label="更新时间" width="150" />
-      <el-table-column label="操作" width="100" fixed="right" align="right">
+      <el-table-column label="操作" width="150" fixed="right" align="right">
         <template #default="{ row }: { row: RolePermissionRow }">
           <el-button link type="primary" @click="openDetail(row)"> 查看权限 </el-button>
+          <el-button v-if="canManage" link type="primary" @click="openEdit(row)">
+            编辑
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -121,6 +142,8 @@ onMounted(() => {
     />
 
     <RolePermissionDrawer v-model="detailVisible" :role="currentRole" @updated="load" />
+    <RoleCreateDialog v-model="createVisible" @saved="load" />
+    <RoleEditDialog v-model="editVisible" :role="editRole" @saved="load" />
   </section>
 </template>
 

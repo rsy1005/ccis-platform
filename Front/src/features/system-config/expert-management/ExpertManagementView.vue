@@ -56,7 +56,13 @@ const {
   handlePageSizeChange,
 } = useTable<ExpertRow, ExpertQuery>({
   defaultQuery: { keyword: '', dept: '', title: '', status: '' },
-  fetchFn: (params) => fetchExpertList(params),
+  fetchFn: async (params) => {
+    const result = await fetchExpertList(params)
+    // 开发调试：打印接口返回的原始数据，对接真实后端后可移除（项目 eslint 仅放行 warn/error）
+    console.warn('[专家管理] GET /experts 请求参数:', params)
+    console.warn('[专家管理] GET /experts 响应数据:', result)
+    return result
+  },
 })
 
 function titleMeta(row: ExpertRow): { label: string; tag: ExpertTitleTagType } {
