@@ -1,13 +1,16 @@
 import type {
   TransferActionPayload,
+  TransferCreatePayload,
   TransferDetail,
   TransferDraftPayload,
   TransferFromConsultationPayload,
   TransferQuery,
+  TransferRow,
   TransferTrackNode,
 } from '@/mocks/transfer-mock'
 import type { PageQuery } from '@/shared/types/page-result'
 import {
+  mockCreateTransfer,
   mockEnsureTransferFromConsultation,
   mockTransferAction,
   mockTransferDetail,
@@ -19,7 +22,9 @@ import {
 export type {
   TransferAction,
   TransferActionPayload,
+  TransferCreatePayload,
   TransferDetail,
+  TransferDirection,
   TransferDraftPayload,
   TransferEmergency,
   TransferFromConsultationPayload,
@@ -49,6 +54,11 @@ export function fetchTransferTrack(id: number): Promise<TransferTrackNode[]> {
 /** PUT /transfers/{id}：修改转诊草稿（仅 DRAFT）。 */
 export function updateTransferDraft(id: number, payload: TransferDraftPayload) {
   return mockUpdateTransferDraft(id, payload)
+}
+
+/** POST /transfers：人工新增转诊记录，落为 DRAFT 草稿。 */
+export function createTransfer(payload: TransferCreatePayload): Promise<TransferRow> {
+  return mockCreateTransfer(payload)
 }
 
 /** POST /transfers/{id}/actions：动作式状态流转，payload 携带 version。 */

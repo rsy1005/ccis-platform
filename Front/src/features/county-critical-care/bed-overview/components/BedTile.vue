@@ -7,8 +7,9 @@ const props = defineProps<{
   row: BedTile
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   click: [row: BedTile]
+  manage: [row: BedTile]
 }>()
 
 const { label: statusLabel } = useDict('bed_status')
@@ -22,17 +23,33 @@ const severityBadgeColor: Record<string, string> = {
 const tileClass = computed(() => `bed-tile--${props.row.status.toLowerCase()}`)
 
 const isOccupied = computed(() => props.row.status === 'OCCUPIED')
+const isMaintenance = computed(() => props.row.status === 'MAINTENANCE')
 const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITICAL')
+
+/** 维护中床位不可跳转监护页（管理入口仍可用） */
+function handleTileClick() {
+  if (!isMaintenance.value) {
+    emit('click', props.row)
+  }
+}
 </script>
 
 <template>
-  <button
-    type="button"
+  <div
     class="bed-tile"
-    :class="tileClass"
-    :disabled="row.status === 'MAINTENANCE'"
-    @click="$emit('click', row)"
+    :class="[tileClass, { 'is-disabled': isMaintenance }]"
+    role="button"
+    tabindex="0"
+    @click="handleTileClick"
   >
+    <span
+      class="bed-tile__manage"
+      role="button"
+      tabindex="-1"
+      @click.stop="$emit('manage', row)"
+    >
+      管理
+    </span>
     <span v-if="isCriticalPatient" class="bed-tile__critical-dot" />
 
     <template v-if="isOccupied">
@@ -49,22 +66,6 @@ const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITIC
           fill="currentColor"
           opacity="0.85"
         />
-      </svg>
-    </template>
-    <template v-else-if="row.status === 'CLEANING'">
-      <svg
-        class="bed-tile__icon"
-        viewBox="0 0 40 40"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M14 26 Q 20 12, 26 26"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-        />
-        <circle cx="20" cy="30" r="3" fill="currentColor" opacity="0.7" />
       </svg>
     </template>
     <template v-else-if="row.status === 'MAINTENANCE'">
@@ -115,7 +116,7 @@ const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITIC
       </el-tag>
       <span v-else class="bed-tile__status-text">{{ statusLabel(row.status) }}</span>
     </div>
-  </button>
+  </div>
 </template>
 
 <style scoped lang="scss">
@@ -143,12 +144,12 @@ const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITIC
     box-shadow 0.12s ease;
   box-shadow: var(--tile-shadow);
 
-  &:hover:not(:disabled) {
+  &:hover:not(.is-disabled) {
     transform: translateY(-1px);
     box-shadow: 0 3px 8px rgb(0 0 0 / 10%);
   }
 
-  &:disabled {
+  &.is-disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }
@@ -159,14 +160,6 @@ const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITIC
     --tile-fg: #059669;
     --tile-border: rgb(16 185 129 / 30%);
     --tile-shadow: 0 1px 2px rgb(16 185 129 / 18%);
-  }
-
-  // 待清洁（橙）
-  &--cleaning {
-    --tile-bg: rgb(245 158 11 / 12%);
-    --tile-fg: #d97706;
-    --tile-border: rgb(245 158 11 / 35%);
-    --tile-shadow: 0 1px 2px rgb(245 158 11 / 18%);
   }
 
   // 维护中（紫）
@@ -184,6 +177,25 @@ const isCriticalPatient = computed(() => props.row.patient?.severity === 'CRITIC
     --tile-border: var(--el-border-color-lighter);
     --tile-shadow: none;
   }
+}
+
+.bed-tile__manage {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 16px;
+  color: #fff;
+  background: var(--el-color-primary);
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.bed-tile:hover .bed-tile__manage {
+  opacity: 1;
 }
 
 .bed-tile__critical-dot {

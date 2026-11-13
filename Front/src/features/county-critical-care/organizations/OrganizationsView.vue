@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { computed, ref } from 'vue'
 import { useDebounceFn } from '@/composables/useDebounce'
 import { usePagination } from '@/composables/usePagination'
+import OrgCreateDialog from '@/features/county-critical-care/organizations/components/OrgCreateDialog.vue'
 import OrgDepartmentPanel from '@/features/county-critical-care/organizations/components/OrgDepartmentPanel.vue'
 import OrgDetailDialog from '@/features/county-critical-care/organizations/components/OrgDetailDialog.vue'
 import OrgEditDialog from '@/features/county-critical-care/organizations/components/OrgEditDialog.vue'
@@ -35,6 +36,7 @@ const selectedOrg = ref<OrgRow | null>(null)
 const detailTab = ref<DetailTab>('departments')
 const detailVisible = ref(false)
 const editVisible = ref(false)
+const createVisible = ref(false)
 const statsLoading = ref(false)
 const stats = ref({ departments: 0, staff: 0, records: 0 })
 
@@ -156,6 +158,11 @@ async function handleOrgSaved() {
   await loadOrgs()
 }
 
+/** 新增机构成功后回到第一页加载最新列表 */
+function handleOrgCreated() {
+  searchNow()
+}
+
 function handlePanelChanged() {
   if (selectedOrg.value) {
     void loadStats(selectedOrg.value.id)
@@ -211,6 +218,7 @@ void loadOrgs()
         </el-select>
         <el-button @click="searchNow">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
+        <el-button type="primary" @click="createVisible = true">新增机构</el-button>
       </div>
     </header>
 
@@ -364,6 +372,7 @@ void loadOrgs()
 
     <OrgDetailDialog v-model="detailVisible" :org-id="selectedId" />
     <OrgEditDialog v-model="editVisible" :org-id="selectedId" @saved="handleOrgSaved" />
+    <OrgCreateDialog v-model="createVisible" @saved="handleOrgCreated" />
   </section>
 </template>
 

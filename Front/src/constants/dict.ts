@@ -61,10 +61,9 @@ export const ICU_BED_STATUS: Record<string, DictSeedItem> = {
   EMPTY: { label: '空床', color: 'gray' },
 }
 
-/** 床位全景——床位占用/使用状态。驱动床位格子的颜色和图例。 */
+/** 床位全景——床位占用/使用状态（三态：空闲/已占用/维修中）。驱动床位格子的颜色和图例。 */
 export const BED_STATUS: Record<string, DictSeedItem> = {
   OCCUPIED: { label: '已占用', color: 'green' },
-  CLEANING: { label: '待清洁', color: 'orange' },
   MAINTENANCE: { label: '维护中', color: 'purple' },
   AVAILABLE: { label: '空床', color: 'gray' },
 }

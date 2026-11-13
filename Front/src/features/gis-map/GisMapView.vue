@@ -189,7 +189,7 @@ const currentMetrics = computed(() => {
     { label: '急诊床位', value: stats ? `${stats.total} / 余 ${stats.available}` : '—' },
     { label: '重症病人', value: icuPatientCount.value },
     { label: '重症床位', value: `${icuBeds.value.length} / 余 ${icuEmpty}` },
-    { label: '清洁中床位', value: stats?.cleaning ?? '—' },
+    { label: '维护中床位', value: stats?.maintenance ?? '—' },
     { label: '在岗医护', value: staffOnDutyText.value },
   ]
 })
