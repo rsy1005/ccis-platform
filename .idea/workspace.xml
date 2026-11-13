@@ -6,10 +6,11 @@
   <component name="ChangeListManager">
     <list default="true" id="f39bf8d8-9a77-473d-9b06-28ffcfd5c22c" name="更改" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/.env.example" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/.env.example" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/config/services.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/config/services.php" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/docs/单元测试/单元测试用例（急救事件·实时报警·人员管理·科室管理）.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/routes/api_v1.php" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/app/Models/SysRole.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/app/Models/SysRole.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/docs/单元测试/单元测试用例（SimHub对接·患者·医生）.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/docs/单元测试/单元测试用例（科室监控）.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/docs/单元测试/单元测试用例（终端鉴权·车辆台账·车辆状态）.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/routes/api.php" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/routes/api.php" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -199,6 +200,7 @@
       <workItem from="1793841812022" duration="4683000" />
       <workItem from="1793935375379" duration="1860000" />
       <workItem from="1794307087880" duration="8000" />
+      <workItem from="1794531984437" duration="1539000" />
     </task>
     <servers />
   </component>
