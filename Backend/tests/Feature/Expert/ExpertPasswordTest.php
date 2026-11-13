@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -66,7 +66,7 @@ class ExpertPasswordTest extends TestCase
     }
 
     /**
-     * @return array{0: SysExpert, 1: User}
+     * @return array{0: Expert, 1: User}
      */
     private function expertWithAccount(): array
     {
@@ -81,9 +81,9 @@ class ExpertPasswordTest extends TestCase
         return [$expert, $account];
     }
 
-    private function createExpert(): SysExpert
+    private function createExpert(): Expert
     {
-        return SysExpert::create([
+        return Expert::create([
             'name' => '密码测试专家',
             'phone' => '139'.str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT),
             'title' => 'CHIEF',

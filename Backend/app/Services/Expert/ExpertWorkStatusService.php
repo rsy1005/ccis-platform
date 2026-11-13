@@ -3,7 +3,7 @@
 namespace App\Services\Expert;
 
 use App\Enums\Sys\ExpertWorkStatus;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Services\Expert\Support\ExpertOperationLogger;
 use App\Services\Expert\Support\ExpertPresenter;
 
@@ -24,7 +24,7 @@ class ExpertWorkStatusService
      */
     public function toggle(string $expertId): array
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
 
         $from = ExpertWorkStatus::tryFrom((string) $expert->work_status) ?? ExpertWorkStatus::FREE;
         $to = $from === ExpertWorkStatus::BUSY ? ExpertWorkStatus::FREE : ExpertWorkStatus::BUSY;

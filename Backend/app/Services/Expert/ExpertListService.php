@@ -2,7 +2,7 @@
 
 namespace App\Services\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Services\Expert\Support\ExpertPresenter;
 use App\Support\PageResult;
 use App\Support\Query\LikePattern;
@@ -21,7 +21,7 @@ class ExpertListService
      */
     public function list(array $filters, int $pageNum, int $pageSize): array
     {
-        $query = SysExpert::query()->with('account:id,login_name,status,created_at');
+        $query = Expert::query()->with('account:id,login_name,status,created_at');
 
         // keyword：姓名 / 手机号 / 擅长方向 三字段 OR LIKE
         if (! empty($filters['keyword'])) {
@@ -52,7 +52,7 @@ class ExpertListService
             ->paginate($pageSize, ['*'], 'pageNum', $pageNum);
 
         $list = $paginator->getCollection()
-            ->map(fn (SysExpert $expert) => $this->presenter->format($expert))
+            ->map(fn (Expert $expert) => $this->presenter->format($expert))
             ->all();
 
         return PageResult::from($paginator, $list);

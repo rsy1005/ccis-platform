@@ -9,7 +9,7 @@ use App\Enums\Sys\ExpertWorkStatus;
 use App\Enums\Sys\Occupation;
 use App\Enums\Sys\UserStatus;
 use App\Exceptions\BusinessException;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use App\Services\Expert\Support\ExpertOperationLogger;
 use App\Services\Expert\Support\ExpertPresenter;
@@ -55,7 +55,7 @@ class CreateExpertService
                 'updated_by' => $operatorId,
             ]);
 
-            $expert = SysExpert::create([
+            $expert = Expert::create([
                 'name' => $payload['name'],
                 'phone' => $phone,
                 'title' => $payload['title'],
@@ -68,7 +68,7 @@ class CreateExpertService
                 'nationality' => $payload['nationality'] ?? '中国',
                 'email' => $payload['email'] ?? null,
                 'remark' => $payload['remark'] ?? null,
-                'status' => SysExpert::STATUS_ACTIVE,
+                'status' => Expert::STATUS_ACTIVE,
                 'work_status' => ExpertWorkStatus::FREE->value,
                 'sys_user_id' => $account->id,
                 'created_by' => $operatorId,
@@ -85,7 +85,7 @@ class CreateExpertService
 
     private function assertPhoneUnique(string $phone): void
     {
-        if (SysExpert::query()->where('phone', $phone)->exists()) {
+        if (Expert::query()->where('phone', $phone)->exists()) {
             throw new BusinessException('该手机号已登记过专家，请更换后重试', ResponseCode::DATA_DUPLICATED);
         }
     }

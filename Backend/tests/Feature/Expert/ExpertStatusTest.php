@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -78,7 +78,7 @@ class ExpertStatusTest extends TestCase
     }
 
     /**
-     * @return array{0: SysExpert, 1: User}
+     * @return array{0: Expert, 1: User}
      */
     private function expertWithAccount(array $overrides = []): array
     {
@@ -90,9 +90,9 @@ class ExpertStatusTest extends TestCase
         return [$expert, $account];
     }
 
-    private function createExpert(array $overrides = []): SysExpert
+    private function createExpert(array $overrides = []): Expert
     {
-        return SysExpert::create(array_merge([
+        return Expert::create(array_merge([
             'name' => '状态测试专家',
             'phone' => '139'.str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT),
             'title' => 'CHIEF',

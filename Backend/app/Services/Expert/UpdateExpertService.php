@@ -4,7 +4,7 @@ namespace App\Services\Expert;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Services\Expert\Support\ExpertOperationLogger;
 use App\Services\Expert\Support\ExpertPresenter;
 use App\Support\Context\RequestContext;
@@ -27,7 +27,7 @@ class UpdateExpertService
      */
     public function update(string $expertId, array $payload): array
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
 
         $phone = trim((string) $payload['phone']);
         $this->assertPhoneUnique($phone, (int) $expert->id);
@@ -60,7 +60,7 @@ class UpdateExpertService
 
     private function assertPhoneUnique(string $phone, int $expertId): void
     {
-        $exists = SysExpert::query()
+        $exists = Expert::query()
             ->where('phone', $phone)
             ->whereKeyNot($expertId)
             ->exists();

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * status：1 在册 / 0 停用；work_status：FREE 空闲 / BUSY 繁忙；
  * sys_user_id 指向一一对应的登录账号（sys_user）。
  */
-class SysExpert extends Model
+class Expert extends Model
 {
     use SoftDeletes;
 
@@ -39,13 +39,22 @@ class SysExpert extends Model
         'org_id',
         'dept_id',
         'version',
-        'created_by',
+        
         'updated_by',
     ];
 
     protected $casts = [
         'status' => 'integer',
         'version' => 'integer',
+    ];
+
+    /**
+     * 新建专家默认在册（status=1）、空闲（work_status=FREE），
+     * 与 expert 表默认值及接口文档 §创建专家 保持一致。
+     */
+    protected $attributes = [
+        'status' => self::STATUS_ACTIVE,
+        'work_status' => 'FREE',
     ];
 
     /**

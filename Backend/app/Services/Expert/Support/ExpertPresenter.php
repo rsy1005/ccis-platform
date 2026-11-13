@@ -3,7 +3,7 @@
 namespace App\Services\Expert\Support;
 
 use App\Enums\Sys\UserStatus;
-use App\Models\SysExpert;
+use App\Models\Expert;
 
 /**
  * 专家档案对外结构组装（含关联账号摘要）。
@@ -13,7 +13,7 @@ class ExpertPresenter
     /**
      * @return array<string, mixed>
      */
-    public function format(SysExpert $expert): array
+    public function format(Expert $expert): array
     {
         $expert->loadMissing('account');
         $account = $expert->account;

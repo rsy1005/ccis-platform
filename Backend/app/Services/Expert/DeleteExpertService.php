@@ -2,7 +2,7 @@
 
 namespace App\Services\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use App\Services\Expert\Support\ExpertOperationLogger;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +16,7 @@ class DeleteExpertService
 
     public function delete(string $expertId): void
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
 
         $username = $expert->account?->login_name;
 

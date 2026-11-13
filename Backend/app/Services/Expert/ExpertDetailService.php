@@ -2,7 +2,7 @@
 
 namespace App\Services\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Services\Expert\Support\ExpertPresenter;
 
 /**
@@ -17,7 +17,7 @@ class ExpertDetailService
      */
     public function show(string $expertId): array
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
 
         return $this->presenter->format($expert);
     }

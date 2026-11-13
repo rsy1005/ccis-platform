@@ -3,7 +3,7 @@
 namespace App\Services\Expert\Support;
 
 use App\Models\ExpertOperationLog;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Support\Context\RequestContext;
 
 /**
@@ -11,7 +11,7 @@ use App\Support\Context\RequestContext;
  */
 class ExpertOperationLogger
 {
-    public function record(SysExpert $expert, string $action, string $detail): void
+    public function record(Expert $expert, string $action, string $detail): void
     {
         ExpertOperationLog::create([
             'expert_id' => $expert->id,

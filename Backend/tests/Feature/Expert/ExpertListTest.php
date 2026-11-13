@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Expert;
 
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -115,9 +115,9 @@ class ExpertListTest extends TestCase
         }
     }
 
-    private function createExpert(array $overrides = []): SysExpert
+    private function createExpert(array $overrides = []): Expert
     {
-        return SysExpert::create(array_merge([
+        return Expert::create(array_merge([
             'name' => '测试专家',
             'phone' => $this->phone(),
             'title' => 'CHIEF',

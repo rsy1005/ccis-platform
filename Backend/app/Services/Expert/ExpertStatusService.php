@@ -3,7 +3,7 @@
 namespace App\Services\Expert;
 
 use App\Enums\Sys\UserStatus;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Models\User;
 use App\Services\Expert\Support\ExpertOperationLogger;
 use App\Services\Expert\Support\ExpertPresenter;
@@ -26,13 +26,13 @@ class ExpertStatusService
      */
     public function update(string $expertId, int $status): array
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
 
         DB::transaction(function () use ($expert, $status) {
             $expert->status = $status;
             $expert->save();
 
-            $enabled = $status === SysExpert::STATUS_ACTIVE;
+            $enabled = $status === Expert::STATUS_ACTIVE;
 
             if ($expert->sys_user_id !== null) {
                 User::query()

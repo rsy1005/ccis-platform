@@ -4,7 +4,7 @@ namespace App\Services\Expert;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\SysExpert;
+use App\Models\Expert;
 use App\Services\Expert\Support\ExpertOperationLogger;
 
 /**
@@ -16,7 +16,7 @@ class ExpertPasswordService
 
     public function reset(string $expertId, string $password): void
     {
-        $expert = SysExpert::query()->findOrFail((int) $expertId);
+        $expert = Expert::query()->findOrFail((int) $expertId);
         $account = $expert->account;
 
         if ($account === null) {
