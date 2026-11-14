@@ -50,6 +50,9 @@ use App\Http\Controllers\EmergencyDispatch\Patient\PatientCommandController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PatientQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\PrehospitalRecordQueryController;
 use App\Http\Controllers\EmergencyDispatch\Patient\RegistrationCommandController;
+use App\Http\Controllers\Expert\ExpertCommandController;
+use App\Http\Controllers\Expert\ExpertQueryController;
+use App\Http\Controllers\Expert\ExpertWorkflowController;
 use App\Http\Controllers\FiveCenters\FiveCentersOverviewController;
 use App\Http\Controllers\FiveCenters\FiveCentersPatientListController;
 use App\Http\Controllers\FiveCenters\FiveCentersReceiveConsultationListController;
@@ -63,6 +66,8 @@ use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
 use App\Http\Controllers\Org\DepartmentQueryController;
 use App\Http\Controllers\Org\DepartmentWorkflowController;
+use App\Http\Controllers\Role\RoleCommandController;
+use App\Http\Controllers\Role\RoleQueryController;
 use App\Http\Controllers\Upload\UploadController;
 use App\Http\Controllers\User\UserCommandController;
 use App\Http\Controllers\User\UserQueryController;
@@ -393,6 +398,76 @@ Route::prefix('v1')->group(function () {
         Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
         // 4.13.2 启用/停用科室
         Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 系统配置 · 角色权限（角色权限接口文档）
+    |----------------------------------------------------------------------
+    |
+    | 角色列表、可分配权限点、角色权限详情与全量覆盖保存。
+    | 静态路径 /roles/permissions 必须先于 /roles/{id} 注册，避免被动态段吞掉。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('roles')->group(function () {
+        // 1 获取角色权限列表
+        Route::get('/', [RoleQueryController::class, 'index']);
+
+        // 2 新增角色
+        Route::post('/', [RoleCommandController::class, 'store']);
+
+        // 4 获取全部可分配权限点（静态路径，先于 /roles/{id} 注册）
+        Route::get('/permissions', [RoleQueryController::class, 'permissions']);
+
+        // 5 获取角色权限详情
+        Route::get('/{id}/permissions', [RoleQueryController::class, 'showPermissions'])->whereNumber('id');
+
+        // 6 保存角色权限（全量覆盖，version 乐观锁）
+        Route::put('/{id}/permissions', [RoleCommandController::class, 'savePermissions'])->whereNumber('id');
+
+        // 3 编辑角色
+        Route::put('/{id}', [RoleCommandController::class, 'update'])->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 专家库 · 专家管理（专家管理接口文档）
+    |----------------------------------------------------------------------
+    |
+    | 专家档案与登录账号一一对应；新增时同步开通账号，删除时同步软删除。
+    | 静态路径 /experts/operation-logs 先于 /experts/{id} 注册。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('experts')->group(function () {
+        // 1 专家列表
+        Route::get('/', [ExpertQueryController::class, 'index']);
+
+        // 3 新增专家（同步开通账号）
+        Route::post('/', [ExpertCommandController::class, 'store']);
+
+        // 10 查询专家操作日志（静态路径，先于 /experts/{id} 注册）
+        Route::get('/operation-logs', [ExpertQueryController::class, 'operationLogs']);
+
+        // 2 专家详情
+        Route::get('/{id}', [ExpertQueryController::class, 'show'])->whereNumber('id');
+
+        // 4 编辑专家
+        Route::put('/{id}', [ExpertCommandController::class, 'update'])->whereNumber('id');
+
+        // 5 删除专家（同步删除账号）
+        Route::delete('/{id}', [ExpertCommandController::class, 'destroy'])->whereNumber('id');
+
+        // 6 停用 / 恢复专家
+        Route::put('/{id}/status', [ExpertWorkflowController::class, 'status'])->whereNumber('id');
+
+        // 7 切换工作状态
+        Route::put('/{id}/work-status', [ExpertWorkflowController::class, 'workStatus'])->whereNumber('id');
+
+        // 8 重置登录密码
+        Route::put('/{id}/password', [ExpertWorkflowController::class, 'password'])->whereNumber('id');
+
+        // 9 启用 / 禁用登录账号
+        Route::put('/{id}/account/status', [ExpertWorkflowController::class, 'accountStatus'])->whereNumber('id');
     });
 
     /*

@@ -7,7 +7,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { requiredSelect } from '@/constants/validation'
 import { fetchDepartmentOrgs } from '@/shared/api/department-management-api'
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{
+  modelValue: boolean
+  /** 预选机构名（从机构卡片进入时自动选中对应机构） */
+  presetOrgName?: string
+}>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
@@ -63,10 +67,22 @@ async function loadOrgs() {
   }
 }
 
-/** 每次打开弹窗重置表单，避免残留上次输入。 */
 function resetForm() {
   form.orgId = ''
   form.endpoint = ''
+}
+
+/** 每次打开弹窗重置表单，并按预选机构名回填。 */
+async function handleOpen() {
+  resetForm()
+  if (!props.presetOrgName) {
+    return
+  }
+  await loadOrgs()
+  const matched = orgOptions.value.find((item) => item.name === props.presetOrgName)
+  if (matched) {
+    form.orgId = matched.id
+  }
 }
 
 async function handleConfirm() {
@@ -90,7 +106,7 @@ async function handleConfirm() {
     title="增加监护"
     width="460px"
     destroy-on-close
-    @open="resetForm"
+    @open="handleOpen"
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
       <el-form-item label="机构" prop="orgId">

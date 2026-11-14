@@ -95,6 +95,17 @@ export interface TransferDraftPayload {
   escortName?: string
 }
 
+/** 人工新增转诊记录（POST /transfers）请求体：字段与列表展示口径一致 */
+export interface TransferCreatePayload {
+  patientName: string
+  fromHospital: string
+  fromDept: string
+  toHospital: string
+  toDept: string
+  reason: string
+  direction: TransferDirection
+}
+
 /** 状态流转（POST /transfers/{id}/actions）请求体 */
 export interface TransferActionPayload {
   action: TransferAction
@@ -588,6 +599,38 @@ export async function mockEnsureTransferFromConsultation(
   }
   rows.unshift(row)
   return { existed: false, row: { ...row } }
+}
+
+/** POST /transfers：人工新增转诊记录，落为 DRAFT 草稿，编号系统生成 */
+export async function mockCreateTransfer(payload: TransferCreatePayload): Promise<TransferDetail> {
+  await mockDelay(320)
+  const now = new Date()
+  const iso = now.toISOString()
+  const id = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  const row: TransferDetail = {
+    id,
+    transferNo: transferNoAt(now, id),
+    patientName: payload.patientName,
+    patientGender: 'male',
+    patientAge: 0,
+    fromHospital: payload.fromHospital,
+    fromDept: payload.fromDept,
+    toHospital: payload.toHospital,
+    toDept: payload.toDept,
+    reason: payload.reason,
+    diagnosis: payload.reason,
+    direction: payload.direction,
+    status: 'DRAFT',
+    emergency: 'GENERAL',
+    createdAt: iso,
+    updatedAt: iso,
+    version: 1,
+    contactPhone: '',
+    bedNo: '',
+    remark: '人工新增转诊记录，待完善详情',
+  }
+  rows.unshift(row)
+  return { ...row }
 }
 
 /** POST /transfers/{id}/actions：动作式流转，携带 version 做乐观锁校验 */

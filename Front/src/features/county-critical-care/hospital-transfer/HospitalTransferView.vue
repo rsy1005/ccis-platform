@@ -12,6 +12,7 @@ import { useDict } from '@/composables/useDict'
 import { useTable } from '@/composables/useTable'
 import TransferCreateDialog from '@/features/county-critical-care/hospital-transfer/components/TransferCreateDialog.vue'
 import TransferHandoverDialog from '@/features/county-critical-care/hospital-transfer/components/TransferHandoverDialog.vue'
+import TransferRecordCreateDialog from '@/features/county-critical-care/hospital-transfer/components/TransferRecordCreateDialog.vue'
 import { HANDOVER_UNITS } from '@/features/handover-center/types/handover-unit'
 import { addPatientEvent, fetchLedgerPatients } from '@/shared/api/handover-api'
 import {
@@ -166,6 +167,7 @@ const ACTION_LABELS: Record<TransferAction, string> = {
 const router = useRouter()
 const createDialogVisible = ref(false)
 const handoverDialogVisible = ref(false)
+const recordCreateVisible = ref(false)
 const currentRow = ref<TransferRow | null>(null)
 
 function openEdit(row: TransferRow) {
@@ -326,6 +328,9 @@ async function afterHandoverSubmitted() {
           />
         </el-select>
       </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="recordCreateVisible = true"> 新增转诊记录 </el-button>
+      </el-form-item>
     </SearchForm>
 
     <!-- 表格 -->
@@ -393,6 +398,7 @@ async function afterHandoverSubmitted() {
       :row="currentRow"
       @submitted="afterHandoverSubmitted"
     />
+    <TransferRecordCreateDialog v-model="recordCreateVisible" @created="afterDialogSubmitted" />
   </section>
 </template>
 

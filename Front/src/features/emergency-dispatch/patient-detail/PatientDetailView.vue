@@ -315,9 +315,9 @@ function scrollPageToTop() {
           </section>
         </el-tab-pane>
 
-        <el-tab-pane label="NEWS 历史" name="news-history">
+        <el-tab-pane label="预警记录" name="news-history">
           <section class="detail-section">
-            <h2 class="detail-section__title">NEWS 历史</h2>
+            <h2 class="detail-section__title">预警记录</h2>
             <NewsHistoryPanel :records="newsHistory" :loading="newsLoading" :failed="newsFailed" />
           </section>
         </el-tab-pane>

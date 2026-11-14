@@ -1,10 +1,11 @@
 import type {
   PermissionItem,
-  PermissionModule,
   RoleCode,
+  RoleCreatePayload,
   RolePermissionDetail,
   RolePermissionRow,
   RolePermissionSavePayload,
+  RoleUpdatePayload,
 } from '@/features/system-config/role-permission/types/role-permission'
 import { mockDelay } from '@/mocks/mock-delay'
 import { formatDate } from '@/utils/format-date'
@@ -276,14 +277,54 @@ const ROLES: RolePermissionRow[] = [
   },
 ]
 
-/** 权限模块文案 */
-export const PERMISSION_MODULE_LABELS: Record<PermissionModule, string> = {
-  dispatch: '急救调度',
-  warning: '院内预警',
-  quality: '医疗质控',
-  patient: '患者管理',
-  bed: '床位设备',
-  system: '系统配置',
+/** 权限点字典 · GET /api/v1/roles/permissions */
+export async function mockPermissionOptions(): Promise<PermissionItem[]> {
+  await mockDelay(120)
+  return PERMISSION_ITEMS.map((item) => ({ ...item, actions: [...item.actions] }))
+}
+
+/** 新增角色 · POST /api/v1/roles（code 全局唯一，创建后不可修改，默认无权限无用户） */
+export async function mockCreateRole(payload: RoleCreatePayload): Promise<RolePermissionRow> {
+  await mockDelay(220)
+  const code = payload.code.trim().toUpperCase()
+  if (!/^[A-Z][A-Z0-9_]{1,31}$/.test(code)) {
+    throw new Error('角色编码需为大写字母开头，可含数字与下划线，2-32 位。')
+  }
+  if (ROLES.some((role) => role.code === code)) {
+    throw Object.assign(new Error('该角色编码已存在，请更换后重试。'), { status: 409 })
+  }
+  const created: RolePermissionRow = {
+    id: Math.max(...ROLES.map((role) => role.id)) + 1,
+    code,
+    name: payload.name.trim(),
+    description: payload.description?.trim() ?? '',
+    permissions: [],
+    userCount: 0,
+    version: 1,
+    updatedAt: formatDate(new Date(), 'YYYY/MM/DD HH:mm'),
+  }
+  ROLES.push(created)
+  return { ...created }
+}
+
+/** 编辑角色 · PUT /api/v1/roles/{id}（仅名称/职责，version 乐观锁，冲突返回 409） */
+export async function mockUpdateRole(
+  id: number,
+  payload: RoleUpdatePayload,
+): Promise<RolePermissionRow> {
+  await mockDelay(220)
+  const role = ROLES.find((item) => item.id === id)
+  if (!role) {
+    throw new Error('该角色已被删除或不存在')
+  }
+  if (role.version !== payload.version) {
+    throw Object.assign(new Error('角色已被他人修改，请刷新后重试'), { status: 409 })
+  }
+  role.name = payload.name.trim()
+  role.description = payload.description?.trim() ?? ''
+  role.version += 1
+  role.updatedAt = formatDate(new Date(), 'YYYY/MM/DD HH:mm')
+  return { ...role, permissions: [...role.permissions] }
 }
 
 /** 角色权限列表 · GET /api/v1/roles */
@@ -324,6 +365,7 @@ export async function mockSaveRolePermissions(
   return { ...role, permissions: [...role.permissions] }
 }
 
+/** 按角色编码查找角色 id，供其他模块引用 */
 /** 按角色编码查找角色 id，供其他模块引用 */
 export function getRoleIdByCode(code: RoleCode): number | null {
   return ROLES.find((role) => role.code === code)?.id ?? null

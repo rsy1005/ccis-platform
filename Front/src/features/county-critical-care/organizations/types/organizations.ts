@@ -41,6 +41,19 @@ export interface OrgUpdatePayload {
   online: boolean
 }
 
+/** 新增机构入参：在线状态不作为登记字段（接入后产生），核实状态默认待核实 */
+export interface OrgCreatePayload {
+  name: string
+  shortName: string
+  level: OrgLevel
+  location: string
+  address: string
+  contactName: string
+  contactPhone: string
+  bedCount: number
+  description: string
+}
+
 export interface OrgDepartment {
   id: string
   orgId: string

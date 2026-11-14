@@ -18,7 +18,7 @@ const props = defineProps<{
     total: number
     occupied: number
     available: number
-    cleaning: number
+    maintenance: number
   } | null
   /** 重症在床人数（icuBeds 中已有患者计数） */
   icuPatients: number | null
@@ -30,7 +30,7 @@ const chips = computed<DataChip[]>(() => [
   { label: '床位总数', value: props.stats?.total ?? '—' },
   { label: '已占用', value: props.stats?.occupied ?? '—' },
   { label: '空闲', value: props.stats?.available ?? '—' },
-  { label: '清洁中', value: props.stats?.cleaning ?? '—' },
+  { label: '维护中', value: props.stats?.maintenance ?? '—' },
   { label: '重症在床', value: props.icuPatients ?? '—', tone: 'danger' },
   {
     label: '重症空床',

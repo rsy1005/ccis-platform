@@ -20,8 +20,8 @@ export interface PermissionItem {
 /** 角色权限行 */
 export interface RolePermissionRow {
   id: number
-  /** 角色编码 */
-  code: RoleCode
+  /** 角色编码（预置角色见 RoleCode，自定义角色为后端生成编码） */
+  code: string
   /** 角色名称 */
   name: string
   /** 角色描述 */
@@ -33,6 +33,22 @@ export interface RolePermissionRow {
   /** 数据版本号，保存时用于并发冲突校验 */
   version: number
   updatedAt: string
+}
+
+/** 新增角色请求体（权限初始集合走保存接口或保持默认空） */
+export interface RoleCreatePayload {
+  /** 角色编码，全局唯一，大写字母开头，创建后不可修改 */
+  code: string
+  name: string
+  description?: string
+}
+
+/** 编辑角色请求体（角色编码不可修改，权限调整走保存权限接口） */
+export interface RoleUpdatePayload {
+  name: string
+  description?: string
+  /** 读取列表时拿到的版本号，服务端按此校验并发修改 */
+  version: number
 }
 
 /** 保存角色权限请求体（全量覆盖） */

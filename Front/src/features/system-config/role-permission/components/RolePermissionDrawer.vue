@@ -5,8 +5,12 @@ import type {
 } from '@/features/system-config/role-permission/types/role-permission'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref, watch } from 'vue'
-import { PERMISSION_MODULE_LABELS } from '@/mocks/role-permission-mock'
-import { fetchRolePermissionDetail, saveRolePermissions } from '@/shared/api/role-permission-api'
+import { PERMISSION_MODULE_LABELS } from '@/features/system-config/role-permission/constants/role-permission'
+import {
+  fetchPermissionOptions,
+  fetchRolePermissionDetail,
+  saveRolePermissions,
+} from '@/shared/api/role-permission-api'
 import { useUserStore } from '@/stores/user-store'
 import { showActionError } from '@/utils/request'
 
@@ -72,8 +76,12 @@ async function load() {
   }
   loading.value = true
   try {
-    const detail = await fetchRolePermissionDetail(props.role.id)
-    allPermissions.value = detail.allPermissions
+    // 权限点字典走独立接口（GET /roles/permissions），详情只取角色信息与版本号
+    const [detail, permissionOptions] = await Promise.all([
+      fetchRolePermissionDetail(props.role.id),
+      fetchPermissionOptions(),
+    ])
+    allPermissions.value = permissionOptions
     selectedCodes.value = [...detail.role.permissions]
     version.value = detail.role.version
   } catch (error) {
