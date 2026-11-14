@@ -15,7 +15,7 @@ import {
   WarningFilled,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   MESSAGE_CATEGORY_LABELS,
@@ -26,6 +26,9 @@ import { useMessageCenterStore } from '@/stores/message-center-store'
 import { formatDate } from '@/utils/format-date'
 
 const FILTERS: MessageFilter[] = ['all', 'warning', 'consultation', 'system', 'task']
+
+/** 页面级刷新间隔：停在消息中心时新消息要能自己出现 */
+const PAGE_REFRESH_MS = 10_000
 
 const CATEGORY_ICONS: Record<MessageCategory, Component> = {
   warning: WarningFilled,
@@ -53,6 +56,7 @@ const messageStore = useMessageCenterStore()
 const activeFilter = ref<MessageFilter>('all')
 /** 只看未读：便于在已读/未读混杂时快速定位待处理消息 */
 const onlyUnread = ref(false)
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 const totalCount = computed(() => messageStore.messages.length)
 
@@ -143,6 +147,19 @@ watch(
 onMounted(() => {
   applyCategoryQuery()
   void messageStore.loadMessages()
+  // 消息中心页自己轮询列表：顶栏只轮询未读数，页面停留时要能自动出现新消息
+  refreshTimer = setInterval(() => {
+    void messageStore.loadMessages(true).catch(() => {
+      // 轮询失败静默处理，下一轮重试
+    })
+  }, PAGE_REFRESH_MS)
+})
+
+onUnmounted(() => {
+  if (refreshTimer !== undefined) {
+    clearInterval(refreshTimer)
+    refreshTimer = undefined
+  }
 })
 </script>
 

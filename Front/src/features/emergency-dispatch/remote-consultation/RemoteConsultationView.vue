@@ -15,7 +15,7 @@ import type {
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import ConsultationCreateDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationCreateDialog.vue'
 import ConsultationDetailDialog from '@/features/emergency-dispatch/remote-consultation/components/ConsultationDetailDialog.vue'
 import ConsultationOpinionDrawer from '@/features/emergency-dispatch/remote-consultation/components/ConsultationOpinionDrawer.vue'
@@ -54,6 +54,7 @@ const QUEUE_TABS: { key: QueueTabKey; label: string; scope: 'PENDING' | 'MINE' |
   { key: 'ALL', label: '全部会诊', scope: 'ALL' },
 ]
 
+const route = useRoute()
 const router = useRouter()
 
 const consultations = ref<ConsultationListItem[]>([])
@@ -144,7 +145,29 @@ const participantItem = ref<ConsultationListItem | null>(null)
 onMounted(() => {
   void loadConsultations()
   void loadStats()
+  void openFromQuery()
 })
+
+/**
+ * 从消息中心「会诊邀请 / 已接单」跳转过来：带 ?id=6306 时直接打开该会诊详情。
+ *
+ * 打开后立刻把 id 从地址栏清掉，避免刷新页面又弹一次，也不干扰列表筛选参数。
+ */
+async function openFromQuery() {
+  const raw = route.query.id
+  const id = Array.isArray(raw) ? raw[0] : raw
+
+  if (!id) {
+    return
+  }
+
+  detailId.value = String(id)
+  detailVisible.value = true
+
+  const rest = { ...route.query }
+  delete rest.id
+  await router.replace({ query: rest })
+}
 
 /** tab 切换后重置到第一页，再按 scope 参数拉列表 */
 watch(activeTab, () => {

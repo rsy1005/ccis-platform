@@ -9,6 +9,7 @@ use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Models\CstConsultation;
 use App\Models\User;
+use App\Services\Message\ConsultationInviteNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +37,7 @@ class ConsultationAcceptService
         private readonly ConsultationNameLookup $names,
         private readonly AssignmentPresenter $assignmentPresenter,
         private readonly ConsultationTimelineWriter $timeline,
+        private readonly ConsultationInviteNotifier $inviteNotifier,
     ) {}
 
     /**
@@ -86,6 +88,13 @@ class ConsultationAcceptService
             'consult_no' => $consultation->consult_no,
             'assignee_id' => $consultation->assignee_id,
         ]);
+
+        // 通知申请人「已有人接单」：放在事务外、日志之后，投递失败不影响接单结果。
+        // 本人重复接单的幂等分支也会走到这里，重复投递由 MessageDispatcher 的幂等键拦住。
+        $this->inviteNotifier->notifyAccepted(
+            $consultation,
+            $consultation->assignee ?? $operator
+        );
 
         return [
             'data' => $this->payload($consultation),

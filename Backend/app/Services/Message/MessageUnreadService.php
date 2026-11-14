@@ -5,21 +5,20 @@ namespace App\Services\Message;
 use App\Enums\MessageCategory;
 use App\Models\MsgMessage;
 use App\Support\Cache\CacheKey;
-use Illuminate\Support\Facades\Cache;
+use App\Support\Cache\CacheStore;
+use App\Support\Cache\CacheTtl;
 
 /**
  * 消息未读数（接口文档 02 §4.1.9）。
  *
- * 页头铃铛每页都会请求，按用户缓存 20 秒；测试环境直查，避免缓存干扰断言。
- * 读操作完成后必须 forget，不能靠 20 秒自然过期（否则「点完已读铃铛还亮」）。
+ * 页头铃铛每页都会请求，按用户缓存；测试环境直查，避免缓存干扰断言。
+ * 读操作完成后必须 forget，不能靠 TTL 自然过期（否则「点完已读铃铛还亮」）。
+ *
+ * 缓存统一走 CacheStore：Redis 不可用时降级为直查数据库，接口照常返回，
+ * 不把缓存故障升级成消息中心不可用。
  */
 class MessageUnreadService
 {
-    /**
-     * 未读数缓存时长（接口文档约定 10—30 秒）。
-     */
-    private const CACHE_SECONDS = 20;
-
     /**
      * @return array{unreadCount: int, categoryUnread: array<string, int>}
      */
@@ -29,10 +28,12 @@ class MessageUnreadService
             return $this->compute($userId);
         }
 
-        $key = $this->cacheKey($userId);
-
         /** @var array{unreadCount: int, categoryUnread: array<string, int>} $result */
-        $result = Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->compute($userId));
+        $result = CacheStore::remember(
+            $this->cacheKey($userId),
+            CacheTtl::THIRTY_SECONDS,
+            fn (): array => $this->compute($userId)
+        );
 
         return $result;
     }
@@ -55,7 +56,7 @@ class MessageUnreadService
             return;
         }
 
-        Cache::forget($this->cacheKey($userId));
+        CacheStore::forget($this->cacheKey($userId));
     }
 
     /**
@@ -91,6 +92,6 @@ class MessageUnreadService
 
     private function cacheKey(int $userId): string
     {
-        return CacheKey::make('message', 'unread', (string) $userId);
+        return CacheKey::messageUnread($userId);
     }
 }

@@ -11,6 +11,7 @@ use App\Models\CstConsultation;
 use App\Models\PatPatient;
 use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
+use App\Services\Message\ConsultationInviteNotifier;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +39,7 @@ class ConsultationCreateService
         private readonly ConsultNoGenerator $consultNoGenerator,
         private readonly RoomClientInterface $roomClient,
         private readonly ConsultationCreatePresenter $presenter,
+        private readonly ConsultationInviteNotifier $inviteNotifier,
     ) {}
 
     /**
@@ -59,17 +61,51 @@ class ConsultationCreateService
                 'event_id' => $reused->event_id,
             ]);
 
-            return $this->openRoom($reused, $applicant, true);
+            return $this->finish($reused, $this->openRoom($reused, $applicant, true));
         }
 
         $target = $this->targetResolver->resolve($input, $applicant, $source);
         $consultation = $this->persistOrReuse($input, $applicant, $source, $target, $vehicleOnlyIdempotency);
 
         if ($consultation['reused'] !== null) {
-            return $this->openRoom($consultation['reused'], $applicant, true);
+            return $this->finish(
+                $consultation['reused'],
+                $this->openRoom($consultation['reused'], $applicant, true)
+            );
         }
 
-        return $this->openRoom($consultation['created'], $applicant);
+        return $this->finish($consultation['created'], $this->openRoom($consultation['created'], $applicant));
+    }
+
+    /**
+     * 收尾：投递会诊邀请站内消息后原样返回建房结果。
+     *
+     * 三个分支（新建 / 幂等复用 / 指定与未指定专家）都要走这里：
+     * 建房失败也照发邀请 —— 房间可以重建，邀请晚到一步就等于没人接单。
+     * 重复投递由 MessageDispatcher 的幂等挡住，此处不做判断。
+     *
+     * @param  array{data: array<string, mixed>, reused: bool, msg: string}  $result
+     * @return array{data: array<string, mixed>, reused: bool, msg: string}
+     */
+    private function finish(CstConsultation $consultation, array $result): array
+    {
+        $this->inviteNotifier->notifyInvite($consultation, $this->targetDoctor($consultation));
+
+        return $result;
+    }
+
+    /**
+     * 取该会诊指定的专家（未指定返回 null，由通知类决定不投递）。
+     */
+    private function targetDoctor(CstConsultation $consultation): ?User
+    {
+        $doctorId = $consultation->target_doctor_id;
+
+        if ($doctorId === null) {
+            return null;
+        }
+
+        return User::query()->select(['id', 'name'])->find((int) $doctorId);
     }
 
     /**

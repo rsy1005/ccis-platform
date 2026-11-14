@@ -33,7 +33,11 @@ onMounted(() => {
   }, 1000)
   void messageStore.loadMessages()
   inboxTimer = setInterval(() => {
-    void messageStore.loadMessages(true)
+    // 顶栏只关心红点：轮询仅拉未读数（单接口、走服务端缓存），
+    // 列表由消息中心页自己刷新，避免每个页面每 10 秒拉一份完整列表
+    void messageStore.refreshUnreadCount().catch(() => {
+      // 轮询失败不打扰用户，下一轮自然重试
+    })
   }, INBOX_REFRESH_MS)
 })
 

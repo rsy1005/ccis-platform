@@ -1,6 +1,10 @@
 # Nginx 站点参考配置（宝塔添加站点 eccis 后按此调整）
 # 前端：/www/wwwroot/eccis-platform/Front/dist（SPA history 路由）
 # 后端：/api 转发到 Laravel（Backend/public/index.php，PHP-FPM 8.4）
+#
+# 注意：除 /api 外还必须转发 /openapi —— 会诊室按固定路径调主系统取患者/体征
+# （routes/openapi.php，故意不带 /api 前缀）。漏了这条，请求会落到 SPA 的
+# try_files 返回 index.html，会诊室解析失败后统一降级为「患者数据暂不可用」。
 
 server {
     listen 80;
@@ -21,6 +25,20 @@ server {
 
         location ~ \.php$ {
             fastcgi_pass unix:/tmp/php-cgi-84.sock;   # 宝塔 PHP 8.4 默认 sock 路径
+            fastcgi_index index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            include fastcgi_params;
+        }
+    }
+
+    # 会诊室数据回调 → Laravel（患者上下文 / 体征快照 / 体征趋势）
+    # 鉴权为 X-Service-Token，不要在这里额外加 IP 白名单，否则会诊室跨机调用会被拦
+    location /openapi {
+        root /www/wwwroot/eccis-platform/Backend/public;
+        try_files $uri $uri/ /index.php?$query_string;
+
+        location ~ \.php$ {
+            fastcgi_pass unix:/tmp/php-cgi-84.sock;
             fastcgi_index index.php;
             fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
             include fastcgi_params;

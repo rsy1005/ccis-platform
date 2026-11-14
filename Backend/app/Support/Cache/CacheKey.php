@@ -118,4 +118,32 @@ final class CacheKey
     {
         return self::make('idem', $scope, $key);
     }
+
+    /**
+     * 单个用户的未读消息数（四类分类计数）。
+     *
+     * 页头铃铛每页都请求，故按用户缓存；写消息与已读操作后必须 forget。
+     */
+    public static function messageUnread(int|string $userId): string
+    {
+        return self::make('message', 'unread', (string) $userId);
+    }
+
+    /**
+     * 站内消息投递幂等标记：同一业务对象对同一接收人的同一场景只投递一次。
+     *
+     * 键存在即视为已投递，TTL 到点后自然失效（历史消息已在库里，重复投递由
+     * MessageDispatcher 的库内存在性检查兜底）。
+     *
+     * scene 用短标识（如 invite / accept），不要传中文标题 —— 键里出现中文
+     * 既难排查也让 Redis 内存占用无谓变大。
+     */
+    public static function messageSent(
+        string $bizType,
+        int|string $bizId,
+        int|string $receiverId,
+        string $scene = ''
+    ): string {
+        return self::make('message', 'sent', $bizType, (string) $bizId, (string) $receiverId, $scene);
+    }
 }
