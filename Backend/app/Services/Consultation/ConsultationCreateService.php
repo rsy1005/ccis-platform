@@ -8,12 +8,12 @@ use App\Enums\Consultation\ConsultationStatus;
 use App\Enums\Consultation\MediaMode;
 use App\Enums\Consultation\SlaStatus;
 use App\Models\CstConsultation;
+use App\Models\CstParticipant;
 use App\Models\PatPatient;
 use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
 use App\Services\Message\ConsultationInviteNotifier;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -32,16 +32,6 @@ use Illuminate\Support\Facades\Log;
  */
 class ConsultationCreateService
 {
-    /**
-     * 同车一键发起的复用时间窗（小时）。
-     *
-     * 复用语义是「同一次出车不重复建会诊」，而不是「这辆车永远只能有一个会诊」。
-     * 没有时间窗时，一趟出车忘了结束会诊，这辆车此后每次一键发起都会命中旧单：
-     * 现场表现是「换了专家发起，新专家收不到邀请」，实际邀请发给了旧单的目标医生。
-     * 取 8 小时覆盖一个班次，跨班次即视为新的一次求助。
-     */
-    private const VEHICLE_REUSE_HOURS = 8;
-
     /**
      * 会诊编号唯一索引冲突时的重试次数（跨日回绕极小概率重号）
      */
@@ -74,6 +64,8 @@ class ConsultationCreateService
                 'event_id' => $reused->event_id,
             ]);
 
+            $this->inviteExtraDoctor($reused, $input);
+
             return $this->finish($reused, $this->openRoom($reused, $applicant, true));
         }
 
@@ -81,6 +73,8 @@ class ConsultationCreateService
         $consultation = $this->persistOrReuse($input, $applicant, $source, $target, $vehicleOnlyIdempotency);
 
         if ($consultation['reused'] !== null) {
+            $this->inviteExtraDoctor($consultation['reused'], $input);
+
             return $this->finish(
                 $consultation['reused'],
                 $this->openRoom($consultation['reused'], $applicant, true)
@@ -88,6 +82,48 @@ class ConsultationCreateService
         }
 
         return $this->finish($consultation['created'], $this->openRoom($consultation['created'], $applicant));
+    }
+
+    /**
+     * 复用到既有会诊时，把本次选择的专家追加为受邀参与方。
+     *
+     * 背景：`uk_cst_consultation_vehicle_event` 唯一索引限定「同车同事件只能有一条
+     * 未结束会诊」，所以换专家再发起只会命中复用，不会新建单（曾经按时间窗绕过，
+     * 结果直接撞唯一约束报 500）。此时不能改 `target_doctor_id`——那会覆盖上一轮
+     * 的求助对象；正确做法是把新专家追加进 cst_participant（role=3 参与方），
+     * 让他同时获得查看、入会（ContactAccessPolicy 认参与人行）与消息通知。
+     */
+    private function inviteExtraDoctor(CstConsultation $consultation, array $input): void
+    {
+        $doctorId = $this->id($input['target_doctor_id'] ?? null);
+
+        if ($doctorId === null || $doctorId === (int) $consultation->target_doctor_id) {
+            return;
+        }
+
+        $doctor = User::query()->select(['id', 'name'])->find($doctorId);
+
+        if ($doctor === null) {
+            return;
+        }
+
+        // created_at 由列默认值 now() 提供：CstParticipant 未把它列入 fillable，
+        // 显式传入会触发 MassAssignmentException
+        CstParticipant::query()->firstOrCreate(
+            [
+                'consultation_id' => (int) $consultation->id,
+                'user_id' => $doctorId,
+                'role' => 3,
+            ],
+            [
+                'name' => $doctor->name,
+                'role_name' => '参与方',
+                'source' => 'LOCAL',
+                'online' => false,
+            ]
+        );
+
+        $this->inviteNotifier->notifyInvite($consultation, $doctor);
     }
 
     /**
@@ -277,10 +313,7 @@ class ConsultationCreateService
             ->with(['dutyQueue', 'assignee:id,name'])
             ->where('vehicle_id', $vehicleId);
 
-        if ($vehicleOnlyIdempotency) {
-            // 一键发起只看「同班次内的同车会诊」，跨班次的僵尸单不再阻塞新发起
-            $query->where('created_at', '>=', Carbon::now()->subHours(self::VEHICLE_REUSE_HOURS));
-        } else {
+        if (! $vehicleOnlyIdempotency) {
             $query->where('event_id', $eventId);
         }
 

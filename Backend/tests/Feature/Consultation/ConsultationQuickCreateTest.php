@@ -220,38 +220,48 @@ class ConsultationQuickCreateTest extends TestCase
     }
 
     /**
-     * 跨班次的未结束会诊不再被复用。
+     * 同车换专家复用时，新专家要被追加为参与方并收到邀请。
      *
-     * 现场问题：一趟出车忘了结束会诊，这辆车此后每次一键发起都命中旧单，
-     * 换成新专家发起时新专家收不到邀请（邀请发给了旧单的目标医生）。
-     * 复用只应发生在同一个班次内。
+     * 唯一索引 uk_cst_consultation_vehicle_event 限定「同车同事件只有一条未结束会诊」，
+     * 换专家发起只能命中复用。此前复用时只给旧的目标医生发邀请，新专家什么都没收到；
+     * 现在把新专家写成 cst_participant（role=3），他才能查看、入会并收到消息。
      */
-    public function test_跨班次的未结束会诊不再复用(): void
+    public function test_同车换专家复用时新专家被追加为参与方(): void
     {
         $viewer = $this->makeUser();
-        $doctor = $this->makeDoctor();
+        $doctorA = $this->makeDoctor(['name' => '甲医生']);
+        $doctorB = $this->makeDoctor(['name' => '乙医生']);
         $vehicle = $this->makeAmbulance();
 
-        $body = [
+        $first = $this->actingAs($viewer, 'api')->postJson(self::URL, [
             'vehicleId' => (string) $vehicle->id,
-            'targetDoctorId' => (string) $doctor->id,
-        ];
-
-        $first = $this->actingAs($viewer, 'api')->postJson(self::URL, $body);
+            'targetDoctorId' => (string) $doctorA->id,
+        ]);
         $first->assertStatus(200)->assertJsonPath('data.reused', false);
+        $consultationId = $first->json('data.id');
 
-        // 把首次会诊挪到 10 小时前：仍是未结束状态，但已跨班次
-        \App\Models\CstConsultation::query()
-            ->whereKey($first->json('data.id'))
-            ->update(['created_at' => now()->subHours(10)]);
+        $this->actingAs($viewer, 'api')
+            ->postJson(self::URL, [
+                'vehicleId' => (string) $vehicle->id,
+                'targetDoctorId' => (string) $doctorB->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.reused', true)
+            ->assertJsonPath('data.id', $consultationId)
+            // 目标医生保持首轮的甲医生，不被第二轮覆盖
+            ->assertJsonPath('data.targetDoctorId', (string) $doctorA->id);
 
-        $second = $this->actingAs($viewer, 'api')->postJson(self::URL, $body);
-        $second->assertStatus(200)->assertJsonPath('data.reused', false);
+        $this->assertDatabaseHas('cst_participant', [
+            'consultation_id' => $consultationId,
+            'user_id' => $doctorB->id,
+            'role' => 3,
+        ]);
 
-        $this->assertNotSame($first->json('data.id'), $second->json('data.id'));
-        $this->assertSame(2, \App\Models\CstConsultation::query()
-            ->where('vehicle_id', $vehicle->id)
-            ->count());
+        $this->assertDatabaseHas('msg_message', [
+            'receiver_id' => $doctorB->id,
+            'category' => 'CONSULTATION',
+            'title' => '会诊邀请',
+        ]);
     }
 
     public function test_会诊室建房失败时保留本地单并标记待重试(): void
