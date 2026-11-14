@@ -72,9 +72,18 @@ export function loginApi(payload: LoginPayload): Promise<LoginResult> {
   return mockLogin(payload.loginName)
 }
 
-/** 演练环境统一使用本地 mock，不发起真实网络请求。 */
-export function fetchSessionApi() {
-  return mockSession()
+/**
+ * 恢复会话（刷新页面后调用）。
+ *
+ * 后端目前没有 `/auth/me`，登录摘要由 user-store 的本地副本承载；这里只在
+ * mock 模式返回假会话。**不能无条件返回 mockSession** —— 真实环境下一刷新
+ * 就会把当前用户覆盖成「演示用户」。
+ */
+export async function fetchSessionApi(): Promise<SessionResult | null> {
+  if (isMockEnabled()) {
+    return mockSession()
+  }
+  return null
 }
 
 /** 刷新令牌 · POST /auth/refresh（演练环境统一使用本地 mock）。 */

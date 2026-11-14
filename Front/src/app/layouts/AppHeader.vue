@@ -8,7 +8,8 @@ import { useMessageCenterStore } from '@/stores/message-center-store'
 import { useUserStore } from '@/stores/user-store'
 import { formatDate } from '@/utils/format-date'
 
-const INBOX_REFRESH_MS = 10_000
+/** 未读数轮询间隔：3 秒是演示可感知「即时」的下限，再快收益低、请求量翻倍 */
+const INBOX_REFRESH_MS = 3_000
 
 const router = useRouter()
 const userStore = useUserStore()

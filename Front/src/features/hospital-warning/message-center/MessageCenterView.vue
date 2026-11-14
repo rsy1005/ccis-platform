@@ -27,8 +27,8 @@ import { formatDate } from '@/utils/format-date'
 
 const FILTERS: MessageFilter[] = ['all', 'warning', 'consultation', 'system', 'task']
 
-/** 页面级刷新间隔：停在消息中心时新消息要能自己出现 */
-const PAGE_REFRESH_MS = 10_000
+/** 页面级刷新间隔：与顶栏未读数同频，邀请发出后 3 秒内出现在列表里 */
+const PAGE_REFRESH_MS = 3_000
 
 const CATEGORY_ICONS: Record<MessageCategory, Component> = {
   warning: WarningFilled,

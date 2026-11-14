@@ -219,6 +219,41 @@ class ConsultationQuickCreateTest extends TestCase
             ->assertJsonPath('data.targetDoctorName', '甲医生');
     }
 
+    /**
+     * 跨班次的未结束会诊不再被复用。
+     *
+     * 现场问题：一趟出车忘了结束会诊，这辆车此后每次一键发起都命中旧单，
+     * 换成新专家发起时新专家收不到邀请（邀请发给了旧单的目标医生）。
+     * 复用只应发生在同一个班次内。
+     */
+    public function test_跨班次的未结束会诊不再复用(): void
+    {
+        $viewer = $this->makeUser();
+        $doctor = $this->makeDoctor();
+        $vehicle = $this->makeAmbulance();
+
+        $body = [
+            'vehicleId' => (string) $vehicle->id,
+            'targetDoctorId' => (string) $doctor->id,
+        ];
+
+        $first = $this->actingAs($viewer, 'api')->postJson(self::URL, $body);
+        $first->assertStatus(200)->assertJsonPath('data.reused', false);
+
+        // 把首次会诊挪到 10 小时前：仍是未结束状态，但已跨班次
+        \App\Models\CstConsultation::query()
+            ->whereKey($first->json('data.id'))
+            ->update(['created_at' => now()->subHours(10)]);
+
+        $second = $this->actingAs($viewer, 'api')->postJson(self::URL, $body);
+        $second->assertStatus(200)->assertJsonPath('data.reused', false);
+
+        $this->assertNotSame($first->json('data.id'), $second->json('data.id'));
+        $this->assertSame(2, \App\Models\CstConsultation::query()
+            ->where('vehicle_id', $vehicle->id)
+            ->count());
+    }
+
     public function test_会诊室建房失败时保留本地单并标记待重试(): void
     {
         $this->room->ok = false;

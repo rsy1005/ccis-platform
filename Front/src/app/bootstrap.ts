@@ -65,8 +65,16 @@ export async function restoreSession() {
   if (!userStore.token) {
     return
   }
+  // 本地已有登录摘要（登录时写入或上次刷新读回）：直接用，不再请求。
+  // 后端没有 /auth/me，多问一次只会把身份覆盖成 mock 的「演示用户」。
+  if (userStore.profile) {
+    return
+  }
   try {
     const session = await fetchSessionApi()
+    if (session === null) {
+      return
+    }
     applySession(session)
   } catch (error) {
     handleRestoreError(error)

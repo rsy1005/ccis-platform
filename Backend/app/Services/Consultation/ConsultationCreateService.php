@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Consultation\Room\RoomClientInterface;
 use App\Services\Message\ConsultationInviteNotifier;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -31,7 +32,19 @@ use Illuminate\Support\Facades\Log;
  */
 class ConsultationCreateService
 {
-    /** 会诊编号唯一索引冲突时的重试次数（跨日回绕极小概率重号） */
+    /**
+     * 同车一键发起的复用时间窗（小时）。
+     *
+     * 复用语义是「同一次出车不重复建会诊」，而不是「这辆车永远只能有一个会诊」。
+     * 没有时间窗时，一趟出车忘了结束会诊，这辆车此后每次一键发起都会命中旧单：
+     * 现场表现是「换了专家发起，新专家收不到邀请」，实际邀请发给了旧单的目标医生。
+     * 取 8 小时覆盖一个班次，跨班次即视为新的一次求助。
+     */
+    private const VEHICLE_REUSE_HOURS = 8;
+
+    /**
+     * 会诊编号唯一索引冲突时的重试次数（跨日回绕极小概率重号）
+     */
     private const CONSULT_NO_MAX_ATTEMPTS = 3;
 
     public function __construct(
@@ -264,7 +277,10 @@ class ConsultationCreateService
             ->with(['dutyQueue', 'assignee:id,name'])
             ->where('vehicle_id', $vehicleId);
 
-        if (! $vehicleOnlyIdempotency) {
+        if ($vehicleOnlyIdempotency) {
+            // 一键发起只看「同班次内的同车会诊」，跨班次的僵尸单不再阻塞新发起
+            $query->where('created_at', '>=', Carbon::now()->subHours(self::VEHICLE_REUSE_HOURS));
+        } else {
             $query->where('event_id', $eventId);
         }
 
