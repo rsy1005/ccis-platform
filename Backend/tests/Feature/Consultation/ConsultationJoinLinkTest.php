@@ -69,7 +69,13 @@ class ConsultationJoinLinkTest extends TestCase
         $this->assertSame((string) $fixture['applicant']->id, $this->room->links[0]['userId']);
     }
 
-    public function test_接诊医生获取房主链接(): void
+    /**
+     * 接诊医生拿受邀专家链接，不认领房主。
+     *
+     * 会诊室一个房间只有一个房主，房主会被标注成「申请人」；接诊医生若也拿
+     * ownerTicket，会诊室里会出现两个「申请人」，发起人身份串位。
+     */
+    public function test_接诊医生获取受邀专家链接(): void
     {
         $fixture = $this->seedRoomConsultation();
         $doctor = $fixture['doctor'];
@@ -77,9 +83,10 @@ class ConsultationJoinLinkTest extends TestCase
         $this->actingAs($doctor, 'api')
             ->getJson(self::URL.'/'.$fixture['consultation']->id.'/join-link')
             ->assertStatus(200)
-            ->assertJsonPath('data.role', 'OWNER');
+            ->assertJsonPath('data.role', 'GUEST');
 
         $this->assertSame((string) $doctor->id, $this->room->links[0]['userId']);
+        $this->assertSame('GUEST', $this->room->links[0]['role']);
     }
 
     public function test_房主可为受邀专家获取受邀人链接(): void

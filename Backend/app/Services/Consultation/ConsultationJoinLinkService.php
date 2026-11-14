@@ -139,17 +139,23 @@ class ConsultationJoinLinkService
     }
 
     /**
-     * 入会角色：申请人 / 接诊医生为房主，其余受邀人为受邀专家。
+     * 入会角色：只有申请人（会诊发起人）是房主，其余一律受邀专家。
+     *
+     * 会诊室以 ownerTicket 认领房主（POST /api/rooms/{id}/owner-claim），一个房间
+     * 只有一个房主，且会诊室会把房主标注成「申请人」。此前接诊医生也被判成 OWNER，
+     * 结果两名用户入会后 invitees 里都显示「申请人」，发起人身份串位、房主归属随
+     * 最后入会者漂移（实测：王强入会后再看房间，发起人显示为王强）。
+     *
+     * 接口文档 4.3.9 的「申请人 / 接诊医生均为 OWNER」与会诊室单房主实现冲突，
+     * 以实际会诊室行为为准：接诊医生走受邀专家通道（userId + token），仍可正常
+     * 入会与收流，只是不认领房主。
      */
     private function roleFor(CstConsultation $consultation, User $target): string
     {
-        $ownerIds = array_map('intval', array_filter([
-            $consultation->applicant_id,
-            $consultation->accepted_doctor_id,
-            $consultation->assignee_id,
-        ]));
+        $isApplicant = $consultation->applicant_id !== null
+            && (int) $target->id === (int) $consultation->applicant_id;
 
-        return in_array((int) $target->id, $ownerIds, true) ? self::ROLE_OWNER : self::ROLE_GUEST;
+        return $isApplicant ? self::ROLE_OWNER : self::ROLE_GUEST;
     }
 
     /**
