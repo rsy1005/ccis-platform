@@ -149,24 +149,64 @@ onMounted(() => {
 })
 
 /**
- * 从消息中心「会诊邀请 / 已接单」跳转过来：带 ?id=6306 时直接打开该会诊详情。
+ * 从消息中心「会诊邀请 / 已接单」跳转过来时自动打开该会诊详情。
  *
- * 打开后立刻把 id 从地址栏清掉，避免刷新页面又弹一次，也不干扰列表筛选参数。
+ * 两种参数都要认：
+ *   - `?id=6306`    主系统自己投递的消息（会诊主键）
+ *   - `?consultNo=` 会诊室侧投递的消息（CST_CONSULTATION），只有会诊编号
+ *
+ * 打开后切到「全部会诊」并清掉 query：会诊可能已经过了待接单阶段，
+ * 停在「待会诊」标签下用户会看不到这条，误以为消息失效。
  */
 async function openFromQuery() {
-  const raw = route.query.id
-  const id = Array.isArray(raw) ? raw[0] : raw
+  const idParam = pickQuery('id')
+  const noParam = pickQuery('consultNo')
+
+  if (!idParam && !noParam) {
+    return
+  }
+
+  const id = idParam || (noParam ? await findIdByConsultNo(noParam) : '')
 
   if (!id) {
     return
   }
 
-  detailId.value = String(id)
+  // 先切标签：列表刷新走 watch(activeTab)，详情弹窗自己按 id 拉数据，互不依赖
+  if (activeTab.value !== 'ALL') {
+    activeTab.value = 'ALL'
+  }
+
+  detailId.value = id
   detailVisible.value = true
 
   const rest = { ...route.query }
   delete rest.id
+  delete rest.consultNo
   await router.replace({ query: rest })
+}
+
+/** 取单一 query 值，数组取第一个 */
+function pickQuery(key: string): string {
+  const raw = route.query[key]
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** 按会诊编号反查主键：列表接口的 keyword 支持会诊编号模糊匹配 */
+async function findIdByConsultNo(consultNo: string): Promise<string> {
+  try {
+    const page = await fetchConsultationList({
+      pageNum: 1,
+      pageSize: 1,
+      keyword: consultNo,
+      scope: 'ALL',
+    })
+    const row = page.list?.[0]
+    return row ? String(row.id) : ''
+  } catch {
+    return ''
+  }
 }
 
 /** tab 切换后重置到第一页，再按 scope 参数拉列表 */
