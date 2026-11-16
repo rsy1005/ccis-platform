@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Enums\SyncStatus;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use App\Services\Integration\Simhub\SimhubException;
 use App\Services\Integration\Simhub\SimhubVehicleClient;
@@ -42,7 +42,7 @@ final class VehicleCameraSyncService
      */
     public function syncAll(?array $vehicleIds = null): array
     {
-        $vehicles = Ambulance::query()
+        $vehicles = EmsAmbulance::query()
             ->when($vehicleIds !== null, fn ($q) => $q->whereIn('id', $vehicleIds))
             ->orderBy('id')
             ->get(['id', 'vehicle_code']);
@@ -71,7 +71,7 @@ final class VehicleCameraSyncService
      */
     private function syncVehicle(string $vehicleCode): int
     {
-        $ambulanceId = Ambulance::query()->where('vehicle_code', $vehicleCode)->value('id');
+        $ambulanceId = EmsAmbulance::query()->where('vehicle_code', $vehicleCode)->value('id');
         $cameras = $this->client->cameras($vehicleCode);
         $count = 0;
 

@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 
 /**
@@ -14,7 +14,7 @@ class VehicleDeviceQueryService
 {
     public function list(string $vehicleId): array
     {
-        Ambulance::query()->findOrFail($vehicleId);
+        EmsAmbulance::query()->findOrFail($vehicleId);
 
         $devices = VehicleDevice::query()
             ->select([

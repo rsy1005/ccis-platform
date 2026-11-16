@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Services\Simhub\SimHubClient;
 
 /**
@@ -22,7 +22,7 @@ class SimHubMileageQueryService
      */
     public function get(string $vehicleId): array
     {
-        /** @var Ambulance $vehicle */
+        /** @var EmsAmbulance $vehicle */
         $vehicle = $this->vehicles->vehicle($vehicleId);
 
         $data = $this->client->mileage(

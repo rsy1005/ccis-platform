@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\ClinVital;
 use App\Models\EmsDispatchTask;
 use App\Models\PatPatient;
@@ -34,7 +34,7 @@ class SimHubVitalLatestQueryService
      */
     public function get(string $vehicleId): ?array
     {
-        /** @var Ambulance $vehicle */
+        /** @var EmsAmbulance $vehicle */
         $vehicle = $this->vehicles->vehicle($vehicleId);
 
         $deviceCode = $this->vehicles->deviceCode($vehicle);
@@ -53,7 +53,7 @@ class SimHubVitalLatestQueryService
     /**
      * @param  array<string, mixed>  $data
      */
-    private function persist(Ambulance $vehicle, array $data, string $deviceCode): void
+    private function persist(EmsAmbulance $vehicle, array $data, string $deviceCode): void
     {
         $sourceId = trim((string) ($data['sourceId'] ?? ''));
 

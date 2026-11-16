@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleTrack;
 use App\Support\Serialization\NameConverter;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,7 @@ class VehicleTrackIngestService
      */
     public function report(string $vehicleId, array $points): array
     {
-        $vehicle = Ambulance::query()->findOrFail($vehicleId);
+        $vehicle = EmsAmbulance::query()->findOrFail($vehicleId);
 
         $normalized = collect($points)
             ->map(fn (array $point) => $this->normalizePoint($point))

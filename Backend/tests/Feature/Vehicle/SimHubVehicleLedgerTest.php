@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use App\Services\Simhub\SimHubClient;
 use App\Services\Simhub\SimHubTokenProvider;
@@ -169,7 +169,7 @@ class SimHubVehicleLedgerTest extends TestCase
         $this->assertSame(0, $stats['updated']);
         $this->assertSame(0, $stats['failed']);
 
-        $vehicle = Ambulance::query()->where('vehicle_code', 'TEST-LEDGER-1')->first();
+        $vehicle = EmsAmbulance::query()->where('vehicle_code', 'TEST-LEDGER-1')->first();
         $this->assertNotNull($vehicle);
         $this->assertSame('川AT1', $vehicle->plate_no);
         $this->assertSame('M1', $vehicle->model);
@@ -207,7 +207,7 @@ class SimHubVehicleLedgerTest extends TestCase
 
         $this->assertSame(3, $stats['total']);
         $this->assertSame(3, $stats['created']);
-        $this->assertSame(3, Ambulance::query()
+        $this->assertSame(3, EmsAmbulance::query()
             ->whereIn('vehicle_code', ['TEST-LEDGER-P1', 'TEST-LEDGER-P2', 'TEST-LEDGER-P3'])
             ->count());
     }
@@ -227,7 +227,7 @@ class SimHubVehicleLedgerTest extends TestCase
 
         $service->sync();
 
-        $vehicle = Ambulance::query()->where('vehicle_code', 'TEST-LEDGER-DEV')->firstOrFail();
+        $vehicle = EmsAmbulance::query()->where('vehicle_code', 'TEST-LEDGER-DEV')->firstOrFail();
         $device = VehicleDevice::query()
             ->where('ambulance_id', $vehicle->id)
             ->where('device_type', 'TERMINAL')
@@ -257,7 +257,7 @@ class SimHubVehicleLedgerTest extends TestCase
         $this->assertSame(0, $first['updated']);
         $this->assertSame(0, $second['created']);
         $this->assertSame(1, $second['updated']);
-        $this->assertSame(1, Ambulance::query()->where('vehicle_code', 'TEST-LEDGER-IDEM')->count());
+        $this->assertSame(1, EmsAmbulance::query()->where('vehicle_code', 'TEST-LEDGER-IDEM')->count());
     }
 
     public function test_缺vehicle_code记为失败(): void

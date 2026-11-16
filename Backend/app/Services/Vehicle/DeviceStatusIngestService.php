@@ -4,7 +4,7 @@ namespace App\Services\Vehicle;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 
 /**
@@ -23,7 +23,7 @@ class DeviceStatusIngestService
      */
     public function report(string $vehicleId, array $data): array
     {
-        Ambulance::query()->findOrFail($vehicleId);
+        EmsAmbulance::query()->findOrFail($vehicleId);
 
         $device = VehicleDevice::query()
             ->where('ambulance_id', $vehicleId)

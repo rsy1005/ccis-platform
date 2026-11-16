@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\EmsDispatchTask;
 use App\Models\VehicleTrack;
 use App\Services\Simhub\SimHubClient;
@@ -27,7 +27,7 @@ class SimHubTrackBackfillService
     /**
      * 拉取并写入查询窗口内的轨迹点，返回实际新增条数。
      */
-    public function backfill(Ambulance $vehicle, Carbon $startTime, Carbon $endTime, int $maxPoints): int
+    public function backfill(EmsAmbulance $vehicle, Carbon $startTime, Carbon $endTime, int $maxPoints): int
     {
         $points = $this->client->track(
             $vehicle->vehicle_code,

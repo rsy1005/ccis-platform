@@ -9,6 +9,15 @@ namespace App\Models;
  */
 class BizCrewMember extends Model
 {
+    /** owner_type：班组排班 */
+    public const OWNER_AMBULANCE_SHIFT = 'AMBULANCE_SHIFT';
+
+    /** owner_type：调度任务 */
+    public const OWNER_DISPATCH_TASK = 'DISPATCH_TASK';
+
+    /** 成员角色：司机 */
+    public const ROLE_DRIVER = '司机';
+
     protected $table = 'biz_crew_member';
 
     /** 表内只有 created_at */

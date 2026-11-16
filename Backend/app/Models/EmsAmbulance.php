@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Casts\PgTextArray;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * 救护车台账（ems_ambulance）。
+ *
+ * 台账由 120/车队平台同步，本系统只读；当班司机/车组与最新定位为冗余快照。
  */
 class EmsAmbulance extends Model
 {
@@ -24,6 +28,7 @@ class EmsAmbulance extends Model
         'online',
         'current_driver_id',
         'current_driver_name',
+        'crew_names',
         'last_location_lng',
         'last_location_lat',
         'last_located_at',
@@ -37,6 +42,7 @@ class EmsAmbulance extends Model
 
     protected $casts = [
         'online' => 'boolean',
+        'crew_names' => PgTextArray::class,
         'last_location_lng' => 'float',
         'last_location_lat' => 'float',
         'last_located_at' => 'datetime',
@@ -45,6 +51,21 @@ class EmsAmbulance extends Model
         'org_id' => 'integer',
         'current_driver_id' => 'integer',
     ];
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(OrgOrganization::class, 'org_id');
+    }
+
+    public function shifts(): HasMany
+    {
+        return $this->hasMany(AmbulanceShift::class, 'ambulance_id');
+    }
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(VehicleDevice::class, 'ambulance_id');
+    }
 
     public function dispatchTasks(): HasMany
     {

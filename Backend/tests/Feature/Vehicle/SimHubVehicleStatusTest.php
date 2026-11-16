@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\OrgOrganization;
 use App\Models\User;
 use App\Models\VehicleDevice;
@@ -43,7 +43,7 @@ class SimHubVehicleStatusTest extends TestCase
         Mockery::close();
     }
 
-    private function createVehicle(): Ambulance
+    private function createVehicle(): EmsAmbulance
     {
         static $sequence = 0;
         $sequence++;
@@ -55,7 +55,7 @@ class SimHubVehicleStatusTest extends TestCase
             'level' => 'CITY',
         ]);
 
-        return Ambulance::create([
+        return EmsAmbulance::create([
             'vehicle_code' => 'VEH-ST'.$sequence,
             'plate_no' => '川A'.(6000 + $sequence).'急救',
             'org_id' => $org->id,
@@ -65,7 +65,7 @@ class SimHubVehicleStatusTest extends TestCase
         ]);
     }
 
-    private function createTerminalDevice(Ambulance $vehicle, string $deviceCode): void
+    private function createTerminalDevice(EmsAmbulance $vehicle, string $deviceCode): void
     {
         VehicleDevice::create([
             'ambulance_id' => $vehicle->id,

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Simhub;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -67,7 +67,7 @@ class SimhubTerminalDeviceSyncTest extends SimhubTestCase
         $this->assertSame($this->vehicleId, $term->ambulance_id); // TERM-{vehicleCode} 解析（假设 A10 修订）
         $term2 = VehicleDevice::query()->where('device_code', 'TERM-120-02')->firstOrFail();
         $this->assertSame(
-            Ambulance::query()->where('vehicle_code', '120-02')->value('id'),
+            EmsAmbulance::query()->where('vehicle_code', '120-02')->value('id'),
             $term2->ambulance_id,
         );
         $this->assertNull(VehicleDevice::query()->where('device_code', 'TERM-999-99')->first()); // 不落无归属行

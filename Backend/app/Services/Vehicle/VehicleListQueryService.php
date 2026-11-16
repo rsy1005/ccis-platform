@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Http\Requests\Vehicle\VehicleListRequest;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Support\PageResult;
 use App\Support\Query\LikePattern;
 
@@ -20,7 +20,7 @@ class VehicleListQueryService
         $page = $request->paginationData();
         $keyword = $request->keyword();
 
-        $query = Ambulance::query()
+        $query = EmsAmbulance::query()
             ->select([
                 'id', 'vehicle_code', 'plate_no', 'vehicle_type', 'org_id',
                 'status', 'online', 'current_driver_id', 'current_driver_name',
@@ -43,7 +43,7 @@ class VehicleListQueryService
 
         $paginator = $query->paginate($page['pageSize'], ['*'], 'pageNum', $page['pageNum']);
 
-        $list = $paginator->getCollection()->map(fn (Ambulance $vehicle) => $this->presentItem($vehicle));
+        $list = $paginator->getCollection()->map(fn (EmsAmbulance $vehicle) => $this->presentItem($vehicle));
 
         $paginator->setCollection($list);
 
@@ -53,7 +53,7 @@ class VehicleListQueryService
     /**
      * @return array<string, mixed>
      */
-    private function presentItem(Ambulance $vehicle): array
+    private function presentItem(EmsAmbulance $vehicle): array
     {
         $row = $vehicle->toArray();
         unset($row['organization']);

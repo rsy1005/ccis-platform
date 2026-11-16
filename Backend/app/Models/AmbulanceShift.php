@@ -42,7 +42,7 @@ class AmbulanceShift extends Model
 
     public function crew(): HasMany
     {
-        return $this->hasMany(CrewMember::class, 'owner_id')
-            ->where('owner_type', CrewMember::OWNER_AMBULANCE_SHIFT);
+        return $this->hasMany(BizCrewMember::class, 'owner_id')
+            ->where('owner_type', BizCrewMember::OWNER_AMBULANCE_SHIFT);
     }
 }

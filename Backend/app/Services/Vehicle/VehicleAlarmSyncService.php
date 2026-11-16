@@ -2,7 +2,7 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\WrnWarning;
 use App\Enums\WarningCategory;
 use App\Enums\WarningSeverity;
@@ -54,7 +54,7 @@ final class VehicleAlarmSyncService
      */
     public function sync(int $vehicleId): array
     {
-        $vehicle = Ambulance::query()->findOrFail($vehicleId);
+        $vehicle = EmsAmbulance::query()->findOrFail($vehicleId);
 
         try {
             $alarms = $this->client->alarms((string) $vehicle->vehicle_code);
@@ -104,7 +104,7 @@ final class VehicleAlarmSyncService
     /**
      * 单条报警落库：alarmCode + alarmAt 幂等（§6），已存在跳过。
      */
-    private function persist(Ambulance $vehicle, array $alarm, string $alarmCode, Carbon $alarmAt): bool
+    private function persist(EmsAmbulance $vehicle, array $alarm, string $alarmCode, Carbon $alarmAt): bool
     {
         $exists = WrnWarning::query()
             ->where('source', self::SOURCE)

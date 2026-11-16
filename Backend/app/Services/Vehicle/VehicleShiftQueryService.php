@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Enums\SyncStatus;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\AmbulanceShift;
 
 /**
@@ -15,7 +15,7 @@ class VehicleShiftQueryService
 {
     public function list(string $vehicleId, ?string $date, ?string $shiftType): array
     {
-        Ambulance::query()->findOrFail($vehicleId);
+        EmsAmbulance::query()->findOrFail($vehicleId);
 
         $date ??= now()->toDateString();
 

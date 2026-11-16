@@ -2,10 +2,10 @@
 
 namespace App\Services\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\AmbulanceShift;
-use App\Models\DispatchTask;
-use App\Models\Event;
+use App\Models\EmsDispatchTask;
+use App\Models\EmsEvent;
 
 /**
  * 车辆详情查询（接口文档 01 §4.5.2）。
@@ -17,7 +17,7 @@ class VehicleDetailQueryService
 {
     public function detail(string $id): array
     {
-        $vehicle = Ambulance::query()
+        $vehicle = EmsAmbulance::query()
             ->select([
                 'id', 'vehicle_code', 'plate_no', 'vehicle_type', 'model', 'org_id',
                 'status', 'online', 'current_driver_id', 'current_driver_name',
@@ -26,9 +26,9 @@ class VehicleDetailQueryService
             ])
             ->with([
                 'organization:id,name',
-                'tasks' => fn ($q) => $q
+                'dispatchTasks' => fn ($q) => $q
                     ->select(['id', 'ambulance_id', 'event_id', 'task_no', 'status'])
-                    ->whereNotIn('status', DispatchTask::TERMINAL_STATUSES)
+                    ->whereNotIn('status', EmsDispatchTask::TERMINAL_STATUSES)
                     ->orderByDesc('id')
                     ->limit(1)
                     ->with('event:id,event_no,status,risk_level,chief_complaint'),
@@ -40,10 +40,10 @@ class VehicleDetailQueryService
             ])
             ->findOrFail($id);
 
-        $currentTask = $vehicle->tasks->first();
+        $currentTask = $vehicle->dispatchTasks->first();
 
         $row = $vehicle->toArray();
-        unset($row['organization'], $row['tasks'], $row['shifts'], $row['devices']);
+        unset($row['organization'], $row['dispatchTasks'], $row['shifts'], $row['devices']);
         unset($row['lastLocationLng'], $row['lastLocationLat'], $row['lastLocatedAt']);
 
         return array_merge($row, [
@@ -66,7 +66,7 @@ class VehicleDetailQueryService
         ]);
     }
 
-    private function lastLocation(Ambulance $vehicle): ?array
+    private function lastLocation(EmsAmbulance $vehicle): ?array
     {
         if ($vehicle->last_located_at === null) {
             return null;
@@ -79,7 +79,7 @@ class VehicleDetailQueryService
         ];
     }
 
-    private function presentTask(?DispatchTask $task): ?array
+    private function presentTask(?EmsDispatchTask $task): ?array
     {
         if ($task === null) {
             return null;
@@ -94,7 +94,7 @@ class VehicleDetailQueryService
         ];
     }
 
-    private function presentEvent(?Event $event): ?array
+    private function presentEvent(?EmsEvent $event): ?array
     {
         if ($event === null) {
             return null;

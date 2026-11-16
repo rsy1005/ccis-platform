@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\AmbulanceShift;
 use App\Models\OrgOrganization;
 use App\Models\User;
@@ -32,7 +32,7 @@ class VehicleShiftTest extends TestCase
         ]), 'api');
     }
 
-    private function createVehicle(): Ambulance
+    private function createVehicle(): EmsAmbulance
     {
         static $sequence = 0;
         $org = OrgOrganization::create([
@@ -42,7 +42,7 @@ class VehicleShiftTest extends TestCase
             'level' => 'CITY',
         ]);
 
-        return Ambulance::create([
+        return EmsAmbulance::create([
             'vehicle_code' => 'VEH-S'.$sequence,
             'plate_no' => '川A'.(3000 + $sequence).'急救',
             'org_id' => $org->id,
@@ -53,7 +53,7 @@ class VehicleShiftTest extends TestCase
     }
 
     /** ems_ambulance_shift 无 updated_at 列，用 insertGetId 造数；start_at/end_at 为完整时间戳 */
-    private function createShift(Ambulance $vehicle, array $attributes = []): int
+    private function createShift(EmsAmbulance $vehicle, array $attributes = []): int
     {
         $today = now()->format('Y-m-d');
 
@@ -109,7 +109,7 @@ class VehicleShiftTest extends TestCase
             'end_at' => now()->addDay()->format('Y-m-d').' 08:00:00',
         ]);
         // biz_crew_member 无 updated_at 列，用 insert 造数
-        \App\Models\CrewMember::query()->insert([
+        \App\Models\BizCrewMember::query()->insert([
             'owner_type' => 'AMBULANCE_SHIFT',
             'owner_id' => $shiftId,
             'name' => '李四',

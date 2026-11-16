@@ -43,13 +43,13 @@ class VehicleListTest extends TestCase
     }
 
     /** 创建一辆救护车（默认待命、在线） */
-    private function createVehicle(array $attributes = []): \App\Models\Ambulance
+    private function createVehicle(array $attributes = []): \App\Models\EmsAmbulance
     {
         static $sequence = 0;
         $org = $this->createOrg();
         $n = ++$sequence;
 
-        return \App\Models\Ambulance::create(array_merge([
+        return \App\Models\EmsAmbulance::create(array_merge([
             'vehicle_code' => 'VEH-'.$n,
             'plate_no' => '川A'.(1000 + $n).'急救',
             'org_id' => $org->id,
@@ -73,7 +73,10 @@ class VehicleListTest extends TestCase
 
     public function test_无车辆_返回空分页(): void
     {
-        $this->getJson(self::ENDPOINT)
+        // 共享测试库存在基线车辆：用新机构过滤出确定无车的范围
+        $org = $this->createOrg();
+
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id)
             ->assertOk()
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.total', 0)
@@ -82,16 +85,16 @@ class VehicleListTest extends TestCase
 
     public function test_列表字段与org_name正确(): void
     {
-        $this->createVehicle();
+        $vehicle = $this->createVehicle();
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->getJson(self::ENDPOINT.'?orgId='.$vehicle->org_id);
 
         $response->assertOk()
             ->assertJsonPath('data.total', 1)
-            ->assertJsonPath('data.list.0.vehicleCode', 'VEH-1')
+            ->assertJsonPath('data.list.0.vehicleCode', $vehicle->vehicle_code)
             ->assertJsonPath('data.list.0.status', 'STANDBY')
             ->assertJsonPath('data.list.0.orgName', '华西医院')
-            ->assertJsonPath('data.list.0.currentDriverName', '司机1')
+            ->assertJsonPath('data.list.0.currentDriverName', $vehicle->current_driver_name)
             ->assertJsonStructure(['data' => ['list' => [[
                 'id', 'vehicleCode', 'plateNo', 'vehicleType', 'orgId', 'status',
                 'online', 'currentDriverId', 'currentDriverName', 'crewNames',
@@ -101,10 +104,11 @@ class VehicleListTest extends TestCase
 
     public function test_按status过滤(): void
     {
-        $this->createVehicle(['status' => 'STANDBY']);
-        $this->createVehicle(['status' => 'DISPATCHED']);
+        $org = $this->createOrg();
+        $this->createVehicle(['org_id' => $org->id, 'status' => 'STANDBY']);
+        $this->createVehicle(['org_id' => $org->id, 'status' => 'DISPATCHED']);
 
-        $this->getJson(self::ENDPOINT.'?status=DISPATCHED')
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id.'&status=DISPATCHED')
             ->assertOk()
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.list.0.status', 'DISPATCHED');
@@ -112,15 +116,16 @@ class VehicleListTest extends TestCase
 
     public function test_按online过滤(): void
     {
-        $this->createVehicle(['online' => true]);
-        $this->createVehicle(['online' => false]);
+        $org = $this->createOrg();
+        $this->createVehicle(['org_id' => $org->id, 'online' => true]);
+        $this->createVehicle(['org_id' => $org->id, 'online' => false]);
 
         // boolean 规则只接受 0/1（"true"/"false" 字符串会被 422 拒绝）
-        $this->getJson(self::ENDPOINT.'?online=0')
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id.'&online=0')
             ->assertOk()
             ->assertJsonPath('data.total', 1);
 
-        $this->getJson(self::ENDPOINT.'?online=1')
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id.'&online=1')
             ->assertOk()
             ->assertJsonPath('data.total', 1);
     }
@@ -153,11 +158,12 @@ class VehicleListTest extends TestCase
 
     public function test_分页正确(): void
     {
+        $org = $this->createOrg();
         foreach (range(1, 3) as $i) {
-            $this->createVehicle();
+            $this->createVehicle(['org_id' => $org->id]);
         }
 
-        $this->getJson(self::ENDPOINT.'?pageNum=1&pageSize=2')
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id.'&pageNum=1&pageSize=2')
             ->assertOk()
             ->assertJsonPath('data.total', 3)
             ->assertJsonPath('data.pageNum', 1)
@@ -165,7 +171,7 @@ class VehicleListTest extends TestCase
             ->assertJsonCount(2, 'data.list');
 
         // 默认按 id 倒序：第一页为最新的两辆
-        $this->getJson(self::ENDPOINT.'?pageNum=2&pageSize=2')
+        $this->getJson(self::ENDPOINT.'?orgId='.$org->id.'&pageNum=2&pageSize=2')
             ->assertOk()
             ->assertJsonCount(1, 'data.list');
     }

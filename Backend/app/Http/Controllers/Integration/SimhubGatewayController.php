@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Integration;
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\EmsDispatchTask;
 use App\Services\Integration\Simhub\SimhubVehicleClient;
 use App\Services\Vehicle\DispatchNodeReconcileService;
@@ -59,7 +59,7 @@ final class SimhubGatewayController extends Controller
             throw new BusinessException('vehicleCode 不能为空', ResponseCode::PARAM_ERROR);
         }
 
-        $ambulanceId = Ambulance::query()->where('vehicle_code', $vehicleCode)->value('id');
+        $ambulanceId = EmsAmbulance::query()->where('vehicle_code', $vehicleCode)->value('id');
 
         if ($ambulanceId === null) {
             throw new BusinessException('车辆不存在：'.$vehicleCode, ResponseCode::DATA_NOT_FOUND);
@@ -79,7 +79,7 @@ final class SimhubGatewayController extends Controller
 
         $vehicleIds = null;
         if ($vehicleCode !== '') {
-            $ambulanceId = Ambulance::query()->where('vehicle_code', $vehicleCode)->value('id');
+            $ambulanceId = EmsAmbulance::query()->where('vehicle_code', $vehicleCode)->value('id');
 
             if ($ambulanceId === null) {
                 throw new BusinessException('车辆不存在：'.$vehicleCode, ResponseCode::DATA_NOT_FOUND);

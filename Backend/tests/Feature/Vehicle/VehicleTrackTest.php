@@ -2,10 +2,11 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\OrgOrganization;
 use App\Models\User;
 use App\Models\VehicleTrack;
+use App\Services\Vehicle\SimHubTrackBackfillService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -25,6 +26,13 @@ class VehicleTrackTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // 本类只验证本地轨迹查询；回源 SimHub 属于独立集成路径，测试内 mock 掉，
+        // 避免依赖真实模拟器（单元测试规范禁止真实网络/第三方调用）。
+        $this->mock(SimHubTrackBackfillService::class, function ($mock): void {
+            $mock->shouldReceive('backfill')->andReturn(0);
+        });
+
         $this->actingAs(User::query()->create([
             'login_name' => 'tester',
             'password_hash' => 'not-used-in-tests',
@@ -33,7 +41,7 @@ class VehicleTrackTest extends TestCase
         ]), 'api');
     }
 
-    private function createVehicle(): Ambulance
+    private function createVehicle(): EmsAmbulance
     {
         static $sequence = 0;
         $org = OrgOrganization::create([
@@ -43,7 +51,7 @@ class VehicleTrackTest extends TestCase
             'level' => 'CITY',
         ]);
 
-        return Ambulance::create([
+        return EmsAmbulance::create([
             'vehicle_code' => 'VEH-T'.$sequence,
             'plate_no' => '川A'.(4000 + $sequence).'急救',
             'org_id' => $org->id,
@@ -53,7 +61,7 @@ class VehicleTrackTest extends TestCase
         ]);
     }
 
-    private function addPoint(Ambulance $vehicle, string $locatedAt, float $lng = 104.0, float $lat = 30.0): void
+    private function addPoint(EmsAmbulance $vehicle, string $locatedAt, float $lng = 104.0, float $lat = 30.0): void
     {
         // ems_vehicle_track 为追加型日志表（无 updated_at），
         // 与生产链路 VehicleTrackIngestService 一致，用 insert 而非 Eloquent create

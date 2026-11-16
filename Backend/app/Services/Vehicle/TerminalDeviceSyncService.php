@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Enums\SyncStatus;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use App\Services\Integration\Simhub\SimhubException;
 use App\Services\Integration\Simhub\SimhubVehicleClient;
@@ -55,7 +55,7 @@ final class TerminalDeviceSyncService
             if (! $deviceRow->exists) {
                 $vehicleCode = $this->parseVehicleCode($deviceCode);
                 $ambulanceId = $vehicleCode !== null
-                    ? Ambulance::query()->where('vehicle_code', $vehicleCode)->value('id')
+                    ? EmsAmbulance::query()->where('vehicle_code', $vehicleCode)->value('id')
                     : null;
 
                 if ($ambulanceId === null) {

@@ -16,6 +16,11 @@ class EmsDispatchTask extends Model
 {
     use SoftDeletes;
 
+    /**
+     * 终态集合：处于这些状态的任务不再视为「当前未完结调度任务」。
+     */
+    public const TERMINAL_STATUSES = ['COMPLETED', 'CANCELLED'];
+
     protected $table = 'ems_dispatch_task';
 
     protected $fillable = [
@@ -91,7 +96,7 @@ class EmsDispatchTask extends Model
     public function crew(): HasMany
     {
         return $this->hasMany(BizCrewMember::class, 'owner_id', 'id')
-            ->where('owner_type', 'DISPATCH_TASK')
+            ->where('owner_type', BizCrewMember::OWNER_DISPATCH_TASK)
             ->orderBy('sort_no');
     }
 }

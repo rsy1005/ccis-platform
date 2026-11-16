@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\OrgOrganization;
 use App\Models\User;
 use App\Models\VehicleDevice;
@@ -32,7 +32,7 @@ class VehicleDeviceTest extends TestCase
         ]), 'api');
     }
 
-    private function createVehicle(): Ambulance
+    private function createVehicle(): EmsAmbulance
     {
         static $sequence = 0;
         $org = OrgOrganization::create([
@@ -42,7 +42,7 @@ class VehicleDeviceTest extends TestCase
             'level' => 'CITY',
         ]);
 
-        return Ambulance::create([
+        return EmsAmbulance::create([
             'vehicle_code' => 'VEH-D'.$sequence,
             'plate_no' => '川A'.(5000 + $sequence).'急救',
             'org_id' => $org->id,

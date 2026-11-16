@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Simhub;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -43,7 +43,7 @@ abstract class SimhubTestCase extends TestCase
         $this->actingAs($user, 'api');
 
         // 共享测试库可能已有 120-01（其他同学回补的车辆），复用避免唯一索引冲突
-        $ambulance = Ambulance::query()->firstOrCreate(
+        $ambulance = EmsAmbulance::query()->firstOrCreate(
             ['vehicle_code' => $this->vehicleCode],
             [
                 'plate_no' => '川 A·1200',

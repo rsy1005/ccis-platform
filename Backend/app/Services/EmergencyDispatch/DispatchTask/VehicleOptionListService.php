@@ -3,7 +3,7 @@
 namespace App\Services\EmergencyDispatch\DispatchTask;
 
 use App\Enums\Ems\AmbulanceStatus;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\User;
 use App\Services\EmergencyDispatch\Support\AmbulanceAvailabilityService;
 use App\Support\Query\LikePattern;
@@ -29,7 +29,7 @@ class VehicleOptionListService
         $orgId = $filters['org_id'] ?? ($operator?->org_id === null ? null : (int) $operator->org_id);
         $limit = (int) ($filters['limit'] ?? 50);
 
-        $query = Ambulance::query()
+        $query = EmsAmbulance::query()
             ->select([
                 'id', 'vehicle_code', 'plate_no', 'vehicle_type', 'org_id',
                 'status', 'online', 'current_driver_name', 'crew_names', 'last_located_at',
@@ -61,14 +61,14 @@ class VehicleOptionListService
 
         return [
             'total' => $total,
-            'list' => $vehicles->map(fn (Ambulance $vehicle) => $this->present($vehicle))->all(),
+            'list' => $vehicles->map(fn (EmsAmbulance $vehicle) => $this->present($vehicle))->all(),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function present(Ambulance $vehicle): array
+    private function present(EmsAmbulance $vehicle): array
     {
         $status = AmbulanceStatus::tryFrom((string) $vehicle->status);
 

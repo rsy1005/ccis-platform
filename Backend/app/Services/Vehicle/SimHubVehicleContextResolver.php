@@ -4,7 +4,7 @@ namespace App\Services\Vehicle;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use Illuminate\Support\Facades\Log;
 
@@ -17,9 +17,9 @@ use Illuminate\Support\Facades\Log;
  */
 class SimHubVehicleContextResolver
 {
-    public function vehicle(string $vehicleId): Ambulance
+    public function vehicle(string $vehicleId): EmsAmbulance
     {
-        $vehicle = Ambulance::query()
+        $vehicle = EmsAmbulance::query()
             ->select(['id', 'vehicle_code'])
             ->find($vehicleId);
 
@@ -30,7 +30,7 @@ class SimHubVehicleContextResolver
         return $vehicle;
     }
 
-    public function deviceCode(Ambulance $vehicle): string
+    public function deviceCode(EmsAmbulance $vehicle): string
     {
         $deviceCode = VehicleDevice::query()
             ->where('ambulance_id', $vehicle->id)

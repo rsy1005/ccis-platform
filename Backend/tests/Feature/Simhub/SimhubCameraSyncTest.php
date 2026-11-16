@@ -79,9 +79,10 @@ class SimhubCameraSyncTest extends SimhubTestCase
         $this->service()->syncAll([$this->vehicleId]);
         $this->service()->syncAll([$this->vehicleId]);
 
-        // 幂等键 device_code（§6）：两次同步本车仍只有 2 路
+        // 幂等键 device_code（§6）：两次同步本车的两路摄像头仍各只有一条
+        // 共享测试库可能有其他团队的存量设备，按本用例的 device_code 精确计数
         $this->assertSame(2, VehicleDevice::query()
-            ->where('device_type', 'CAMERA')
+            ->whereIn('device_code', ['CAM-120-01-1', 'CAM-120-01-2'])
             ->where('ambulance_id', $this->vehicleId)
             ->count());
     }

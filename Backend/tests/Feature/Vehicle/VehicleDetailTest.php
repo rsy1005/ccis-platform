@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Vehicle;
 
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\AmbulanceShift;
-use App\Models\DispatchTask;
-use App\Models\Event;
+use App\Models\EmsDispatchTask;
+use App\Models\EmsEvent;
 use App\Models\OrgOrganization;
 use App\Models\User;
 use App\Models\VehicleDevice;
@@ -33,7 +33,7 @@ class VehicleDetailTest extends TestCase
         ]), 'api');
     }
 
-    private function createVehicle(array $attributes = []): Ambulance
+    private function createVehicle(array $attributes = []): EmsAmbulance
     {
         static $sequence = 0;
         $org = OrgOrganization::create([
@@ -44,7 +44,7 @@ class VehicleDetailTest extends TestCase
         ]);
         $n = $sequence;
 
-        return Ambulance::create(array_merge([
+        return EmsAmbulance::create(array_merge([
             'vehicle_code' => 'VEH-'.$n,
             'plate_no' => '川A'.(2000 + $n).'急救',
             'org_id' => $org->id,
@@ -55,7 +55,7 @@ class VehicleDetailTest extends TestCase
         ], $attributes));
     }
 
-    private function detailUri(Ambulance $vehicle): string
+    private function detailUri(EmsAmbulance $vehicle): string
     {
         return '/api/v1/vehicles/'.$vehicle->id;
     }
@@ -125,7 +125,7 @@ class VehicleDetailTest extends TestCase
     /** ems_event 的 occurred_at 为必填且不在模型 fillable，用 insert 造数 */
     private function createEvent(array $attributes): int
     {
-        return (int) Event::query()->insertGetId(array_merge([
+        return (int) EmsEvent::query()->insertGetId(array_merge([
             'occurred_at' => '2026-11-05 09:00:00',
         ], $attributes), 'id');
     }
@@ -139,7 +139,7 @@ class VehicleDetailTest extends TestCase
             'risk_level' => 'HIGH',
             'chief_complaint' => '车祸伤',
         ]);
-        DispatchTask::create([
+        EmsDispatchTask::create([
             'task_no' => 'TASK-2026-001',
             'ambulance_id' => $vehicle->id,
             'event_id' => $eventId,
@@ -167,7 +167,7 @@ class VehicleDetailTest extends TestCase
             'risk_level' => 'LOW',
             'chief_complaint' => '腹痛',
         ]);
-        DispatchTask::create([
+        EmsDispatchTask::create([
             'task_no' => 'TASK-2026-002',
             'ambulance_id' => $vehicle->id,
             'event_id' => $eventId,

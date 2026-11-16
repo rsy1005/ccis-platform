@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Enums\Ems\SyncStatus;
-use App\Models\Ambulance;
+use App\Models\EmsAmbulance;
 use App\Models\VehicleDevice;
 use App\Services\Simhub\SimHubClient;
 use Illuminate\Support\Facades\Log;
@@ -97,7 +97,7 @@ class SimHubVehicleSyncService
         }
 
         try {
-            $vehicle = Ambulance::query()->updateOrCreate(
+            $vehicle = EmsAmbulance::query()->updateOrCreate(
                 ['vehicle_code' => $vehicleCode],
                 $attributes,
             );
@@ -121,7 +121,7 @@ class SimHubVehicleSyncService
      * 台账 deviceCode 关联 ems_vehicle_device（device_type=TERMINAL），
      * 供 T-01 换 token 时按车取终端编号；设备写入失败不影响台账主记录。
      */
-    private function ensureTerminalDevice(Ambulance $vehicle, string $deviceCode): void
+    private function ensureTerminalDevice(EmsAmbulance $vehicle, string $deviceCode): void
     {
         if ($deviceCode === '') {
             return;
