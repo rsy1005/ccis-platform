@@ -46,7 +46,7 @@ class SimhubTerminalDeviceSyncTest extends SimhubTestCase
 
     public function test_同步终端台账并按编码约定解析归属(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTerminals();
 
         // TERM-120-01 → 车辆 120-01（setUp firstOrCreate）；
@@ -75,7 +75,7 @@ class SimhubTerminalDeviceSyncTest extends SimhubTestCase
 
     public function test_既有归属关联不被覆盖(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         // 预置设备行：车辆台账同步（§5.2）已建立 ambulance_id 关联。
         // 共享库可能已有真机回归提交的 TERM-120-01，firstOrCreate 复用；未命中时
         // 事务内置为未在线状态（结束回滚），用于验证同步后翻转为在线。
@@ -101,7 +101,7 @@ class SimhubTerminalDeviceSyncTest extends SimhubTestCase
 
     public function test_重复同步幂等且与摄像头条目共存(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         // 摄像头条目（VehicleCameraSyncService 落 CAMERA）与终端按 device_code 共存；
         // 共享库可能已有真机回归提交的同编码行，firstOrCreate 复用（事务回滚不留痕）
         VehicleDevice::query()->firstOrCreate(

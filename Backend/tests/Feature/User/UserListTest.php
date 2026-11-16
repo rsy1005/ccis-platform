@@ -30,7 +30,7 @@ class UserListTest extends TestCase
 
         User::factory()->count(3)->create();
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL);
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -49,7 +49,7 @@ class UserListTest extends TestCase
         User::factory()->count(2)->create(['org_id' => $org->id]);
         User::factory()->count(3)->create(['org_id' => null]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id);
 
         $response->assertStatus(200)
@@ -62,7 +62,7 @@ class UserListTest extends TestCase
         User::factory()->count(2)->create(['status' => 'ENABLED']);
         User::factory()->count(3)->create(['status' => 'DISABLED']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?status=DISABLED');
 
         $response->assertStatus(200)
@@ -76,7 +76,7 @@ class UserListTest extends TestCase
         User::factory()->create(['login_name' => 'zhangsan_doc']);
         User::factory()->create(['phone' => '13900001111']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?keyword=张三');
 
         $response->assertStatus(200)
@@ -90,7 +90,7 @@ class UserListTest extends TestCase
 
         User::factory()->count(5)->create();
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?pageNum=1&pageSize=3');
 
         $response->assertStatus(200)
@@ -103,7 +103,7 @@ class UserListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?pageSize=101')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -113,7 +113,7 @@ class UserListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?status=NOT_VALID')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -123,7 +123,7 @@ class UserListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL);
 
         $response->assertStatus(200);
         $this->assertNotEmpty($response->json('data.list'));
@@ -145,7 +145,7 @@ class UserListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL);
 
         foreach ($response->json('data.list') as $item) {
             $this->assertArrayNotHasKey('passwordHash', $item);

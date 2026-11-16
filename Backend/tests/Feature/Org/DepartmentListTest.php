@@ -28,7 +28,7 @@ class DepartmentListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL)
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -42,7 +42,7 @@ class DepartmentListTest extends TestCase
         OrgDepartment::factory()->count(3)->create(['org_id' => $org->id]);
         OrgDepartment::factory()->count(2)->create(); // 其他机构
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id);
 
         $response->assertStatus(200)
@@ -67,7 +67,7 @@ class DepartmentListTest extends TestCase
             'type' => 'ADMIN',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id.'&type=CLINICAL');
 
         $response->assertStatus(200)
@@ -88,7 +88,7 @@ class DepartmentListTest extends TestCase
             'status' => 'DISABLED',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id.'&status=ENABLED');
 
         $response->assertStatus(200)
@@ -102,7 +102,7 @@ class DepartmentListTest extends TestCase
 
         OrgDepartment::factory()->count(5)->create(['org_id' => $org->id]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id.'&pageNum=1&pageSize=3');
 
         $response->assertStatus(200)
@@ -116,7 +116,7 @@ class DepartmentListTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id.'&type=UNKNOWN')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -128,7 +128,7 @@ class DepartmentListTest extends TestCase
         $org = OrgOrganization::factory()->create();
         OrgDepartment::factory()->create(['org_id' => $org->id]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?orgId='.$org->id);
 
         $response->assertStatus(200);

@@ -5,7 +5,7 @@ namespace App\Services\Vehicle;
 use App\Enums\Ems\SyncStatus;
 use App\Models\Ambulance;
 use App\Models\VehicleDevice;
-use App\Services\SimHub\SimHubClient;
+use App\Services\Simhub\SimHubClient;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 

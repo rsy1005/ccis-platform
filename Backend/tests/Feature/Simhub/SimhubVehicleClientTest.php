@@ -67,7 +67,7 @@ class SimhubVehicleClientTest extends SimhubTestCase
 
     public function test_401清缓存重换token后重试一次成功(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $tokenBody = $this->tokenResponse();
 
         $alarmCallCount = 0;
@@ -89,7 +89,7 @@ class SimhubVehicleClientTest extends SimhubTestCase
 
     public function test_401重换后仍401则抛出不再循环重试(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $tokenBody = $this->tokenResponse();
 
         $this->fakeSimhub(function (Request $request) use ($tokenBody) {
@@ -113,7 +113,7 @@ class SimhubVehicleClientTest extends SimhubTestCase
 
     public function test_601绝不重试(): void
     {
-        config(['services.simhub.retry_times' => 3]);
+        config(['services.simhub.retry_max' => 3]);
         $tokenBody = $this->tokenResponse();
 
         $this->fakeSimhub(function (Request $request) use ($tokenBody) {
@@ -139,7 +139,7 @@ class SimhubVehicleClientTest extends SimhubTestCase
 
     public function test_404映射主系统DATA_NOT_FOUND且不重试(): void
     {
-        config(['services.simhub.retry_times' => 3]);
+        config(['services.simhub.retry_max' => 3]);
         $tokenBody = $this->tokenResponse();
 
         $this->fakeSimhub(function (Request $request) use ($tokenBody) {
@@ -163,7 +163,7 @@ class SimhubVehicleClientTest extends SimhubTestCase
 
     public function test_500重试耗尽后抛出可重试异常(): void
     {
-        config(['services.simhub.retry_times' => 0]); // 避免测试内真实 sleep
+        config(['services.simhub.retry_max' => 0]); // 避免测试内真实 sleep
         $tokenBody = $this->tokenResponse();
 
         $this->fakeSimhub(function (Request $request) use ($tokenBody) {

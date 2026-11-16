@@ -6,7 +6,7 @@ use App\Models\Ambulance;
 use App\Models\ClinVital;
 use App\Models\EmsDispatchTask;
 use App\Models\PatPatient;
-use App\Services\SimHub\SimHubClient;
+use App\Services\Simhub\SimHubClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 

@@ -25,7 +25,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, $this->payload());
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL, $this->payload());
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -57,9 +57,9 @@ class ExpertCreateTest extends TestCase
     public function test_手机号重复返回409(): void
     {
         $viewer = User::factory()->create();
-        $this->actingAs($viewer, 'api')->postJson(self::URL, $this->payload())->assertStatus(200);
+        $this->actingAsAdmin($viewer)->postJson(self::URL, $this->payload())->assertStatus(200);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['username' => 'expother']))
             ->assertStatus(409)
             ->assertJsonPath('code', 30003);
@@ -68,9 +68,9 @@ class ExpertCreateTest extends TestCase
     public function test_登录账号重复返回409(): void
     {
         $viewer = User::factory()->create();
-        $this->actingAs($viewer, 'api')->postJson(self::URL, $this->payload())->assertStatus(200);
+        $this->actingAsAdmin($viewer)->postJson(self::URL, $this->payload())->assertStatus(200);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload([
                 'phone' => '13900002222',
                 'username' => 'expwangjg',
@@ -83,7 +83,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['phone' => '12345']))
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -93,7 +93,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['username' => '1abc']))
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -103,7 +103,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['password' => '123']))
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -113,7 +113,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['title' => 'PROFESSOR']))
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -123,7 +123,7 @@ class ExpertCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, $this->payload(['email' => 'not-an-email']))
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

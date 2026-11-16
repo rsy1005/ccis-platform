@@ -102,6 +102,10 @@ final class SimhubTokenManager
     {
         $configured = (string) config('services.simhub.terminal_secrets', '');
 
+        if ($configured === '') {
+            $configured = (string) config('services.simhub.terminal_secret', '');
+        }
+
         foreach (array_filter(explode(',', $configured)) as $pair) {
             [$code, $value] = array_pad(explode('=', $pair, 2), 2, '');
             if (trim($code) === $deviceCode && $value !== '') {
@@ -114,12 +118,20 @@ final class SimhubTokenManager
 
     private function cacheKey(string $deviceCode): string
     {
-        return config('services.simhub.token_cache_prefix').$deviceCode;
+        $prefix = (string) config('services.simhub.token_cache_prefix', '');
+
+        return ($prefix !== '' ? $prefix : 'eccis:ext:simhub:token:').$deviceCode;
     }
 
     private function baseUrl(): string
     {
-        return rtrim((string) config('services.simhub.base_url', ''), '/');
+        $baseUrl = rtrim((string) config('services.simhub.base_url', ''), '/');
+
+        if ($baseUrl === '') {
+            throw new SimhubException(0, 0, '未配置 SimHub 地址（SIMHUB_BASE_URL）');
+        }
+
+        return $baseUrl;
     }
 
     private function connectTimeout(): int

@@ -5,7 +5,7 @@ namespace App\Services\Vehicle;
 use App\Models\Ambulance;
 use App\Models\EmsDispatchTask;
 use App\Models\VehicleTrack;
-use App\Services\SimHub\SimHubClient;
+use App\Services\Simhub\SimHubClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;

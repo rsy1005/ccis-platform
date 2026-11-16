@@ -41,7 +41,7 @@ class SimhubStreamTest extends SimhubTestCase
 
     public function test_取流返回地址与时效并成对(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeStream();
 
         $response = $this->getJson(self::ENDPOINT.'?deviceCode=CAM-120-01-1');
@@ -54,7 +54,7 @@ class SimhubStreamTest extends SimhubTestCase
 
     public function test_取流地址不落库(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         // 共享库可能已有真机回归提交的同编码设备行（如 CAM-120-01-1），firstOrCreate 复用
         $device = VehicleDevice::query()->firstOrCreate(
             ['device_code' => 'CAM-120-01-1'],
@@ -76,7 +76,7 @@ class SimhubStreamTest extends SimhubTestCase
 
     public function test_缺deviceCode返回参数错误(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeStream();
 
         $response = $this->getJson(self::ENDPOINT);

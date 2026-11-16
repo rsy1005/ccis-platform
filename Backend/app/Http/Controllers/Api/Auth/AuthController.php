@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RefreshTokenRequest;
 use App\Models\User;
+use App\Services\Auth\AuthUserPresenter;
 use App\Services\Auth\LoginService;
 use App\Services\Auth\LogoutService;
 use App\Services\Auth\RefreshTokenService;
@@ -15,7 +16,7 @@ use Illuminate\Http\JsonResponse;
 /**
  * 登录认证（接口文档 05 §4.1）。
  *
- * 三个接口都是写操作，各自独立成 Service；Controller 只做收参 → 调 Service → 返回。
+ * 写接口各自独立成 Service；Controller 只做收参 → 调 Service → 返回。
  */
 class AuthController extends Controller
 {
@@ -23,6 +24,7 @@ class AuthController extends Controller
         private readonly LoginService $loginService,
         private readonly LogoutService $logoutService,
         private readonly RefreshTokenService $refreshTokenService,
+        private readonly AuthUserPresenter $presenter,
     ) {}
 
     /**
@@ -57,5 +59,16 @@ class AuthController extends Controller
         $data = $this->refreshTokenService->refresh((string) $request->validated('refreshToken'));
 
         return Result::success('刷新成功', $data);
+    }
+
+    /**
+     * 4.2.1 获取当前登录用户信息（含主角色与页面权限码）。
+     */
+    public function me(): JsonResponse
+    {
+        /** @var User $user */
+        $user = request()->user();
+
+        return Result::success('获取成功', $this->presenter->present($user));
     }
 }

@@ -26,7 +26,7 @@ class ExpertWorkStatusTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert(['work_status' => 'FREE']);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/work-status')
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -40,7 +40,7 @@ class ExpertWorkStatusTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert(['work_status' => 'BUSY']);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/work-status')
             ->assertStatus(200)
             ->assertJsonPath('data.workStatus', 'FREE');
@@ -56,7 +56,7 @@ class ExpertWorkStatusTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/99999999/work-status')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);

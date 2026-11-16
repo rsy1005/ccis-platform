@@ -28,7 +28,7 @@ class UserResetPasswordTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/password', [])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -39,7 +39,7 @@ class UserResetPasswordTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/password', ['newPassword' => '123'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -49,7 +49,7 @@ class UserResetPasswordTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/999999/password', ['newPassword' => 'NewPass123'])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -60,7 +60,7 @@ class UserResetPasswordTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/password', ['newPassword' => 'NewPassword@2026']);
 
         $response->assertStatus(200)

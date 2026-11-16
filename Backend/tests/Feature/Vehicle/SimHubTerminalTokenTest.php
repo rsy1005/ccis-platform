@@ -4,7 +4,7 @@ namespace Tests\Feature\Vehicle;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;
-use App\Services\SimHub\SimHubTokenProvider;
+use App\Services\Simhub\SimHubTokenProvider;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 

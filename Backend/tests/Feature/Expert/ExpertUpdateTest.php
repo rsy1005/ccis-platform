@@ -24,7 +24,7 @@ class ExpertUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $response = $this->actingAs($viewer, 'api')->putJson('/api/v1/experts/'.$expert->id, [
+        $response = $this->actingAsAdmin($viewer)->putJson('/api/v1/experts/'.$expert->id, [
             'name' => '李大勇',
             'phone' => '13900003333',
             'title' => 'DEPUTY_CHIEF',
@@ -58,7 +58,7 @@ class ExpertUpdateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/99999999', [
                 'name' => '不存在',
                 'phone' => '13900004444',
@@ -74,7 +74,7 @@ class ExpertUpdateTest extends TestCase
         $this->createExpert(['phone' => '13900005555']);
         $expert = $this->createExpert(['phone' => '13900006666']);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id, [
                 'name' => $expert->name,
                 'phone' => '13900005555',
@@ -89,7 +89,7 @@ class ExpertUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id, [
                 'name' => '李大勇',
                 'phone' => '13900007777',

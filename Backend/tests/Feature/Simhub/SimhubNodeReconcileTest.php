@@ -67,7 +67,7 @@ class SimhubNodeReconcileTest extends SimhubTestCase
 
     public function test_对账判定正确且不覆盖本地节点(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeNodes();
 
         $response = $this->getJson(sprintf(self::ENDPOINT, $this->taskNo));
@@ -98,7 +98,7 @@ class SimhubNodeReconcileTest extends SimhubTestCase
 
     public function test_完全一致时consistent为true(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $tokenBody = $this->tokenResponse();
         Http::fake(function (Request $request) use ($tokenBody) {
             if (str_contains((string) $request->url(), '/terminal/token')) {
@@ -120,7 +120,7 @@ class SimhubNodeReconcileTest extends SimhubTestCase
 
     public function test_本地无该任务时透传终端视角节点列表(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeNodes();
 
         // MANUAL 行即便 task_no 撞编号也绝不进入对账（决策 R1：收养/对账限定 EXT_120）
@@ -142,7 +142,7 @@ class SimhubNodeReconcileTest extends SimhubTestCase
 
     public function test_既有管线编号口径按task_no路由进对账(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeNodes();
 
         // 决策 R1：既有管线把模拟器 taskNo 放 task_no（ext_task_no 为 120 中心编码），

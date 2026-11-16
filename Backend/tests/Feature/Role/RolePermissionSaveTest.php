@@ -31,7 +31,7 @@ class RolePermissionSaveTest extends TestCase
 
         $version = $this->version($viewer, $role->id);
 
-        $response = $this->actingAs($viewer, 'api')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
             'permissionCodes' => ['quality:board'],
             'version' => $version,
         ]);
@@ -53,7 +53,7 @@ class RolePermissionSaveTest extends TestCase
 
         $version = $this->version($viewer, $role->id);
 
-        $response = $this->actingAs($viewer, 'api')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
             'permissionCodes' => [],
             'version' => $version,
         ]);
@@ -68,7 +68,7 @@ class RolePermissionSaveTest extends TestCase
         $role = $this->createRole();
         $version = $this->version($viewer, $role->id);
 
-        $response = $this->actingAs($viewer, 'api')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->putJson('/api/v1/roles/'.$role->id.'/permissions', [
             'permissionCodes' => ['dispatch:event', 'dispatch:event'],
             'version' => $version,
         ]);
@@ -82,7 +82,7 @@ class RolePermissionSaveTest extends TestCase
         $viewer = User::factory()->create();
         $role = $this->createRole();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/'.$role->id.'/permissions', [
                 'permissionCodes' => ['dispatch:event'],
                 'version' => 1,
@@ -97,7 +97,7 @@ class RolePermissionSaveTest extends TestCase
         $role = $this->createRole();
         $version = $this->version($viewer, $role->id);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/'.$role->id.'/permissions', [
                 'permissionCodes' => ['unknown:permission'],
                 'version' => $version,
@@ -110,7 +110,7 @@ class RolePermissionSaveTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/99999999/permissions', [
                 'permissionCodes' => [],
                 'version' => 1,
@@ -135,7 +135,7 @@ class RolePermissionSaveTest extends TestCase
 
     private function version(User $viewer, int $roleId): int
     {
-        return (int) $this->actingAs($viewer, 'api')
+        return (int) $this->actingAsWithPermission($viewer, 'system:role')
             ->getJson('/api/v1/roles/'.$roleId.'/permissions')
             ->json('data.role.version');
     }

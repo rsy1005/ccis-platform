@@ -28,7 +28,7 @@ class DepartmentUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$dept->id, ['name' => '新名称'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -38,7 +38,7 @@ class DepartmentUpdateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/999999', ['version' => 0])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -52,7 +52,7 @@ class DepartmentUpdateTest extends TestCase
             'description' => '旧描述',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$dept->id, [
                 'version' => 0,
                 'name' => '新科室名',
@@ -78,7 +78,7 @@ class DepartmentUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create(['type' => 'CLINICAL']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$dept->id, [
                 'version' => 0,
                 'type' => 'ADMIN',
@@ -95,7 +95,7 @@ class DepartmentUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$dept->id, [
                 'version' => 0,
                 'type' => 'INVALID_TYPE',
@@ -109,7 +109,7 @@ class DepartmentUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$dept->id, [
                 'version' => 0,
                 'name' => '',

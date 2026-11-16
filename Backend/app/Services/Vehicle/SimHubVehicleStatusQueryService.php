@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Models\Ambulance;
-use App\Services\SimHub\SimHubClient;
+use App\Services\Simhub\SimHubClient;
 
 /**
  * 车辆状态实时查询（G-03 GET /internal/v1/vehicles/{code}/status，接口文档 §5.3）。

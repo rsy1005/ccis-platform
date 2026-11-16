@@ -29,7 +29,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -40,7 +40,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [
                 'name' => '新科室',
             ])
@@ -53,7 +53,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [
                 'name' => '新科室',
                 'type' => 'CLINICAL',
@@ -67,7 +67,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [
                 'name' => '新科室',
                 'type' => 'CLINICAL',
@@ -82,7 +82,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL.'/'.$org->id.'/departments', [
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL.'/'.$org->id.'/departments', [
             'name' => '急诊医学科',
             'type' => 'CLINICAL',
             'isPublic' => true,
@@ -115,7 +115,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [
                 'name' => '新科室',
                 'type' => 'UNKNOWN_TYPE',
@@ -130,7 +130,7 @@ class DepartmentCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/999999/departments', [
                 'name' => '新科室',
                 'type' => 'CLINICAL',
@@ -146,7 +146,7 @@ class DepartmentCreateTest extends TestCase
         $viewer = User::factory()->create();
         $org = OrgOrganization::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL.'/'.$org->id.'/departments', [
                 'name' => str_repeat('超', 65),
                 'type' => 'CLINICAL',

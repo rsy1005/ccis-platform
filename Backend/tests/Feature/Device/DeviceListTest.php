@@ -7,18 +7,18 @@ use App\Models\DevDevice;
 use App\Models\OrgDepartment;
 use App\Models\OrgOrganization;
 use App\Models\PatPatient;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 /**
  * GET /api/v1/devices（接口文档 02 §4.4.1）。
  *
- * 隔离方式与既有测试一致：RefreshDatabase + sqlite :memory:（.env.testing），
- * 表结构来自仓库迁移文件（dev_device 等 6 张本次补录，与现网逐项核对一致）。
+ * 隔离方式与既有测试一致：DatabaseTransactions，表结构由建表脚本维护，
+ * 测试只在事务内读写、结束回滚，不重建共享测试库。
  */
 class DeviceListTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private const URI = '/api/v1/devices';
 

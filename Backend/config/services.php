@@ -58,41 +58,16 @@ return [
     | 外部系统模拟器 SimHub（主系统调用模拟器接口文档 V1.0）
     |--------------------------------------------------------------------------
     |
-    | 联调环境地址与密钥可以进配置文件（§2.3）；密钥不写日志、不出现在
-    | 接口响应里。正式环境落 sys_platform_integration / ext_hospital_provider。
-    |
-    | 车载侧凭据（§5.1）：一机一密，默认按公式派生
-    |   'sim-' + substr(md5('simhub-terminal|' . deviceCode), 0, 16)
-    | 可用 SIMHUB_TERMINAL_SECRETS 覆盖（格式 "TERM-120-01=xxx,TERM-120-02=yyy"）。
-    |
-    */
-
-    'simhub' => [
-        'base_url' => env('SIMHUB_BASE_URL', 'http://127.0.0.1:18790'),
-        // 主系统拉取车载数据时使用的终端身份（文档未规定，联调用默认终端）
-        'default_device_code' => env('SIMHUB_DEFAULT_DEVICE_CODE', 'TERM-120-01'),
-        'terminal_secrets' => env('SIMHUB_TERMINAL_SECRETS', ''),
-        // token 缓存键前缀（§5.1 / §10.2#5）；注意 CACHE_PREFIX 必须为空，否则双前缀
-        'token_cache_prefix' => 'eccis:ext:simhub:token:',
-        // token 有效期 7200 秒，提前 300 秒续期（§5.1）
-        'token_ttl' => (int) env('SIMHUB_TOKEN_TTL', 7200),
-        'token_renew_ahead' => (int) env('SIMHUB_TOKEN_RENEW_AHEAD', 300),
-        // 超时与重试（§8.3）：连接 2s、总 5s；重试仅 5xx/超时，指数退避，最多 3 次
-        'connect_timeout' => (int) env('SIMHUB_CONNECT_TIMEOUT', 2),
-        'timeout' => (int) env('SIMHUB_TIMEOUT', 5),
-        'retry_times' => (int) env('SIMHUB_RETRY_TIMES', 3),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | 医院信息平台模拟器（SimHub，接口文档《主系统调用模拟器接口文档 V1.0》）
-    |--------------------------------------------------------------------------
-    |
     | 一个进程两套凭据：
     |   - 医院侧 /api/v1：X-App-Id / X-App-Secret；
     |   - 车载侧 /internal/v1：T-01 换取的 Bearer token，一机一密。
     |
+    | 车载侧一机一密默认按公式派生：
+    |   'sim-' + substr(md5('simhub-terminal|' . deviceCode), 0, 16)
+    | 可用 SIMHUB_TERMINAL_SECRETS 覆盖（格式 "TERM-120-01=xxx,TERM-120-02=yyy"）。
+    |
     | 超时与重试按文档 §8.3：连接 2s、总 5s；仅 5xx/超时重试，最多 3 次。
+    | 密钥不写日志、不出现在接口响应里。
     |
     */
 
@@ -103,11 +78,18 @@ return [
         'app_id' => env('SIMHUB_APP_ID', 'sim-hospital-app'),
         'app_secret' => env('SIMHUB_APP_SECRET', 'sim-hospital-secret'),
         'terminal_secret' => env('SIMHUB_TERMINAL_SECRET', ''),
+        'terminal_secrets' => env('SIMHUB_TERMINAL_SECRETS', ''),
+        // 主系统拉取车载数据时使用的终端身份（文档未规定，联调用默认终端）
+        'default_device_code' => env('SIMHUB_DEFAULT_DEVICE_CODE', 'TERM-120-01'),
+        // token 缓存键前缀（§5.1 / §10.2#5）；注意 CACHE_PREFIX 必须为空，否则双前缀
+        'token_cache_prefix' => 'eccis:ext:simhub:token:',
+        // token 有效期 7200 秒，提前 300 秒续期（§5.1）
+        'token_ttl' => (int) env('SIMHUB_TOKEN_TTL', 7200),
+        'token_renew_ahead' => (int) env('SIMHUB_TOKEN_RENEW_AHEAD', 300),
         'connect_timeout' => (int) env('SIMHUB_CONNECT_TIMEOUT', 2),
         'timeout' => (int) env('SIMHUB_TIMEOUT', 5),
         'retry_max' => (int) env('SIMHUB_RETRY_MAX', 3),
         'retry_sleep_ms' => (int) env('SIMHUB_RETRY_SLEEP_MS', 1000),
-        'token_ttl' => (int) env('SIMHUB_TOKEN_TTL', 7200),
     ],
 
 ];

@@ -23,23 +23,31 @@ class ApiLogMiddleware
     public function handle(Request $request, Closure $next): Response
     {
         $start = microtime(true);
+        $response = null;
+        $failed = false;
 
-        $response = $next($request);
+        try {
+            $response = $next($request);
+        } catch (\Throwable $e) {
+            // 异常也必须留下接口日志，否则失败请求在 api 通道完全不可见
+            $failed = true;
 
-        if (app()->environment('testing')) {
-            return $response;
+            throw $e;
+        } finally {
+            if (! app()->environment('testing')) {
+                Log::channel('api')->info('API请求记录', [
+                    'trace_id' => $request->attributes->get('trace_id'),
+                    'url' => $request->fullUrl(),
+                    'method' => $request->method(),
+                    'ip' => $request->ip(),
+                    'user_id' => RequestContext::userId(),
+                    'request' => SensitiveData::redact($request->all()),
+                    'response_status' => $response?->getStatusCode() ?? 500,
+                    'failed' => $failed,
+                    'duration_ms' => round((microtime(true) - $start) * 1000, 2),
+                ]);
+            }
         }
-
-        Log::channel('api')->info('API请求记录', [
-            'trace_id' => $request->attributes->get('trace_id'),
-            'url' => $request->fullUrl(),
-            'method' => $request->method(),
-            'ip' => $request->ip(),
-            'user_id' => RequestContext::userId(),
-            'request' => SensitiveData::redact($request->all()),
-            'response_status' => $response->getStatusCode(),
-            'duration_ms' => round((microtime(true) - $start) * 1000, 2),
-        ]);
 
         return $response;
     }

@@ -48,7 +48,7 @@ class SimhubCameraSyncTest extends SimhubTestCase
 
     public function test_同步摄像头并归一类型(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeCameras($this->cameraPayload());
 
         // 远程测试库为共享库（存在其他团队的存量车辆），同步范围限定本车
@@ -73,7 +73,7 @@ class SimhubCameraSyncTest extends SimhubTestCase
 
     public function test_重复同步幂等不产生重复设备(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeCameras($this->cameraPayload());
 
         $this->service()->syncAll([$this->vehicleId]);
@@ -88,7 +88,7 @@ class SimhubCameraSyncTest extends SimhubTestCase
 
     public function test_单车失败记录failed其余继续(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         // 摄像头接口 500：该车标 FAIL，不抛出（§7.2 降级）
         $this->fakeCameras(['code' => 500, 'message' => '服务内部错误'], 500);
 

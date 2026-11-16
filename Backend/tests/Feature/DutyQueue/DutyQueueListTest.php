@@ -31,7 +31,7 @@ class DutyQueueListTest extends TestCase
     {
         $fixture = $this->seedQueueFixture();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id.'&deptId='.$fixture['dept']->id)
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -71,7 +71,7 @@ class DutyQueueListTest extends TestCase
             ['shift_type' => 'FULL']
         );
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonCount(1, 'data.list.0.onDuty')
@@ -85,7 +85,7 @@ class DutyQueueListTest extends TestCase
         $doctor = $fixture['doctor'];
         $doctor->forceFill(['phone' => '13812341111'])->save();
 
-        $this->actingAs($doctor, 'api')
+        $this->actingAsAdmin($doctor)
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.onDuty.0.phone', '138****1111');
@@ -98,7 +98,7 @@ class DutyQueueListTest extends TestCase
         // 班次是昨天，at 取今天
         $at = Carbon::now()->addDay()->format('Y-m-d H:i:s');
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id.'&at='.urlencode($at))
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.onDuty', []);
@@ -119,7 +119,7 @@ class DutyQueueListTest extends TestCase
 
         $at = Carbon::now()->subDay()->setTime(23, 0)->format('Y-m-d H:i:s');
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id.'&at='.urlencode($at))
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.onDuty.0.userId', (string) $fixture['doctor']->id);
@@ -141,7 +141,7 @@ class DutyQueueListTest extends TestCase
         // at 落在次日 01:00，仍属于前一晚的班次
         $at = Carbon::now()->subDay()->setTime(20, 0)->addHours(5)->format('Y-m-d H:i:s');
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id.'&at='.urlencode($at))
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.onDuty.0.userId', (string) $fixture['doctor']->id);
@@ -159,7 +159,7 @@ class DutyQueueListTest extends TestCase
 
         $fixture['queue']->forceFill(['fallback_doctor_id' => $fallback->id])->save();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.fallbackDoctor.doctorId', (string) $fallback->id)
@@ -171,7 +171,7 @@ class DutyQueueListTest extends TestCase
     {
         $fixture = $this->seedQueueFixture();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.fallbackDoctor.doctorId', (string) $fixture['doctor']->id)
@@ -185,7 +185,7 @@ class DutyQueueListTest extends TestCase
         // 清掉班次
         $fixture['queue']->shifts()->delete();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.fallbackDoctor', null)
@@ -197,7 +197,7 @@ class DutyQueueListTest extends TestCase
         $fixture = $this->seedQueueFixture();
         $fixture['queue']->forceFill(['enabled' => false])->save();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.total', 0)
@@ -209,7 +209,7 @@ class DutyQueueListTest extends TestCase
         $fixture = $this->seedQueueFixture();
         $fixture['queue']->forceFill(['enabled' => false])->save();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id.'&enabledOnly=false')
             ->assertStatus(200)
             ->assertJsonPath('data.total', 1)
@@ -223,7 +223,7 @@ class DutyQueueListTest extends TestCase
 
         $fixture['queue']->forceFill(['admin_user_ids' => [$admin->id]])->save();
 
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL.'?orgId='.$fixture['org']->id)
             ->assertStatus(200)
             ->assertJsonPath('data.list.0.adminUserIds.0', (string) $admin->id);
@@ -234,7 +234,7 @@ class DutyQueueListTest extends TestCase
         $fixture = $this->seedQueueFixture();
 
         // 医生属于该机构，不传 orgId 也应能查到
-        $this->actingAs($fixture['doctor'], 'api')
+        $this->actingAsAdmin($fixture['doctor'])
             ->getJson(self::URL)
             ->assertStatus(200)
             ->assertJsonPath('data.total', 1)
@@ -245,7 +245,7 @@ class DutyQueueListTest extends TestCase
     {
         $operator = $this->makeUser();
 
-        $this->actingAs($operator, 'api')
+        $this->actingAsAdmin($operator)
             ->getJson(self::URL.'?at=2026-10-27')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

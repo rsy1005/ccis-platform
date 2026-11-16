@@ -102,10 +102,20 @@ final class SimhubVehicleClient
      *
      * @return mixed 模拟器 data 字段内容
      */
-    private function request(string $method, string $path, array $query = []): mixed    {
+    private function request(string $method, string $path, array $query = []): mixed
+    {
         $baseUrl = rtrim((string) config('services.simhub.base_url', ''), '/');
-        $deviceCode = (string) config('services.simhub.default_device_code', '');
-        $maxRetries = max(0, (int) config('services.simhub.retry_times', 3));
+        $deviceCode = trim((string) config('services.simhub.default_device_code', ''));
+        $maxRetries = max(0, (int) config('services.simhub.retry_max', 3));
+
+        if ($baseUrl === '') {
+            throw new SimhubException(0, 0, '未配置 SimHub 地址（SIMHUB_BASE_URL）');
+        }
+
+        if ($deviceCode === '') {
+            throw new SimhubException(0, 0, '未配置 SimHub 默认终端（SIMHUB_DEFAULT_DEVICE_CODE），无法换取车载侧 token');
+        }
+
         $retries = 0;
         $retried401 = false;
 

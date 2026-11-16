@@ -1682,7 +1682,7 @@ class Handler extends ExceptionHandler
 ### 6.3 测试代码规范
 
 - 目录 `tests/Feature/{Module}/{功能}Test.php`，方法命名 `test_场景_期望`。
-- 统一 `use RefreshDatabase;`；登录辅助方法封装复用。
+- 统一 `use DatabaseTransactions;`（共享测试库禁止 `RefreshDatabase`，避免 `migrate:fresh` 删库）；登录辅助方法封装复用。
 - 断言统一结构 `code / success / msg / data`，关键字段用 `assertJsonPath`，落库用 `assertDatabaseHas / assertDatabaseMissing`。
 - 禁止依赖执行顺序、只写成功路径、`sleep()`、真实网络/第三方调用。
 

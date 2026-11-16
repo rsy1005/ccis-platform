@@ -26,7 +26,7 @@ class RolePermissionCatalogTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL);
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -36,14 +36,14 @@ class RolePermissionCatalogTest extends TestCase
                 ],
             ]);
 
-        $this->assertCount(20, $response->json('data'));
+        $this->assertCount(23, $response->json('data'));
     }
 
     public function test_权限点包含角色权限与模块枚举合法(): void
     {
         $viewer = User::factory()->create();
 
-        $data = $this->actingAs($viewer, 'api')->getJson(self::URL)->json('data');
+        $data = $this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL)->json('data');
 
         $codes = array_column($data, 'code');
         $this->assertContains('system:role', $codes);
@@ -60,7 +60,7 @@ class RolePermissionCatalogTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $data = $this->actingAs($viewer, 'api')->getJson(self::URL)->json('data');
+        $data = $this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL)->json('data');
 
         foreach ($data as $item) {
             $this->assertMatchesRegularExpression('/^[a-z]+:[a-z]+$/', $item['code']);

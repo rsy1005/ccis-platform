@@ -29,7 +29,7 @@ class RoleCreateTest extends TestCase
         $viewer = User::factory()->create();
         $code = 'TEST_'.strtoupper(substr(uniqid(), -6));
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->postJson(self::URL, [
             'code' => $code,
             'name' => '急救组长',
         ]);
@@ -54,7 +54,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->postJson(self::URL, [
             'code' => 'lower_case_role',
             'name' => '小写编码角色',
         ]);
@@ -76,7 +76,7 @@ class RoleCreateTest extends TestCase
             'guard_name' => 'api',
         ]);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->postJson(self::URL, ['code' => $code, 'name' => '重复角色'])
             ->assertStatus(409)
             ->assertJsonPath('code', 30003);
@@ -86,7 +86,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->postJson(self::URL, ['code' => '1_BAD', 'name' => '非法编码'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -96,7 +96,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->postJson(self::URL, ['code' => 'NO_NAME_ROLE'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -106,7 +106,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->postJson(self::URL, ['code' => 'LONG_NAME_ROLE', 'name' => str_repeat('长', 21)])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -116,7 +116,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->postJson(self::URL, [
             'code' => 'WITH_PERM_ROLE',
             'name' => '带权限角色',
             'description' => '创建时即分配权限',
@@ -135,7 +135,7 @@ class RoleCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->postJson(self::URL, [
                 'code' => 'BAD_PERM_ROLE',
                 'name' => '非法权限角色',

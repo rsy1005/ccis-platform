@@ -26,7 +26,7 @@ class ExpertOperationLogTest extends TestCase
         $viewer = User::factory()->create();
         $this->recordLog('王建国', '新增专家', '创建档案并开通账号 expwangjg');
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL);
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -50,7 +50,7 @@ class ExpertOperationLogTest extends TestCase
         $this->recordLog('李四', '停用专家', '登录账号已同步禁用');
         $this->recordLog('王五', '编辑信息', '姓名 王五');
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?keyword=李四');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?keyword=李四');
 
         $response->assertStatus(200)
             ->assertJsonPath('data.total', 1)
@@ -61,7 +61,7 @@ class ExpertOperationLogTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?pageSize=101')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

@@ -76,5 +76,8 @@ class Kernel extends HttpKernel
 
         // 账号状态闸门：JWT 有效不代表账号仍可用（停用即踢下线）
         'account.enabled' => \App\Http\Middleware\EnsureAccountEnabled::class,
+
+        // 页面级权限（RBAC）：permission:system:user，多个页面码逗号分隔
+        'permission' => \App\Http\Middleware\EnsurePermission::class,
     ];
 }

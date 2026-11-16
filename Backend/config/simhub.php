@@ -17,7 +17,7 @@ return [
     |
     */
 
-    'base_url' => env('SIMHUB_BASE_URL', 'http://106.53.9.56:18790'),
+    'base_url' => env('SIMHUB_BASE_URL', 'http://127.0.0.1:18790'),
 
     'app_id' => env('SIMHUB_APP_ID', ''),
 

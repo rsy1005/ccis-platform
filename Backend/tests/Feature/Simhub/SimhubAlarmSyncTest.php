@@ -48,7 +48,7 @@ class SimhubAlarmSyncTest extends SimhubTestCase
 
     public function test_拉取报警并落库映射正确(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeAlarms($this->alarmPayload());
 
         $response = $this->getJson(self::ENDPOINT);
@@ -73,7 +73,7 @@ class SimhubAlarmSyncTest extends SimhubTestCase
 
     public function test_重复轮询幂等去重不产生重复台账(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeAlarms($this->alarmPayload());
 
         $this->getJson(self::ENDPOINT);
@@ -85,7 +85,7 @@ class SimhubAlarmSyncTest extends SimhubTestCase
 
     public function test_外部不可用降级返回已落库报警(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
 
         // 注意：Http::fake 是合并而非替换（先注册的优先），降级场景必须用
         // 单个 fake + 调用计数实现「第一次成功、之后 500」
@@ -122,7 +122,7 @@ class SimhubAlarmSyncTest extends SimhubTestCase
 
     public function test_残缺报文缺幂等键跳过不中断整批(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeAlarms(['code' => 0, 'data' => [
             'list' => [
                 ['alarmLevel' => 'HIGH', 'alarmMessage' => '缺 alarmCode'],

@@ -27,7 +27,7 @@ class UserStatusTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/status', [])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -37,7 +37,7 @@ class UserStatusTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/999999/status', ['status' => 'ENABLED'])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -48,7 +48,7 @@ class UserStatusTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create(['status' => 'ENABLED']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/status', ['status' => 'DISABLED']);
 
         $response->assertStatus(200)
@@ -68,7 +68,7 @@ class UserStatusTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create(['status' => 'DISABLED']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/status', ['status' => 'ENABLED']);
 
         $response->assertStatus(200)
@@ -80,7 +80,7 @@ class UserStatusTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id.'/status', ['status' => 'UNKNOWN'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

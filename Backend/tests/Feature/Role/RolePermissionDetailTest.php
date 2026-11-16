@@ -27,7 +27,7 @@ class RolePermissionDetailTest extends TestCase
         $viewer = User::factory()->create();
         $role = $this->createRole();
 
-        $response = $this->actingAs($viewer, 'api')->getJson('/api/v1/roles/'.$role->id.'/permissions');
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->getJson('/api/v1/roles/'.$role->id.'/permissions');
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -53,7 +53,7 @@ class RolePermissionDetailTest extends TestCase
         );
         $role->permissions()->sync([$permission->id]);
 
-        $response = $this->actingAs($viewer, 'api')->getJson('/api/v1/roles/'.$role->id.'/permissions');
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->getJson('/api/v1/roles/'.$role->id.'/permissions');
 
         $response->assertJsonPath('data.role.permissions', ['quality:board']);
     }
@@ -62,7 +62,7 @@ class RolePermissionDetailTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->getJson('/api/v1/roles/99999999/permissions')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);

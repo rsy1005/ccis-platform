@@ -28,7 +28,7 @@ class ExpertListTest extends TestCase
         $viewer = User::factory()->create();
         $this->seedExperts(12, ['dept' => '分页专用科室']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?dept=分页专用科室');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?dept=分页专用科室');
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -44,7 +44,7 @@ class ExpertListTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert(['name' => '钱多多']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?keyword=钱多多');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?keyword=钱多多');
 
         $response->assertStatus(200)
             ->assertJsonPath('data.total', 1)
@@ -57,7 +57,7 @@ class ExpertListTest extends TestCase
         $this->createExpert(['dept' => '心内科专家库']);
         $this->createExpert(['dept' => '呼吸内科专家库']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?dept=心内科');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?dept=心内科');
 
         $response->assertStatus(200)->assertJsonPath('data.total', 1);
         $this->assertSame('心内科专家库', $response->json('data.list.0.dept'));
@@ -69,7 +69,7 @@ class ExpertListTest extends TestCase
         $this->createExpert(['title' => 'RESIDENT', 'dept' => '职称筛选专用']);
         $this->createExpert(['title' => 'CHIEF', 'dept' => '职称筛选专用']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?dept=职称筛选专用&title=CHIEF');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?dept=职称筛选专用&title=CHIEF');
 
         $response->assertStatus(200)->assertJsonPath('data.total', 1);
         $this->assertSame('CHIEF', $response->json('data.list.0.title'));
@@ -81,7 +81,7 @@ class ExpertListTest extends TestCase
         $this->createExpert(['status' => 1, 'dept' => '状态筛选专用']);
         $disabled = $this->createExpert(['status' => 0, 'dept' => '状态筛选专用']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL.'?dept=状态筛选专用&status=0');
+        $response = $this->actingAsAdmin($viewer)->getJson(self::URL.'?dept=状态筛选专用&status=0');
 
         $response->assertStatus(200)
             ->assertJsonPath('data.total', 1)
@@ -92,7 +92,7 @@ class ExpertListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?pageSize=101')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -102,7 +102,7 @@ class ExpertListTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'?title=UNKNOWN')
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

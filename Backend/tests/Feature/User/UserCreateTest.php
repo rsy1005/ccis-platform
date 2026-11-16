@@ -27,7 +27,7 @@ class UserCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, ['name' => '测试医生'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -37,7 +37,7 @@ class UserCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, ['loginName' => 'test_doc'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -48,7 +48,7 @@ class UserCreateTest extends TestCase
         $viewer = User::factory()->create();
 
         // 缺少 initialPassword
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, [
                 'loginName' => 'newdoc',
                 'name' => '新医生',
@@ -57,7 +57,7 @@ class UserCreateTest extends TestCase
             ->assertJsonPath('code', 10001);
 
         // 密码太短
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, [
                 'loginName' => 'newdoc2',
                 'name' => '新医生2',
@@ -72,7 +72,7 @@ class UserCreateTest extends TestCase
         $org = OrgOrganization::factory()->create();
         $viewer = User::factory()->create(['org_id' => $org->id]);
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL, [
             'loginName' => 'auto_doc',
             'name' => '自动机构医生',
             'initialPassword' => 'Passw0rd@2026',
@@ -105,7 +105,7 @@ class UserCreateTest extends TestCase
         $org = OrgOrganization::factory()->create();
         $viewer = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL, [
             'loginName' => 'explicit_doc',
             'name' => '指定机构医生',
             'initialPassword' => 'Passw0rd@2026',
@@ -122,7 +122,7 @@ class UserCreateTest extends TestCase
         $org = OrgOrganization::factory()->create();
         $viewer = User::factory()->create(['org_id' => $org->id]);
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL, [
             'loginName' => 'UpperCase_Doc',
             'name' => '大小写医生',
             'initialPassword' => 'Passw0rd@2026',
@@ -137,7 +137,7 @@ class UserCreateTest extends TestCase
         $existing = User::factory()->create(['login_name' => 'dup_doc']);
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, [
                 'loginName' => 'dup_doc',
                 'name' => '重复医生',
@@ -151,7 +151,7 @@ class UserCreateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, [
                 'loginName' => 'gender_err',
                 'name' => '性别错误',
@@ -166,7 +166,7 @@ class UserCreateTest extends TestCase
     {
         $viewer = User::factory()->create(['org_id' => null]);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->postJson(self::URL, [
                 'loginName' => 'no_org_doc',
                 'name' => '无机构医生',
@@ -181,7 +181,7 @@ class UserCreateTest extends TestCase
         $org = OrgOrganization::factory()->create();
         $viewer = User::factory()->create(['org_id' => $org->id]);
 
-        $response = $this->actingAs($viewer, 'api')->postJson(self::URL, [
+        $response = $this->actingAsAdmin($viewer)->postJson(self::URL, [
             'loginName' => 'no_hash_doc',
             'name' => '哈希隐藏医生',
             'initialPassword' => 'Passw0rd@2026',

@@ -27,7 +27,7 @@ class ExpertDeleteTest extends TestCase
         $expert->sys_user_id = $account->id;
         $expert->save();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->deleteJson('/api/v1/experts/'.$expert->id)
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -46,7 +46,7 @@ class ExpertDeleteTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->deleteJson('/api/v1/experts/99999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -57,9 +57,9 @@ class ExpertDeleteTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')->deleteJson('/api/v1/experts/'.$expert->id)->assertStatus(200);
+        $this->actingAsAdmin($viewer)->deleteJson('/api/v1/experts/'.$expert->id)->assertStatus(200);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson('/api/v1/experts/'.$expert->id)
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);

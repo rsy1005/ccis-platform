@@ -27,7 +27,7 @@ class DepartmentDetailTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -42,7 +42,7 @@ class DepartmentDetailTest extends TestCase
             'status' => 'ENABLED',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/'.$dept->id);
 
         $response->assertStatus(200)
@@ -59,7 +59,7 @@ class DepartmentDetailTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/'.$dept->id);
 
         $response->assertStatus(200);

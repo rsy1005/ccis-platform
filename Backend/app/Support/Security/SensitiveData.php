@@ -27,6 +27,10 @@ final class SensitiveData
         'id_card',
         'idcard',
         'id_number',
+        'idnumber',
+        'id_card_no',
+        'idcardno',
+        'idcardnumber',
     ];
 
     /** 键名后缀命中（camelCase 与 snake_case 都覆盖） */

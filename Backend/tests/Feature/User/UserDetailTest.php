@@ -26,7 +26,7 @@ class UserDetailTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -40,7 +40,7 @@ class UserDetailTest extends TestCase
             'job_title' => '主任医师',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/'.$target->id);
 
         $response->assertStatus(200)
@@ -57,7 +57,7 @@ class UserDetailTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->getJson(self::URL.'/'.$target->id);
 
         $response->assertStatus(200);

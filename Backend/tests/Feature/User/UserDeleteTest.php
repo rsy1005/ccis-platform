@@ -26,7 +26,7 @@ class UserDeleteTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->deleteJson(self::URL.'/999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -37,7 +37,7 @@ class UserDeleteTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->deleteJson(self::URL.'/'.$target->id);
 
         $response->assertStatus(200)

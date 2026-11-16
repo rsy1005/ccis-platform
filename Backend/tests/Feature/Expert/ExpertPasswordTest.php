@@ -27,7 +27,7 @@ class ExpertPasswordTest extends TestCase
         $viewer = User::factory()->create();
         [$expert, $account] = $this->expertWithAccount();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/password', ['password' => 'NewPassw0rd@2026'])
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -48,7 +48,7 @@ class ExpertPasswordTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/password', ['password' => 'Passw0rd@2026'])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -59,7 +59,7 @@ class ExpertPasswordTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/password', ['password' => '123'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

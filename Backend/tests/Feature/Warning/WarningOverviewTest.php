@@ -11,7 +11,7 @@ use App\Models\OrgDepartment;
 use App\Models\OrgOrganization;
 use App\Models\PatPatient;
 use App\Models\WrnWarning;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 /**
@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 class WarningOverviewTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private const URI = '/api/v1/warnings/overview';
 

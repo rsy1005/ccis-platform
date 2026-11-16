@@ -31,7 +31,7 @@ class DutyQueueCommandTest extends TestCase
     {
         [$org, $dept, $doctor] = $this->fixture();
 
-        $response = $this->actingAs($this->makeUser(), 'api')
+        $response = $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $this->createPayload($org->id, $dept->id, $doctor->id));
 
         $response->assertStatus(200)
@@ -55,7 +55,7 @@ class DutyQueueCommandTest extends TestCase
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
         unset($payload['name']);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -68,7 +68,7 @@ class DutyQueueCommandTest extends TestCase
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
         $payload['source'] = 'UNKNOWN';
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -79,7 +79,7 @@ class DutyQueueCommandTest extends TestCase
         [$org, $dept, $doctor] = $this->fixture();
         $this->makeQueue($org, $dept, ['source' => 'GRASSROOTS', 'enabled' => true]);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $this->createPayload($org->id, $dept->id, $doctor->id))
             ->assertStatus(409)
             ->assertJsonPath('code', 40009);
@@ -97,7 +97,7 @@ class DutyQueueCommandTest extends TestCase
             'userIds' => [(string) $doctor->id],
         ]];
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -110,7 +110,7 @@ class DutyQueueCommandTest extends TestCase
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
         $payload['fallbackDoctorId'] = '999999999';
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -123,7 +123,7 @@ class DutyQueueCommandTest extends TestCase
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
         $payload['shifts'][0]['userIds'] = ['999999999'];
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -137,7 +137,7 @@ class DutyQueueCommandTest extends TestCase
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
         $payload['shifts'][0]['userIds'] = [(string) $disabled->id];
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->postJson(self::URL, $payload)
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -153,7 +153,7 @@ class DutyQueueCommandTest extends TestCase
         unset($payload['shifts'], $payload['source']);
         $payload['name'] = '改名后的队列';
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$queue->id, $payload)
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -171,7 +171,7 @@ class DutyQueueCommandTest extends TestCase
 
         $payload = $this->createPayload($org->id, $dept->id, $doctor->id);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$queue->id, $payload)
             ->assertStatus(200)
             ->assertJsonPath('data.shiftCount', 2);
@@ -183,7 +183,7 @@ class DutyQueueCommandTest extends TestCase
     {
         [$org, $dept, $doctor] = $this->fixture();
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/999999999', $this->createPayload($org->id, $dept->id, $doctor->id))
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -199,7 +199,7 @@ class DutyQueueCommandTest extends TestCase
             'assignment_status' => 'PENDING',
         ]);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$queue->id.'/status', ['enabled' => false])
             ->assertStatus(409)
             ->assertJsonPath('code', 40002);
@@ -210,7 +210,7 @@ class DutyQueueCommandTest extends TestCase
         [$org, $dept] = $this->fixture();
         $queue = $this->makeQueue($org, $dept);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$queue->id.'/status', ['enabled' => false])
             ->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -225,7 +225,7 @@ class DutyQueueCommandTest extends TestCase
         $this->makeQueue($org, $dept, ['source' => 'ALL', 'enabled' => true]);
         $disabled = $this->makeQueue($org, $dept, ['source' => 'ALL', 'enabled' => false]);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$disabled->id.'/status', ['enabled' => true])
             ->assertStatus(409)
             ->assertJsonPath('code', 40009);
@@ -236,7 +236,7 @@ class DutyQueueCommandTest extends TestCase
         [$org, $dept] = $this->fixture();
         $queue = $this->makeQueue($org, $dept, ['enabled' => true]);
 
-        $this->actingAs($this->makeUser(), 'api')
+        $this->actingAsAdmin($this->makeUser())
             ->putJson(self::URL.'/'.$queue->id.'/status', ['enabled' => true])
             ->assertStatus(200)
             ->assertJsonPath('code', 0)

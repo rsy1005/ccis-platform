@@ -27,7 +27,7 @@ class RoleUpdateTest extends TestCase
         $role = $this->createRole();
         $version = $this->version($viewer, $role->id);
 
-        $response = $this->actingAs($viewer, 'api')->putJson('/api/v1/roles/'.$role->id, [
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->putJson('/api/v1/roles/'.$role->id, [
             'name' => '急救组长',
             'description' => '负责急救事件现场指挥、资源协调与交接',
             'version' => $version,
@@ -49,7 +49,7 @@ class RoleUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $role = $this->createRole();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/'.$role->id, ['name' => '急救组长'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -60,7 +60,7 @@ class RoleUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $role = $this->createRole();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/'.$role->id, [
                 'name' => '急救组长',
                 'version' => 1,
@@ -73,7 +73,7 @@ class RoleUpdateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/99999999', [
                 'name' => '不存在的角色',
                 'version' => 1,
@@ -88,7 +88,7 @@ class RoleUpdateTest extends TestCase
         $role = $this->createRole();
         $version = $this->version($viewer, $role->id);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->putJson('/api/v1/roles/'.$role->id, [
                 'code' => 'HACKED_CODE',
                 'name' => '新名称',
@@ -105,7 +105,7 @@ class RoleUpdateTest extends TestCase
 
     private function version(User $viewer, int $roleId): int
     {
-        return (int) $this->actingAs($viewer, 'api')
+        return (int) $this->actingAsWithPermission($viewer, 'system:role')
             ->getJson('/api/v1/roles/'.$roleId.'/permissions')
             ->json('data.role.version');
     }

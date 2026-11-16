@@ -58,7 +58,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_轮询同步未完结任务并正确映射(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         $result = $this->service()->syncUnfinished();
@@ -83,7 +83,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_重同步120字段原值覆盖且本地字段不动(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         // 预置一条本地已补全的 EXT_120 记录（本地补过 ambulance/event/patient、改过地址）。
@@ -119,7 +119,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_收养既有管线EXT120行不落两行(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         // 决策 R1：远程库既有管线的 EXT_120 行把模拟器 taskNo 直接放在 task_no
@@ -153,7 +153,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_MANUAL行撞模拟器编号不被收养(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         // 决策 R1 附注：存量 MANUAL 行（id 7102/7104/7105）task_no 已占用模拟器编号段
@@ -182,7 +182,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_全量对齐包含完结单(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         $result = $this->service()->syncAll();
@@ -195,7 +195,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_重复同步幂等不产生重复任务(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $this->fakeTasks();
 
         $this->service()->syncUnfinished();
@@ -209,7 +209,7 @@ class SimhubDispatchTaskSyncTest extends SimhubTestCase
 
     public function test_未知状态不覆盖本地状态(): void
     {
-        config(['services.simhub.retry_times' => 0]);
+        config(['services.simhub.retry_max' => 0]);
         $tokenBody = $this->tokenResponse();
         Http::fake(function (Request $request) use ($tokenBody) {
             if (str_contains((string) $request->url(), '/terminal/token')) {

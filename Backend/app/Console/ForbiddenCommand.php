@@ -71,14 +71,13 @@ final class ForbiddenCommand
     }
 
     /**
-     * 测试专用例外：APP_ENV=testing 且连接指向测试专用库时放行迁移。
+     * 测试专用例外：只放行 sqlite :memory:。
      *
-     * 放行条件：
-     *  1. sqlite :memory: —— 只存在于当前进程、进程结束即销毁，物理隔离，天然安全；
-     *  2. 远程独立测试库 —— 数据库名包含 test（如 critical_care_test），与业务库物理隔离、
-     *     仅用于测试。此时允许 RefreshDatabase 对测试库执行 migrate:fresh，不会误伤业务库。
+     * 项目库结构由建表脚本维护（83 张表），migrations 只有十来个文件，
+     * 任何真实测试库上的 migrate:fresh 都会把整库删到只剩迁移覆盖的表。
+     * 因此远程/共享测试库一律不放行迁移；需要建表时由 DBA 按建表脚本准备。
      *
-     * 生产/开发环境一律封锁。
+     * 生产/开发环境同样封锁。
      */
     public static function allowsInMemoryTesting(): bool
     {
@@ -90,13 +89,7 @@ final class ForbiddenCommand
         $driver = (string) config("database.connections.{$connection}.driver");
         $database = (string) config("database.connections.{$connection}.database");
 
-        // sqlite :memory: 天然隔离
-        if ($driver === 'sqlite' && $database === ':memory:') {
-            return true;
-        }
-
-        // 远程独立测试库：库名包含 test 即放行（与 TestCase::guardAgainstBusinessDatabase 口径一致）
-        return str_contains($database, 'test');
+        return $driver === 'sqlite' && $database === ':memory:';
     }
 
     /**

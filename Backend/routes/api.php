@@ -78,7 +78,6 @@ use App\Http\Controllers\Vehicle\VehicleStatusQueryController;
 use App\Http\Controllers\Vehicle\VehicleVitalLatestQueryController;
 use App\Http\Controllers\Warning\WarningActionController;
 use App\Http\Controllers\Warning\WarningQueryController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -96,11 +95,6 @@ use Illuminate\Support\Facades\Route;
 |   - 每条路由上方必须有一行中文注释，写清接口文档编号与用途。
 |
 */
-
-// 当前登录用户
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
-});
 
 /*
 |--------------------------------------------------------------------------
@@ -143,13 +137,17 @@ Route::prefix('v1')->group(function () {
     // 4.1.2 退出登录：当前访问令牌失效并撤销刷新令牌
     Route::post('/auth/logout', [AuthController::class, 'destroy'])->middleware('auth:api');
 
+    // 4.2.1 获取当前登录用户信息（主角色 roleCode + 页面权限码 pages）
+    Route::get('/auth/me', [AuthController::class, 'me'])->middleware(['auth:api', 'account.enabled']);
+
     /*
     |----------------------------------------------------------------------
     | 远程会诊（接口文档 01 §4.3）
     |----------------------------------------------------------------------
     |
-    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效），
-    | 与 agent.md 第二节「RBAC 暂缓」口径一致——本阶段不加权限中间件。
+    | 鉴权：auth:api（JWT）+ account.enabled（停用账号即时失效）。
+    | 权限：页面级 RBAC 已启用，系统配置类接口挂 permission 中间件；
+    | 会诊等业务页面当前只做登录鉴权，待各角色授权数据就绪后逐步接入。
     |
     | 已实现：4.3.1 列表 / 4.3.2 发起 / 4.3.3 详情 /
     |         4.3.4 修改 / 4.3.5 接单分派 / 4.3.6 开始 / 4.3.7 结束 /
@@ -239,7 +237,7 @@ Route::prefix('v1')->group(function () {
     | 供待接单路由、超时提醒与兜底展示使用。
     |
     */
-    Route::middleware(['auth:api', 'account.enabled'])->group(function () {
+    Route::middleware(['auth:api', 'account.enabled', 'permission:system:duty'])->group(function () {
         // 4.3.26 值班队列查询
         Route::get('/duty-queues', [DutyQueueController::class, 'index']);
 
@@ -370,34 +368,38 @@ Route::prefix('v1')->group(function () {
         Route::post('/patients/{patientId}/identity-links/{linkId}/correct', [IdentityLinkController::class, 'correct'])->whereNumber('patientId', 'linkId');
 
         // ========== 人员管理 ==========
-        // 4.3.1 医务人员列表
-        Route::get('/users', [UserQueryController::class, 'index']);
-        // 4.3.2 创建医务人员账号
-        Route::post('/users', [UserCommandController::class, 'store']);
-        // 4.3.3 获取人员详情
-        Route::get('/users/{userId}', [UserQueryController::class, 'show']);
-        // 4.3.4 更新人员信息
-        Route::put('/users/{userId}', [UserWorkflowController::class, 'update']);
-        // 4.3.5 启用/停用账号
-        Route::put('/users/{userId}/status', [UserWorkflowController::class, 'status']);
-        // 4.3.6 删除人员（软删除）
-        Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
-        // 4.3.7 重置密码
-        Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
+        Route::middleware('permission:system:user')->group(function () {
+            // 4.3.1 医务人员列表
+            Route::get('/users', [UserQueryController::class, 'index']);
+            // 4.3.2 创建医务人员账号
+            Route::post('/users', [UserCommandController::class, 'store']);
+            // 4.3.3 获取人员详情
+            Route::get('/users/{userId}', [UserQueryController::class, 'show']);
+            // 4.3.4 更新人员信息
+            Route::put('/users/{userId}', [UserWorkflowController::class, 'update']);
+            // 4.3.5 启用/停用账号
+            Route::put('/users/{userId}/status', [UserWorkflowController::class, 'status']);
+            // 4.3.6 删除人员（软删除）
+            Route::delete('/users/{id}', [UserWorkflowController::class, 'destroy']);
+            // 4.3.7 重置密码
+            Route::put('/users/{userId}/password', [UserWorkflowController::class, 'password']);
+        });
 
         // ========== 科室管理（接口文档 06 §4.13） ==========
-        // 4.13.1 科室列表
-        Route::get('/departments', [DepartmentQueryController::class, 'index']);
-        // 4.13.1 科室详情
-        Route::get('/departments/{id}', [DepartmentQueryController::class, 'show'])->whereNumber('id');
-        // 4.13.1 新增科室
-        Route::post('/orgs/{orgId}/departments', [DepartmentCommandController::class, 'store'])->whereNumber('orgId');
-        // 4.13.1 修改科室
-        Route::put('/departments/{id}', [DepartmentCommandController::class, 'update'])->whereNumber('id');
-        // 4.13.1 停用科室
-        Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
-        // 4.13.2 启用/停用科室
-        Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
+        Route::middleware('permission:system:department')->group(function () {
+            // 4.13.1 科室列表
+            Route::get('/departments', [DepartmentQueryController::class, 'index']);
+            // 4.13.1 科室详情
+            Route::get('/departments/{id}', [DepartmentQueryController::class, 'show'])->whereNumber('id');
+            // 4.13.1 新增科室
+            Route::post('/orgs/{orgId}/departments', [DepartmentCommandController::class, 'store'])->whereNumber('orgId');
+            // 4.13.1 修改科室
+            Route::put('/departments/{id}', [DepartmentCommandController::class, 'update'])->whereNumber('id');
+            // 4.13.1 停用科室
+            Route::delete('/departments/{id}', [DepartmentWorkflowController::class, 'destroy'])->whereNumber('id');
+            // 4.13.2 启用/停用科室
+            Route::put('/departments/{id}/status', [DepartmentWorkflowController::class, 'status'])->whereNumber('id');
+        });
     });
 
     /*
@@ -409,7 +411,7 @@ Route::prefix('v1')->group(function () {
     | 静态路径 /roles/permissions 必须先于 /roles/{id} 注册，避免被动态段吞掉。
     |
     */
-    Route::middleware(['auth:api', 'account.enabled'])->prefix('roles')->group(function () {
+    Route::middleware(['auth:api', 'account.enabled', 'permission:system:role'])->prefix('roles')->group(function () {
         // 1 获取角色权限列表
         Route::get('/', [RoleQueryController::class, 'index']);
 
@@ -438,7 +440,7 @@ Route::prefix('v1')->group(function () {
     | 静态路径 /experts/operation-logs 先于 /experts/{id} 注册。
     |
     */
-    Route::middleware(['auth:api', 'account.enabled'])->prefix('experts')->group(function () {
+    Route::middleware(['auth:api', 'account.enabled', 'permission:system:expert'])->prefix('experts')->group(function () {
         // 1 专家列表
         Route::get('/', [ExpertQueryController::class, 'index']);
 

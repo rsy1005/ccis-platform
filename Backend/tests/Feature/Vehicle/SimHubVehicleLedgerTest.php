@@ -4,8 +4,8 @@ namespace Tests\Feature\Vehicle;
 
 use App\Models\Ambulance;
 use App\Models\VehicleDevice;
-use App\Services\SimHub\SimHubClient;
-use App\Services\SimHub\SimHubTokenProvider;
+use App\Services\Simhub\SimHubClient;
+use App\Services\Simhub\SimHubTokenProvider;
 use App\Services\Vehicle\SimHubVehicleSyncService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;

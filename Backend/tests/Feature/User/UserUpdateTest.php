@@ -26,7 +26,7 @@ class UserUpdateTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/999999', ['name' => '新名字'])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -40,7 +40,7 @@ class UserUpdateTest extends TestCase
             'job_title' => '旧职称',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id, [
                 'name' => '新名字',
                 'jobTitle' => '新职称',
@@ -68,7 +68,7 @@ class UserUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id, ['gender' => 'INVALID'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);
@@ -79,7 +79,7 @@ class UserUpdateTest extends TestCase
         $viewer = User::factory()->create();
         $target = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson(self::URL.'/'.$target->id, ['email' => 'not-an-email'])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

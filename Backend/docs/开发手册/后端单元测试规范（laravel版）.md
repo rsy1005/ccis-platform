@@ -15,7 +15,7 @@
 | 1 | 禁止在 `.env`（开发/生产实际使用）指向的数据库上运行任何测试 | 包括 `phpunit`、`artisan test` 的所有执行方式 |
 | 2 | 禁止测试连接四要素从 `.env` 继承并指向同一实例 | 四要素指 `DB_HOST / DB_PORT / DB_USERNAME / DB_PASSWORD`；仅覆盖 `DB_DATABASE` 视为违规 |
 | 3 | 禁止测试写真实业务表 | 禁止 `DB::` 操作真实库、禁止 Seeder 向真实库填充业务数据 |
-| 4 | 禁止跳过 `RefreshDatabase` | 避免测试脏数据残留 |
+| 4 | 禁止在共享测试库使用 `RefreshDatabase` | 本项目库结构由建表脚本维护，迁移只覆盖少量表；`migrate:fresh` 会删掉其余表。统一使用 `DatabaseTransactions` |
 
 ### 1.2 强制方案（测试环境隔离）
 
@@ -23,7 +23,7 @@
 |----|------|
 | 测试连接配置 | 必须创建独立 `Backend/.env.testing`，**完整**定义 `DB_CONNECTION / DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD`；数据库名使用独立测试库（当前为 `critical_care_test`），库名须包含 `test` 且不得与任何业务库同名 |
 | 连接生效 | 运行测试时自动加载 `.env.testing`（Laravel 测试优先读取该文件）；未提供 `.env.testing` 时禁止运行测试 |
-| 库结构 | 每次测试集启动，由 `RefreshDatabase` + `CustomDatabaseMigrations` 对**测试库**自动执行迁移，无需手工建表 |
+| 库结构 | 由 `docs/数据库设计/建表脚本V0.2` 的 SQL 脚本维护，测试库由 DBA 按脚本准备；测试统一使用 `DatabaseTransactions`，不重建库。`RefreshDatabase` 仅在 `sqlite :memory:` 且迁移完整可用时使用 |
 | 数据清理 | 每个用例结束自动回滚，保证用例间无依赖、可重复执行 |
 | 并发安全 | 多分支 / 多人同时跑测试时使用独立测试库（如 `critical_care_test_feature`、`critical_care_test_xxx`），互不干扰 |
 
@@ -61,7 +61,7 @@
 - [ ] 未登录访问 → 401 `{code:20001, success:false}`
 - [ ] token 失效 / 缺失 / 伪造 → 401
 - [ ] 越权访问非当前用户数据 → 禁止返回（数据权限隔离正确）
-- [ ] 页面级权限码校验：**RBAC 暂缓期间不写此类用例**，待权限规则确定后按 RBAC 规范补充
+- [ ] 页面级权限码校验：系统配置类接口必须覆盖「无权限 403 / 有权限放行 / ADMIN 兜底」；功能测试操作人统一用 `actingAsAdmin()`
 
 ### 3.2 参数校验（FormRequest）
 
@@ -110,7 +110,7 @@
 
 ### 4.2 固定写法
 
-- 统一 `use RefreshDatabase;`
+- 统一 `use DatabaseTransactions;`（共享测试库禁止 `RefreshDatabase`）
 - 登录辅助方法统一封装（复用现有 `loginAndGetToken()` 模式），提升后抽取到 `TestCase` 公共方法避免重复
 - 受保护接口统一 `withHeader('Authorization', 'Bearer '.$token)` 访问
 

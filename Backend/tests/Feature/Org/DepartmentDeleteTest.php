@@ -27,7 +27,7 @@ class DepartmentDeleteTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->deleteJson(self::URL.'/999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -38,7 +38,7 @@ class DepartmentDeleteTest extends TestCase
         $viewer = User::factory()->create();
         $dept = OrgDepartment::factory()->create(['status' => 'ENABLED']);
 
-        $response = $this->actingAs($viewer, 'api')
+        $response = $this->actingAsAdmin($viewer)
             ->deleteJson(self::URL.'/'.$dept->id);
 
         $response->assertStatus(200)

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\SimHub;
+namespace App\Services\Simhub;
 
 use App\Enums\ResponseCode;
 use App\Exceptions\BusinessException;

@@ -29,9 +29,10 @@ class EnsureAccountEnabled
 
     private function isEnabled(object $user): bool
     {
-        // 账号状态字段缺失时视为可用，避免把「模型未建字段」误判成停用
+        // 状态字段缺失按不可用处理：鉴权闸门必须 fail-closed，
+        // 不能因模型字段遗漏把停用账号放进来。
         if (! isset($user->status)) {
-            return true;
+            return false;
         }
 
         return $user->status === 'ENABLED';

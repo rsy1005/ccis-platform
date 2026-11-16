@@ -5,7 +5,7 @@ namespace Tests\Feature\Message;
 use App\Enums\MessageCategory;
 use App\Models\MsgMessage;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 /**
@@ -13,7 +13,7 @@ use Tests\TestCase;
  */
 class MessageListTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private const URI = '/api/v1/messages';
 

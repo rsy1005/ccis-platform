@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class AuthUserPresenter
 {
+    public function __construct(private readonly UserPermissionResolver $permissions) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -23,6 +25,7 @@ class AuthUserPresenter
     {
         $org = $this->organizationName($user->org_id);
         $dept = $this->departmentName($user->dept_id);
+        $roles = $this->roles($user);
 
         return [
             'id' => (string) $user->id,
@@ -35,7 +38,9 @@ class AuthUserPresenter
             'deptId' => $user->dept_id === null ? null : (string) $user->dept_id,
             'deptName' => $dept,
             'workArea' => $user->work_area,
-            'roles' => $this->roles($user),
+            'roleCode' => $roles[0]['code'] ?? null,
+            'roles' => $roles,
+            'pages' => $this->permissions->pageCodes($user),
         ];
     }
 

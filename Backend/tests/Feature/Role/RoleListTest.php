@@ -42,7 +42,7 @@ class RoleListTest extends TestCase
             'model_type' => 'user',
         ]);
 
-        $response = $this->actingAs($viewer, 'api')->getJson(self::URL);
+        $response = $this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL);
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -62,7 +62,7 @@ class RoleListTest extends TestCase
         $viewer = User::factory()->create();
         $role = $this->createRole();
 
-        $item = collect($this->actingAs($viewer, 'api')->getJson(self::URL)->json('data'))
+        $item = collect($this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL)->json('data'))
             ->firstWhere('code', $role->name);
 
         $this->assertNotNull($item);
@@ -75,7 +75,7 @@ class RoleListTest extends TestCase
         $viewer = User::factory()->create();
         $this->createRole();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsWithPermission($viewer, 'system:role')
             ->getJson(self::URL)
             ->assertStatus(200)
             ->assertJsonStructure([
@@ -91,7 +91,7 @@ class RoleListTest extends TestCase
         $role = $this->createRole();
         $role->delete();
 
-        $item = collect($this->actingAs($viewer, 'api')->getJson(self::URL)->json('data'))
+        $item = collect($this->actingAsWithPermission($viewer, 'system:role')->getJson(self::URL)->json('data'))
             ->firstWhere('code', $role->name);
 
         $this->assertNull($item);

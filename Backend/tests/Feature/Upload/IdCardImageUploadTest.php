@@ -21,6 +21,22 @@ class IdCardImageUploadTest extends TestCase
 
     private const URI = '/api/v1/uploads/id-card';
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Storage::fake() 会先实例化真实 disk，再替换为 fake；
+        // 这里给 OSS 填一组测试占位值，避免因缺少凭据在 fake 之前就抛异常。
+        config([
+            'filesystems.disks.oss.key' => 'test-key',
+            'filesystems.disks.oss.secret' => 'test-secret',
+            'filesystems.disks.oss.region' => 'test-region',
+            'filesystems.disks.oss.bucket' => 'test-bucket',
+            'filesystems.disks.oss.endpoint' => 'http://localhost',
+            'filesystems.disks.oss.url' => 'https://eccis-platform.oss-cn-chengdu.aliyuncs.com',
+        ]);
+    }
+
     public function test_未登录_返回401(): void
     {
         // 不带 Authorization 头，走 auth:api 中间件 401

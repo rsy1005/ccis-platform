@@ -26,7 +26,7 @@ class ExpertDetailTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $response = $this->actingAs($viewer, 'api')->getJson('/api/v1/experts/'.$expert->id);
+        $response = $this->actingAsAdmin($viewer)->getJson('/api/v1/experts/'.$expert->id);
 
         $response->assertStatus(200)
             ->assertJsonPath('code', 0)
@@ -44,7 +44,7 @@ class ExpertDetailTest extends TestCase
         $expert = $this->createExpert();
         $account = $this->attachAccount($expert, ['login_name' => 'expdetail']);
 
-        $response = $this->actingAs($viewer, 'api')->getJson('/api/v1/experts/'.$expert->id);
+        $response = $this->actingAsAdmin($viewer)->getJson('/api/v1/experts/'.$expert->id);
 
         $response->assertStatus(200)
             ->assertJsonPath('data.account.username', 'expdetail')
@@ -56,7 +56,7 @@ class ExpertDetailTest extends TestCase
     {
         $viewer = User::factory()->create();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->getJson('/api/v1/experts/99999999')
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);

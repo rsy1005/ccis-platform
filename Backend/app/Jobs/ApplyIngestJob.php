@@ -2,12 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Enums\QueueName;
 use App\Services\Ingest\IngestApplier;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
 
 /**
  * 应用一条已接收的接入消息。
@@ -18,17 +14,21 @@ use Illuminate\Queue\SerializesModels;
  *
  * 任务本身只负责调度，查主账、判断阶段、写事实都在 IngestApplier（Service）内。
  */
-class ApplyIngestJob implements ShouldQueue
+class ApplyIngestJob extends BaseJob
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    public function __construct(public readonly int $inboxId)
+    {
+        parent::__construct();
+    }
 
-    /** 最多重试 3 次；重试不得重复产生副作用，靠 stage 判断兜底 */
-    public int $tries = 3;
-
-    public function __construct(public readonly int $inboxId) {}
+    protected function queue(): QueueName
+    {
+        return QueueName::INGEST;
+    }
 
     public function handle(IngestApplier $applier): void
     {
+        $this->restoreTrace();
         $applier->applyById($this->inboxId);
     }
 }

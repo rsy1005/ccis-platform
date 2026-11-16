@@ -26,7 +26,7 @@ class ExpertAccountStatusTest extends TestCase
         $viewer = User::factory()->create();
         [$expert, $account] = $this->expertWithAccount();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/account/status', ['enabled' => false])
             ->assertStatus(200)
             ->assertJsonPath('data.account.enabled', false);
@@ -43,7 +43,7 @@ class ExpertAccountStatusTest extends TestCase
         $viewer = User::factory()->create();
         [$expert, $account] = $this->expertWithAccount(['status' => 'DISABLED']);
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/account/status', ['enabled' => true])
             ->assertStatus(200)
             ->assertJsonPath('data.account.enabled', true);
@@ -56,7 +56,7 @@ class ExpertAccountStatusTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/account/status', ['enabled' => false])
             ->assertStatus(404)
             ->assertJsonPath('code', 30001);
@@ -67,7 +67,7 @@ class ExpertAccountStatusTest extends TestCase
         $viewer = User::factory()->create();
         $expert = $this->createExpert();
 
-        $this->actingAs($viewer, 'api')
+        $this->actingAsAdmin($viewer)
             ->putJson('/api/v1/experts/'.$expert->id.'/account/status', [])
             ->assertStatus(422)
             ->assertJsonPath('code', 10001);

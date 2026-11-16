@@ -3,7 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Models\Ambulance;
-use App\Services\SimHub\SimHubClient;
+use App\Services\Simhub\SimHubClient;
 
 /**
  * 车辆里程与工时（G-04，主系统调用模拟器接口文档 §5.5）。
