@@ -292,7 +292,8 @@ function findTemplateField(sectionKey: string, fieldId: string): TemplateField |
   }
   return tpl.sections
     .find((section) => section.key === sectionKey)
-    ?.fields?.find((field) => field.id === fieldId)
+    ?.fields
+    ?.find((field) => field.id === fieldId)
 }
 
 function handleFieldChange(sectionKey: string, fieldId: string, next: number | string | undefined) {

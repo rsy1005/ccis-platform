@@ -61,6 +61,29 @@ class Kernel extends ConsoleKernel
             ->name('simhub-sync-dispatch-tasks')
             ->everyThirtySeconds()
             ->withoutOverlapping();
+
+        /*
+         * 医疗质控规则定时执行（接口文档 06 §4.3）。
+         *
+         * 遍历启用规则逐条执行（run_type=SCHEDULED），命中时自动登记质控问题
+         * （同一规则存在未关闭的触发问题会跳过，防重复）。
+         * 与手动执行共用 RuleEngineService，保证试跑/手动/定时三者口径一致；
+         * 单条规则失败不影响其余（engine 内部已落 FAILED 执行记录）。
+         * 用 call() 同步执行而非入队，避免联调环境无队列 worker 时任务空转；
+         * 显式入队场景（如单规则触发）仍可 dispatch ExecuteQualityRuleJob。
+         */
+        $schedule->call(function (): void {
+            $engine = app(\App\Services\Quality\RuleEngineService::class);
+            foreach (\App\Models\QualityRule::query()->where('enabled', 1)->pluck('id') as $ruleId) {
+                try {
+                    $engine->execute((int) $ruleId, null);
+                } catch (\Throwable) {
+                    // 单条规则异常已落 FAILED 执行记录，继续下一条
+                }
+            }
+        })->name('quality-rules-execute')
+            ->everyThirtyMinutes()
+            ->withoutOverlapping();
     }
 
     /**

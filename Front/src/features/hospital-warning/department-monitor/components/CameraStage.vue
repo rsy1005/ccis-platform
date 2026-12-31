@@ -33,15 +33,9 @@ const emit = defineEmits<{
     </div>
 
     <div class="stage__foot">
-      <span
-        >今日录制 <strong>{{ camera.todayClips }}</strong> 段</span
-      >
-      <span
-        >识别事件 <strong>{{ camera.todayEvents }}</strong> 次</span
-      >
-      <span
-        >异常 <strong class="is-danger">{{ camera.abnormalEvents }}</strong> 次</span
-      >
+      <span>今日录制 <strong>{{ camera.todayClips }}</strong> 段</span>
+      <span>识别事件 <strong>{{ camera.todayEvents }}</strong> 次</span>
+      <span>异常 <strong class="is-danger">{{ camera.abnormalEvents }}</strong> 次</span>
       <span class="stage__since">接入时间 {{ camera.accessSince }}</span>
     </div>
   </section>

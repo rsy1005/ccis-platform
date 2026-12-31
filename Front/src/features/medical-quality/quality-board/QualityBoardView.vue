@@ -1,10 +1,11 @@
+<!-- 路由 /medical-quality · 质控整改看板主页面 · KPI 总览 + 来源/趋势图 + 整改问题列表与详情/新增弹窗，数据经 quality-board-api 获取 -->
 <script setup lang="ts">
 import type { QualityBoardData, QualityIssueFilter, QualityIssueRow } from './types/quality-board'
 import { CircleCheck, DataAnalysis, Timer, WarningFilled } from '@element-plus/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
-import { mockQualityBoard, mockQualityIssues } from '@/mocks/quality-board-mock'
+import { fetchQualityBoard, fetchQualityIssues } from '@/shared/api/quality-board-api'
 import QualityIssueCreateDialog from './components/QualityIssueCreateDialog.vue'
 import QualityIssueDetailDialog from './components/QualityIssueDetailDialog.vue'
 import QualityIssueList from './components/QualityIssueList.vue'
@@ -44,7 +45,7 @@ const activeIssueId = ref('')
 async function loadBoard() {
   loading.value = true
   try {
-    data.value = await mockQualityBoard()
+    data.value = await fetchQualityBoard()
   } finally {
     loading.value = false
   }
@@ -54,7 +55,7 @@ async function loadBoard() {
 async function loadIssues() {
   issueLoading.value = true
   try {
-    const result = await mockQualityIssues({
+    const result = await fetchQualityIssues({
       pageNum: pageNum.value,
       pageSize: pageSize.value,
       ...issueFilter.value,

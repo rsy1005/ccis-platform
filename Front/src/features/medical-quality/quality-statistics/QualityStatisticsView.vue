@@ -1,3 +1,4 @@
+<!-- 路由 /medical-quality/reports · 业务统计主页面 · 周期切换 + KPI/分布/走势 + 医生统计与报表导出，数据经 quality-statistics-api 获取 -->
 <script setup lang="ts">
 import type {
   QualityExportFormat,
@@ -11,10 +12,10 @@ import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  mockCreateQualityExport,
-  mockQualityExportTask,
-  mockQualityStatistics,
-} from '@/mocks/quality-statistics-mock'
+  createQualityExportTask,
+  fetchQualityExportTask,
+  fetchQualityStatistics,
+} from '@/shared/api/quality-statistics-api'
 import DoctorQualityStats from './components/DoctorQualityStats.vue'
 import QualityDimensionStats from './components/QualityDimensionStats.vue'
 import QualityExportTaskDialog from './components/QualityExportTaskDialog.vue'
@@ -70,7 +71,7 @@ const periodTitle = computed(() =>
 async function load() {
   loading.value = true
   try {
-    data.value = await mockQualityStatistics(period.value)
+    data.value = await fetchQualityStatistics(period.value)
   } finally {
     loading.value = false
   }
@@ -85,7 +86,7 @@ function clearExportTimer() {
 
 async function pollExport(taskId: string) {
   try {
-    const task = await mockQualityExportTask(taskId)
+    const task = await fetchQualityExportTask(taskId)
     exportTask.value = task
     if (task.status === 'running') {
       exportTimer = setTimeout(() => {
@@ -105,7 +106,12 @@ async function startExport(reportCode: string, reportName: string, format: Quali
   exportCreating.value = true
   exportTask.value = null
   try {
-    const task = await mockCreateQualityExport({ reportCode, reportName, format })
+    const task = await createQualityExportTask({
+      reportCode,
+      reportName,
+      format,
+      period: period.value,
+    })
     exportTask.value = task
     exportTimer = setTimeout(() => {
       void pollExport(task.taskId)
@@ -216,7 +222,7 @@ onBeforeUnmount(() => {
 
     <QualityDimensionStats :period="period" />
 
-    <DoctorQualityStats :departments="doctorDepartments" />
+    <DoctorQualityStats :departments="doctorDepartments" :period="period" />
 
     <StandardComplianceStats />
 

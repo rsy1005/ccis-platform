@@ -11,7 +11,7 @@ export type RuleOperator = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq'
 export type RuleWindow = '24h' | '7d' | '30d' | 'cycle'
 
 /** 指标分类 */
-export type IndicatorCategory = 'timeliness' | 'safety' | 'completeness' | 'efficiency'
+export type IndicatorCategory = 'timeliness' | 'safety' | 'completeness' | 'efficiency' | 'other'
 
 /** 执行触发方式 */
 export type RunTrigger = 'manual' | 'schedule'

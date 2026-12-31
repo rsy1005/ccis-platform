@@ -112,7 +112,7 @@ watch(() => props.message, resetThread, { immediate: true })
     </div>
 
     <form class="messages__composer" @submit.prevent="send(draft)">
-      <input v-model="draft" class="messages__input" type="text" placeholder="输入短信内容" />
+      <input v-model="draft" class="messages__input" type="text" placeholder="输入短信内容">
       <button class="messages__send" type="submit" aria-label="发送">
         <el-icon :size="17"><Promotion /></el-icon>
       </button>

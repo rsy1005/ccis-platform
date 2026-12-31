@@ -119,7 +119,7 @@ async function submit() {
         type="file"
         accept=".csv,.txt"
         @change="readFile"
-      />
+      >
     </div>
 
     <el-input

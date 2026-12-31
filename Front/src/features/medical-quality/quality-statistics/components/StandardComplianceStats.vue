@@ -1,9 +1,10 @@
+<!-- 子组件 业务统计标准达标率面板 · QualityStatisticsView.vue 调用 · 经 quality-statistics-api 查询标准达标明细 -->
 <script setup lang="ts">
 import type { StandardComplianceRow } from '../types/quality-statistics'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockStandardComplianceStats } from '@/mocks/quality-statistics-mock'
+import { fetchStandardComplianceStats } from '@/shared/api/quality-statistics-api'
 
 const rows = ref<StandardComplianceRow[]>([])
 const loading = ref(false)
@@ -29,7 +30,7 @@ function rateTone(rate: number) {
 async function load() {
   loading.value = true
   try {
-    const result = await mockStandardComplianceStats({
+    const result = await fetchStandardComplianceStats({
       ...pagination.params.value,
       keyword: keyword.value,
     })

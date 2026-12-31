@@ -150,6 +150,22 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * 测试登录辅助：以 ADMIN 角色用户铸 JWT。
+     *
+     * RBAC 启用后挂 permission 中间件的接口对普通用户 403；
+     * 功能测试关注业务行为时统一用 ADMIN 角色跳过页面授权。
+     *
+     * @return array<string, string> 请求头（Authorization: Bearer ...）
+     */
+    protected function adminHeaders(): array
+    {
+        $user = User::factory()->create();
+        $this->grantRole($user, 'ADMIN');
+
+        return $this->authHeadersFor($user);
+    }
+
+    /**
      * 指定已建用户铸 JWT：需要预建接收人、断言操作人等场景使用。
      *
      * @return array<string, string>

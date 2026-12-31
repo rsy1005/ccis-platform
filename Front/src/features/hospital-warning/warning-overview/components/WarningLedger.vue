@@ -42,12 +42,12 @@ function triggerAction(row: WarningLedgerRow, action: WarningActionKey) {
   <div class="ledger" :class="{ 'is-loading': loading }">
     <table class="ledger__table">
       <colgroup>
-        <col style="width: 1%" />
-        <col style="width: 8%" />
-        <col style="width: 20%" />
-        <col style="width: 26%" />
-        <col style="width: 9%" />
-        <col style="width: 1%" />
+        <col style="width: 1%">
+        <col style="width: 8%">
+        <col style="width: 20%">
+        <col style="width: 26%">
+        <col style="width: 9%">
+        <col style="width: 1%">
       </colgroup>
       <thead>
         <tr>

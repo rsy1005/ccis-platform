@@ -7,8 +7,10 @@ import { ArrowLeft, Bell, DataAnalysis, Monitor, VideoCamera } from '@element-pl
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { mockCameraMonitor } from '@/mocks/camera-monitor-mock'
-import { mockDepartmentDetail } from '@/mocks/department-monitor-detail-mock'
+import {
+  fetchDepartmentCameras,
+  fetchDepartmentDetail,
+} from '@/shared/api/department-monitor-api'
 import CameraFeedList from './components/CameraFeedList.vue'
 import CameraLinkPanels from './components/CameraLinkPanels.vue'
 import CameraStage from './components/CameraStage.vue'
@@ -35,7 +37,7 @@ async function loadDetail() {
   }
   detailLoading.value = true
   try {
-    detail.value = await mockDepartmentDetail(key)
+    detail.value = await fetchDepartmentDetail(key)
   } finally {
     detailLoading.value = false
   }
@@ -44,7 +46,9 @@ async function loadDetail() {
 async function load() {
   loading.value = true
   try {
-    data.value = await mockCameraMonitor()
+    // 后端按科室粒度提供摄像头清单：真实模式下路由参数解读为科室 ID；
+    // mock 模式沿用全量机位演示数据（忽略该参数），行为不变。
+    data.value = await fetchDepartmentCameras(String(cameraId.value))
     await loadDetail()
   } finally {
     loading.value = false

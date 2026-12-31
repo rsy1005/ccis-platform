@@ -36,7 +36,7 @@ class WarningLedgerService
         $query = WrnWarning::query()
             ->select([
                 'id', 'warning_no', 'severity', 'category', 'warning_name',
-                'patient_id', 'org_id', 'dept_id', 'bed_no',
+                'patient_id', 'org_id', 'dept_id', 'bed_no', 'trigger_metric',
                 'status', 'handler_name',
                 'triggered_at', 'handled_at', 'version', 'updated_at',
             ])

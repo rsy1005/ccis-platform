@@ -104,4 +104,5 @@ export const INDICATOR_CATEGORY_LABELS: Record<IndicatorCategory, string> = {
   safety: '安全',
   completeness: '完整性',
   efficiency: '效率',
+  other: '其他',
 }

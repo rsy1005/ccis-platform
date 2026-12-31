@@ -115,6 +115,8 @@ export interface DoctorQualityQuery {
   pageSize: number
   keyword: string
   department: string
+  /** 统计周期，真实接口据此换算 startDate/endDate */
+  period?: QualityPeriod
 }
 
 /** 标准达标率行，对应 GET /qc/statistics/standards */
@@ -172,6 +174,8 @@ export interface QualityExportRequest {
   reportCode: string
   reportName: string
   format: QualityExportFormat
+  /** 统计周期，真实导出接口据此换算 startDate/endDate */
+  period?: QualityPeriod
 }
 
 /** 业务统计页面数据 */

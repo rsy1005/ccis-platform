@@ -101,7 +101,7 @@ class WarningOverviewTest extends TestCase
             'occurred_at' => now(),
         ]);
 
-        $response = $this->getJson(self::URI.'?period=7d', $this->authHeaders());
+        $response = $this->getJson(self::URI.'?period=7d', $this->adminHeaders());
 
         $response->assertStatus(200);
         $response->assertJsonPath('code', 0);
@@ -169,7 +169,7 @@ class WarningOverviewTest extends TestCase
             'triggered_at' => now(),
         ]);
 
-        $response = $this->getJson(self::URI.'?severity=critical&period=7d', $this->authHeaders());
+        $response = $this->getJson(self::URI.'?severity=critical&period=7d', $this->adminHeaders());
 
         $response->assertStatus(200);
         $data = $response->json('data');
@@ -183,7 +183,7 @@ class WarningOverviewTest extends TestCase
 
     public function test_custom_period_requires_dates_and_limits_span(): void
     {
-        $headers = $this->authHeaders();
+        $headers = $this->adminHeaders();
 
         $missing = $this->getJson(self::URI.'?period=custom', $headers);
         $missing->assertStatus(422);
@@ -197,7 +197,7 @@ class WarningOverviewTest extends TestCase
 
     public function test_empty_overview_returns_zero_metrics(): void
     {
-        $response = $this->getJson(self::URI, $this->authHeaders());
+        $response = $this->getJson(self::URI, $this->adminHeaders());
 
         $response->assertStatus(200);
         $data = $response->json('data');

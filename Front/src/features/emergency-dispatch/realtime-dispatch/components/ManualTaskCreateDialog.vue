@@ -11,8 +11,6 @@ import { requiredSelect, requiredText } from '@/constants/validation'
 import { fetchVehicleOptions } from '@/shared/api/dispatch-task-api'
 import { showActionError } from '@/utils/request'
 
-const VEHICLE_LIMIT = 50
-
 const props = defineProps<{
   modelValue: boolean
   submitting: boolean
@@ -22,6 +20,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   submit: [form: ManualDispatchTaskForm]
 }>()
+
+const VEHICLE_LIMIT = 50
 
 const EMPTY_FORM: ManualDispatchTaskForm = {
   extTaskNo: '',

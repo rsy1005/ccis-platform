@@ -1,9 +1,10 @@
+<!-- 子组件 质控看板新增整改问题弹窗 · QualityBoardView.vue 调用 · 表单校验通过后经 quality-board-api 创建整改问题 -->
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import type { QualityIssueCreatePayload, QualityIssueDetail } from '../types/quality-board'
 import { ElMessage } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
-import { mockCreateQualityIssue } from '@/mocks/quality-board-mock'
+import { createQualityIssue } from '@/shared/api/quality-board-api'
 import { formatDate } from '@/utils/format-date'
 import { QUALITY_LEVEL_OPTIONS, QUALITY_SOURCE_OPTIONS } from '../constants/quality-board-theme'
 
@@ -63,7 +64,7 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const detail = await mockCreateQualityIssue({ ...form })
+    const detail = await createQualityIssue({ ...form })
     ElMessage.success('整改问题已创建')
     visible.value = false
     emit('created', detail)

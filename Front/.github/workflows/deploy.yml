@@ -30,6 +30,6 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           port: ${{ secrets.SERVER_PORT }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "dist/*"
-          target: "/www/wwwroot/47.108.175.101_4445/" # 修改为你服务器的实际路径
+          source: 'dist/*'
+          target: /www/wwwroot/47.108.175.101_4445/ # 修改为你服务器的实际路径
           strip_components: 1

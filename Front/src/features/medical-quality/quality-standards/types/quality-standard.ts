@@ -87,6 +87,8 @@ export interface StandardItemInput {
 
 /** 新增 / 修改标准入参 */
 export interface StandardPayload {
+  /** 标准编码，编辑时由列表行携带；新增交由后端校验/生成 */
+  code?: string
   name: string
   category: StandardCategory
   applicableScope: string

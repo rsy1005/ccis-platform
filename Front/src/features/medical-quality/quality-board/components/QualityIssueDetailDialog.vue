@@ -1,8 +1,12 @@
+<!-- 子组件 质控看板整改问题详情弹窗 · QualityBoardView.vue 调用 · 打开时经 quality-board-api 拉取详情并执行整改动作 -->
 <script setup lang="ts">
 import type { QualityActionKey, QualityIssueDetail } from '../types/quality-board'
 import { ElMessage } from 'element-plus'
 import { ref, watch } from 'vue'
-import { mockQualityIssueAction, mockQualityIssueDetail } from '@/mocks/quality-board-mock'
+import {
+  executeQualityIssueAction,
+  fetchQualityIssueDetail,
+} from '@/shared/api/quality-board-api'
 import {
   QUALITY_ACTION_LABELS,
   QUALITY_LEVEL_LABELS,
@@ -42,7 +46,7 @@ async function loadDetail(id: string) {
   loading.value = true
   detail.value = null
   try {
-    detail.value = await mockQualityIssueDetail(id)
+    detail.value = await fetchQualityIssueDetail(id)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载详情失败')
   } finally {
@@ -56,8 +60,8 @@ async function handleAction(action: QualityActionKey) {
   }
   actionLoading.value = action
   try {
-    const result = await mockQualityIssueAction(detail.value.id, action)
-    detail.value = await mockQualityIssueDetail(result.id)
+    const result = await executeQualityIssueAction(detail.value.id, action)
+    detail.value = await fetchQualityIssueDetail(result.id)
     ElMessage.success(`${result.actionLabel}成功`)
     emit('changed')
   } catch (error) {

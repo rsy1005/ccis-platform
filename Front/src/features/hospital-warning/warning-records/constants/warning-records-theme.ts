@@ -23,15 +23,17 @@ export const WARNING_TYPE_META: Record<WarningType, string> = {
   MEDICATION: '用药安全',
 }
 
-/** 处理状态展示配置 */
-export const WARNING_STATUS_META: Record<WarningHandleStatus, { label: string; tag: 'danger' | 'success' | 'info' }> = {
+/** 处理状态展示配置（对齐后端状态机：PENDING/PROCESSING/HANDLED/IGNORED） */
+export const WARNING_STATUS_META: Record<WarningHandleStatus, { label: string; tag: 'danger' | 'warning' | 'success' | 'info' }> = {
   PENDING: { label: '待处理', tag: 'danger' },
+  PROCESSING: { label: '处理中', tag: 'warning' },
   PROCESSED: { label: '已处理', tag: 'success' },
   IGNORED: { label: '已忽略', tag: 'info' },
 }
 
 export const WARNING_STATUS_OPTIONS: Array<{ value: WarningHandleStatus; label: string }> = [
   { value: 'PENDING', label: '待处理' },
+  { value: 'PROCESSING', label: '处理中' },
   { value: 'PROCESSED', label: '已处理' },
   { value: 'IGNORED', label: '已忽略' },
 ]

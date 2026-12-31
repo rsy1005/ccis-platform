@@ -1,3 +1,4 @@
+<!-- 路由 /medical-quality/standards · 质控标准管理主页面 · 摘要卡 + 筛选表格 + 详情/编辑弹窗，数据经 quality-standard-api 获取 -->
 <script setup lang="ts">
 import type {
   QualityStandard,
@@ -13,12 +14,12 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
 import {
-  mockCreateQualityStandard,
-  mockQualityStandardDetail,
-  mockQualityStandards,
-  mockUpdateQualityStandard,
-  mockUpdateQualityStandardStatus,
-} from '@/mocks/quality-standard-mock'
+  createQualityStandard,
+  fetchQualityStandardDetail,
+  fetchQualityStandardPage,
+  updateQualityStandard,
+  updateQualityStandardEnabled,
+} from '@/shared/api/quality-standard-api'
 import QualityStandardDetailDialog from './components/QualityStandardDetailDialog.vue'
 import QualityStandardFormDialog from './components/QualityStandardFormDialog.vue'
 import {
@@ -57,7 +58,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityStandards({
+    const result = await fetchQualityStandardPage({
       ...pagination.params.value,
       keyword: keyword.value,
       category: category.value,
@@ -105,7 +106,7 @@ async function openDetail(row: QualityStandard) {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await mockQualityStandardDetail(row.id)
+    detail.value = await fetchQualityStandardDetail(row)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '标准详情加载失败')
     detailVisible.value = false
@@ -118,10 +119,10 @@ async function handleSubmit(payload: StandardPayload) {
   formSubmitting.value = true
   try {
     if (editing.value) {
-      await mockUpdateQualityStandard(editing.value.id, payload)
+      await updateQualityStandard(editing.value.id, { ...payload, code: editing.value.code })
       ElMessage.success('标准已更新，并生成新版本记录')
     } else {
-      await mockCreateQualityStandard(payload)
+      await createQualityStandard(payload)
       ElMessage.success('质控标准已创建')
     }
     formVisible.value = false
@@ -135,7 +136,7 @@ async function handleSubmit(payload: StandardPayload) {
 
 async function toggleStatus(row: QualityStandard, enabled: boolean) {
   try {
-    await mockUpdateQualityStandardStatus(row.id, enabled ? 'enabled' : 'disabled')
+    await updateQualityStandardEnabled(row.id, enabled ? 'enabled' : 'disabled')
     ElMessage.success(enabled ? '标准已启用' : '标准已停用')
     await load()
   } catch (error) {
@@ -157,7 +158,7 @@ async function archive(row: QualityStandard) {
     return
   }
   try {
-    await mockUpdateQualityStandardStatus(row.id, archived ? 'enabled' : 'archived')
+    await updateQualityStandardEnabled(row.id, archived ? 'enabled' : 'archived')
     ElMessage.success(archived ? '标准已恢复启用' : '标准已归档')
     await load()
   } catch (error) {

@@ -55,12 +55,18 @@ use App\Http\Controllers\Expert\ExpertQueryController;
 use App\Http\Controllers\Expert\ExpertWorkflowController;
 use App\Http\Controllers\FiveCenters\FiveCentersOverviewController;
 use App\Http\Controllers\FiveCenters\FiveCentersPatientListController;
+use App\Http\Controllers\FiveCenters\FiveCentersReceiveConsultationActionController;
 use App\Http\Controllers\FiveCenters\FiveCentersReceiveConsultationListController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionDetailController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionRecordsController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorAdmissionVitalsController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorSummaryController;
 use App\Http\Controllers\GrassrootsMonitor\GrassrootsMonitorVitalsController;
+use App\Http\Controllers\Quality\QualityIssueCommandController;
+use App\Http\Controllers\Quality\QualityIssueQueryController;
+use App\Http\Controllers\Quality\QualityRuleController;
+use App\Http\Controllers\Quality\QualityStandardController;
+use App\Http\Controllers\Quality\QualityStatisticsController;
 use App\Http\Controllers\Message\MessageQueryController;
 use App\Http\Controllers\Message\MessageReadController;
 use App\Http\Controllers\Org\DepartmentCommandController;
@@ -478,23 +484,47 @@ Route::prefix('v1')->group(function () {
     |----------------------------------------------------------------------
     |
     | 固定路径必须先于 {id} 注册，否则会被 {id} 吞掉。
+    | 权限：预警模块按页面权限码控制——台账/详情/处置 warning:ledger、
+    | 总览 warning:overview、科室监控 warning:department、重点关注 warning:focus；
+    | 无授权角色统一 403。
     |
     */
     Route::middleware(['auth:api', 'account.enabled'])->prefix('warnings')->group(function () {
-        // 4.1.2 获取预警处置台账
-        Route::get('/', [WarningQueryController::class, 'index']);
+        // 4.1.2 获取预警处置台账（页面权限 warning:ledger）
+        Route::get('/', [WarningQueryController::class, 'index'])
+            ->middleware('permission:warning:ledger');
 
-        // 4.1.1 获取预警总览
-        Route::get('/overview', [WarningQueryController::class, 'overview']);
+        // 4.1.1 获取预警总览（页面权限 warning:overview）
+        Route::get('/overview', [WarningQueryController::class, 'overview'])
+            ->middleware('permission:warning:overview');
 
-        // 4.1.5 获取重点关注患者列表
-        Route::get('/focus-patients', [WarningQueryController::class, 'focusPatients']);
+        // 4.1.5 获取重点关注患者列表（页面权限 warning:focus）
+        Route::get('/focus-patients', [WarningQueryController::class, 'focusPatients'])
+            ->middleware('permission:warning:focus');
 
-        // 4.1.3 获取预警详情；{id} 限制数字，非数字走路由 404
-        Route::get('/{id}', [WarningQueryController::class, 'show'])->whereNumber('id');
+        // 4.2.1 科室维度预警汇总（页面权限 warning:department）
+        Route::get('/departments', [WarningQueryController::class, 'departments'])
+            ->middleware('permission:warning:department');
 
-        // 4.1.4 预警处置动作
-        Route::post('/{id}/actions', [WarningActionController::class, 'store'])->whereNumber('id');
+        // 4.2.2 单科室预警明细（页面权限 warning:department；静态路径先于 {id}）
+        Route::get('/departments/{dept}/detail', [WarningQueryController::class, 'departmentDetail'])
+            ->whereNumber('dept')
+            ->middleware('permission:warning:department');
+
+        // 4.2.3 科室摄像头清单（页面权限 warning:department；静态路径先于 {id}）
+        Route::get('/departments/{dept}/cameras', [WarningQueryController::class, 'departmentCameras'])
+            ->whereNumber('dept')
+            ->middleware('permission:warning:department');
+
+        // 4.1.3 获取预警详情；{id} 限制数字，非数字走路由 404（页面权限 warning:ledger）
+        Route::get('/{id}', [WarningQueryController::class, 'show'])
+            ->whereNumber('id')
+            ->middleware('permission:warning:ledger');
+
+        // 4.1.4 预警处置动作（页面权限 warning:ledger）
+        Route::post('/{id}/actions', [WarningActionController::class, 'store'])
+            ->whereNumber('id')
+            ->middleware('permission:warning:ledger');
     });
 
     /*
@@ -692,5 +722,96 @@ Route::prefix('v1')->group(function () {
 
         // 4.5.3 获取接收会诊列表
         Route::get('/{code}/receive-consultations', [FiveCentersReceiveConsultationListController::class, 'list']);
+
+        // 4.5.4 接收会诊接单（{id} 限制数字，非数字走路由 404）
+        Route::post('/{code}/receive-consultations/{id}/accept', [FiveCentersReceiveConsultationActionController::class, 'accept'])
+            ->whereNumber('id');
+
+        // 4.5.5 接收会诊完成处理（{id} 限制数字，非数字走路由 404）
+        Route::post('/{code}/receive-consultations/{id}/complete', [FiveCentersReceiveConsultationActionController::class, 'complete'])
+            ->whereNumber('id');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | 医疗质控（接口文档 06）
+    |----------------------------------------------------------------------
+    |
+    | 质控看板 / 质控标准 / 质控规则 / 质控统计四组接口。
+    | 鉴权沿用 auth:api + account.enabled（页面级 RBAC 暂缓，待权限数据就绪
+    | 后按 quality:board / quality:standard / quality:rule / quality:statistics
+    | 权限码接入 permission 中间件）。
+    | 静态子路径（metrics / stats 等）先于 {id} 动态段注册。
+    |
+    */
+    Route::middleware(['auth:api', 'account.enabled'])->prefix('quality')->group(function () {
+        // 4.1.1 质控问题列表
+        Route::get('/issues', [QualityIssueQueryController::class, 'index']);
+
+        // 4.1.2 登记质控问题
+        Route::post('/issues', [QualityIssueCommandController::class, 'store']);
+
+        // 4.1.3 质控问题详情（{id} 动态段注册在静态子路径之后）
+        Route::get('/issues/{id}', [QualityIssueQueryController::class, 'show'])->whereNumber('id');
+
+        // 4.1.4 整改处理
+        Route::put('/issues/{id}/process', [QualityIssueCommandController::class, 'process'])->whereNumber('id');
+
+        // 4.1.5 关闭问题
+        Route::put('/issues/{id}/close', [QualityIssueCommandController::class, 'close'])->whereNumber('id');
+
+        // 4.1.5 重开问题
+        Route::put('/issues/{id}/reopen', [QualityIssueCommandController::class, 'reopen'])->whereNumber('id');
+
+        // 4.2.1 质控标准列表
+        Route::get('/standards', [QualityStandardController::class, 'index']);
+
+        // 4.2.2 新增标准
+        Route::post('/standards', [QualityStandardController::class, 'store']);
+
+        // 4.2.3 编辑标准
+        Route::put('/standards/{id}', [QualityStandardController::class, 'update'])->whereNumber('id');
+
+        // 4.2.4 启停标准
+        Route::put('/standards/{id}/enabled', [QualityStandardController::class, 'toggleEnabled'])->whereNumber('id');
+
+        // 4.2.5 删除标准（被规则引用返回 409）
+        Route::delete('/standards/{id}', [QualityStandardController::class, 'destroy'])->whereNumber('id');
+
+        // 4.3.0 指标目录（静态路径必须先于 /rules/{id} 注册）
+        Route::get('/rules/metrics', [QualityRuleController::class, 'metrics']);
+
+        // 4.3.1 规则列表
+        Route::get('/rules', [QualityRuleController::class, 'index']);
+
+        // 4.3.2 新增规则
+        Route::post('/rules', [QualityRuleController::class, 'store']);
+
+        // 4.3.3 编辑规则
+        Route::put('/rules/{id}', [QualityRuleController::class, 'update'])->whereNumber('id');
+
+        // 4.3.4 启停规则
+        Route::put('/rules/{id}/enabled', [QualityRuleController::class, 'toggleEnabled'])->whereNumber('id');
+
+        // 4.3.5 规则试跑（只统计不落问题）
+        Route::post('/rules/{id}/dry-run', [QualityRuleController::class, 'dryRun'])->whereNumber('id');
+
+        // 4.3.6 规则执行（命中自动登记质控问题）
+        Route::post('/rules/{id}/execute', [QualityRuleController::class, 'execute'])->whereNumber('id');
+
+        // 4.3.7 执行记录列表
+        Route::get('/rules/{id}/runs', [QualityRuleController::class, 'runs'])->whereNumber('id');
+
+        // 4.4.1 统计总览
+        Route::get('/statistics/overview', [QualityStatisticsController::class, 'overview']);
+
+        // 4.4.2 科室维度统计
+        Route::get('/statistics/departments', [QualityStatisticsController::class, 'departments']);
+
+        // 4.4.3 医生维度统计
+        Route::get('/statistics/doctors', [QualityStatisticsController::class, 'doctors']);
+
+        // 4.4.4 统计导出（CSV 流式下载）
+        Route::get('/statistics/export', [QualityStatisticsController::class, 'export']);
     });
 });

@@ -37,7 +37,7 @@ class WarningLedgerTest extends TestCase
                 'triggered_at' => now(),
             ]);
 
-        $response = $this->getJson(self::URI, $this->authHeaders());
+        $response = $this->getJson(self::URI, $this->adminHeaders());
 
         $response->assertStatus(200);
         $response->assertJsonPath('data.pageNum', 1);
@@ -83,7 +83,7 @@ class WarningLedgerTest extends TestCase
         ]);
 
         $uri = self::URI."?orgId={$orgA->id}&deptId={$deptA->id}&status=PENDING&category=LAB_CRITICAL&severity=CRITICAL";
-        $response = $this->getJson($uri, $this->authHeaders());
+        $response = $this->getJson($uri, $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame(1, $response->json('data.total'));
@@ -106,7 +106,7 @@ class WarningLedgerTest extends TestCase
         ]);
 
         foreach (['KEY-NO-001', '关键字预警', '血钾', '关键字患者'] as $keyword) {
-            $response = $this->getJson(self::URI.'?keyword='.urlencode($keyword), $this->authHeaders());
+            $response = $this->getJson(self::URI.'?keyword='.urlencode($keyword), $this->adminHeaders());
             $response->assertStatus(200);
             $this->assertSame(1, $response->json('data.total'), "keyword={$keyword} 应命中 1 条");
         }
@@ -118,13 +118,13 @@ class WarningLedgerTest extends TestCase
         WrnWarning::factory()->forPatient($patient->id)->create(['triggered_at' => now()->subMinutes(10)]);
         $newer = WrnWarning::factory()->forPatient($patient->id)->create(['triggered_at' => now()]);
 
-        $asc = $this->getJson(self::URI.'?sortBy=triggeredAt&sortOrder=asc', $this->authHeaders());
+        $asc = $this->getJson(self::URI.'?sortBy=triggeredAt&sortOrder=asc', $this->adminHeaders());
         $asc->assertStatus(200);
         $list = $asc->json('data.list');
         $this->assertSame((string) $newer->id, $list[1]['id']);
 
         // 未声明的排序字段回落默认（triggeredAt desc）
-        $fallback = $this->getJson(self::URI.'?sortBy=password_hash', $this->authHeaders());
+        $fallback = $this->getJson(self::URI.'?sortBy=password_hash', $this->adminHeaders());
         $fallback->assertStatus(200);
         $this->assertSame((string) $newer->id, $fallback->json('data.list.0.id'));
     }
@@ -137,7 +137,7 @@ class WarningLedgerTest extends TestCase
 
         $response = $this->getJson(
             self::URI.'?startDate='.now()->toDateString().'&endDate='.now()->toDateString(),
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(200);
@@ -147,7 +147,7 @@ class WarningLedgerTest extends TestCase
 
     public function test_invalid_filters_and_pagination_fail_validation(): void
     {
-        $headers = $this->authHeaders();
+        $headers = $this->adminHeaders();
 
         $this->getJson(self::URI.'?status=NOT_A_STATUS', $headers)
             ->assertStatus(422)
@@ -167,7 +167,7 @@ class WarningLedgerTest extends TestCase
         $warning = WrnWarning::factory()->create();
         $warning->delete();
 
-        $response = $this->getJson(self::URI, $this->authHeaders());
+        $response = $this->getJson(self::URI, $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame(0, $response->json('data.total'));

@@ -66,7 +66,7 @@ class WarningActionTest extends TestCase
         $response = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
             ['action' => 'ACKNOWLEDGE', 'version' => 5],
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(409);
@@ -84,7 +84,7 @@ class WarningActionTest extends TestCase
         $response = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
             ['action' => 'CLOSE', 'version' => 0],
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(409);
@@ -97,7 +97,7 @@ class WarningActionTest extends TestCase
             'status' => WarningStatus::PROCESSING->value,
             'version' => 0,
         ]);
-        $headers = $this->authHeaders();
+        $headers = $this->adminHeaders();
 
         $first = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
@@ -136,7 +136,7 @@ class WarningActionTest extends TestCase
         $response = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
             ['action' => 'ESCALATE', 'version' => 0, 'content' => '病情加重，升级'],
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(200);
@@ -155,7 +155,7 @@ class WarningActionTest extends TestCase
         $response = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
             ['action' => 'IGNORE', 'version' => 0],
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(422);
@@ -169,7 +169,7 @@ class WarningActionTest extends TestCase
             'status' => WarningStatus::PENDING->value,
             'version' => 0,
         ]);
-        $headers = $this->authHeaders();
+        $headers = $this->adminHeaders();
 
         $response = $this->postJson(
             self::URI.'/'.$warning->id.'/actions',
@@ -203,7 +203,7 @@ class WarningActionTest extends TestCase
         $response = $this->postJson(
             self::URI.'/999999/actions',
             ['action' => 'ACKNOWLEDGE', 'version' => 0],
-            $this->authHeaders()
+            $this->adminHeaders()
         );
 
         $response->assertStatus(404);

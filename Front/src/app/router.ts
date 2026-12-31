@@ -2,8 +2,6 @@ import type { RouteRecordRaw } from 'vue-router'
 import { createRouter, createWebHistory } from 'vue-router'
 import { findNavItem } from '@/app/navigation'
 import { APP_DOCUMENT_TITLE } from '@/constants/app'
-import { usePermissionStore } from '@/stores/permission-store'
-import { useUserStore } from '@/stores/user-store'
 
 const routes: RouteRecordRaw[] = [
   // 登录页路由
@@ -201,35 +199,35 @@ const routes: RouteRecordRaw[] = [
             name: 'warning',
             component: () =>
               import('@/features/hospital-warning/warning-overview/WarningOverviewView.vue'),
-            meta: { title: '预警总览', topNav: 'warning', icon: 'Bell' },
+            meta: { title: '预警总览', topNav: 'warning', icon: 'Bell', permission: 'warning:overview' },
           },
           {
             path: 'records',
             name: 'warning-records',
             component: () =>
               import('@/features/hospital-warning/warning-records/WarningRecordsView.vue'),
-            meta: { title: '预警记录', topNav: 'warning', icon: 'Bell' },
+            meta: { title: '预警记录', topNav: 'warning', icon: 'Bell', permission: 'warning:ledger' },
           },
           {
             path: 'departments',
             name: 'warning-departments',
             component: () =>
               import('@/features/hospital-warning/department-monitor/DepartmentMonitorView.vue'),
-            meta: { title: '科室监控', topNav: 'warning', icon: 'Bell' },
+            meta: { title: '科室监控', topNav: 'warning', icon: 'Bell', permission: 'warning:department' },
           },
           {
             path: 'departments/camera/:cameraId',
             name: 'warning-camera-monitor',
             component: () =>
               import('@/features/hospital-warning/department-monitor/CameraMonitorView.vue'),
-            meta: { title: '视频监控', topNav: 'warning', icon: 'Bell' },
+            meta: { title: '视频监控', topNav: 'warning', icon: 'Bell', permission: 'warning:department' },
           },
           {
             path: 'focus-patients',
             name: 'patients-focus',
             component: () =>
               import('@/features/hospital-warning/focus-patients/FocusPatientsView.vue'),
-            meta: { title: '重点关注', topNav: 'warning', icon: 'Bell' },
+            meta: { title: '重点关注', topNav: 'warning', icon: 'Bell', permission: 'warning:focus' },
           },
           {
             path: 'messages',
@@ -451,28 +449,12 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  const userStore = useUserStore()
   const navItem = findNavItem(to.path, to.query)
   const metaTitle = typeof to.meta.title === 'string' ? to.meta.title : ''
   const title = metaTitle || navItem?.label || ''
   document.title = title ? `${title} · ${APP_DOCUMENT_TITLE}` : APP_DOCUMENT_TITLE
 
-  if (to.meta.public) {
-    return true
-  }
-
-  if (!userStore.token) {
-    return { name: 'login', query: { redirect: to.fullPath } }
-  }
-
-  const permission = to.meta.permission
-  if (typeof permission === 'string') {
-    const permissionStore = usePermissionStore()
-    if (permissionStore.loaded && !permissionStore.has(permission)) {
-      return { name: 'forbidden' }
-    }
-  }
-
+  // 演示模式：关闭登录与权限校验，所有页面直接放行
   return true
 })
 

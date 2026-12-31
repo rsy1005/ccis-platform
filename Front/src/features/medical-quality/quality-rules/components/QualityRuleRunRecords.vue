@@ -1,10 +1,14 @@
+<!-- 子组件 质控规则运行记录 tab · QualityRulesView.vue 调用 · 经 quality-rule-api 查询运行记录列表与详情 -->
 <script setup lang="ts">
 import type { RuleRunRecord, RunStatus } from '../types/quality-rule'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockQualityRuleRunDetail, mockQualityRuleRuns } from '@/mocks/quality-rule-mock'
+import {
+  fetchQualityRuleRunDetail,
+  fetchQualityRuleRuns,
+} from '@/shared/api/quality-rule-api'
 import {
   RUN_STATUS_LABELS,
   RUN_STATUS_TAG_TYPES,
@@ -27,7 +31,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityRuleRuns({
+    const result = await fetchQualityRuleRuns({
       ...pagination.params.value,
       keyword: keyword.value,
       status: status.value,
@@ -61,7 +65,7 @@ async function openDetail(row: RuleRunRecord) {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await mockQualityRuleRunDetail(row.id)
+    detail.value = await fetchQualityRuleRunDetail(row)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '运行记录加载失败')
     detailVisible.value = false

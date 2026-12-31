@@ -12,7 +12,10 @@ import {
   FOCUS_PATIENT_GENDER_LABELS,
   FOCUS_PATIENT_STATUS_LABELS,
 } from '@/features/hospital-warning/focus-patients/constants/focus-patients-theme'
-import { mockDowngradeFocusPatient, mockFocusPatients } from '@/mocks/focus-patients-mock'
+import {
+  downgradeFocusPatient,
+  fetchFocusPatients,
+} from '@/shared/api/focus-patients-api'
 import CrisisStatusTag from '@/shared/ui/CrisisStatusTag.vue'
 
 const STATUS_OPTIONS: Array<{ value: FocusPatientStatus | ''; label: string }> = [
@@ -56,7 +59,7 @@ async function handleDowngrade(row: FocusPatientRow) {
     return
   }
   try {
-    await mockDowngradeFocusPatient(row.id)
+    await downgradeFocusPatient(row.id)
     ElMessage.success(`患者「${row.name}」已降级，移出重点关注`)
     void load()
   } catch {
@@ -67,7 +70,7 @@ async function handleDowngrade(row: FocusPatientRow) {
 async function load() {
   loading.value = true
   try {
-    const result = await mockFocusPatients({
+    const result = await fetchFocusPatients({
       ...pagination.params.value,
       keyword: keyword.value,
       status: status.value,

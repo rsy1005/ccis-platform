@@ -1,3 +1,4 @@
+<!-- 子组件 业务统计维度明细面板 · QualityStatisticsView.vue 调用 · 经 quality-statistics-api 按维度查询统计数据 -->
 <script setup lang="ts">
 import type {
   QualityDimension,
@@ -7,7 +8,7 @@ import type {
 import { Refresh } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockQualityDimensionStats } from '@/mocks/quality-statistics-mock'
+import { fetchQualityDimensionStats } from '@/shared/api/quality-statistics-api'
 
 interface Props {
   period: QualityPeriod
@@ -34,7 +35,7 @@ const dimensionLabel = computed(
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityDimensionStats({
+    const result = await fetchQualityDimensionStats({
       ...pagination.params.value,
       dimension: dimension.value,
       period: props.period,

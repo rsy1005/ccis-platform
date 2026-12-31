@@ -12,11 +12,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // \App\Models\User::factory(10)->create();
-
-        // \App\Models\User::factory()->create([
-        //     'name' => 'Test User',
-        //     'email' => 'test@example.com',
-        // ]);
+        // 院内早期预警演示数据：20 条预警，覆盖 4 状态 × 多科室 × 3 档严重程度
+        $this->call(WarningDemoSeeder::class);
     }
 }

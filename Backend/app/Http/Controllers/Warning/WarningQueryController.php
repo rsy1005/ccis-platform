@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Warning;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Warning\FocusPatientRequest;
+use App\Http\Requests\Warning\WarningDepartmentDetailRequest;
 use App\Http\Requests\Warning\WarningDetailRequest;
 use App\Http\Requests\Warning\WarningLedgerRequest;
 use App\Http\Requests\Warning\WarningOverviewRequest;
 use App\Services\Warning\FocusPatientService;
+use App\Services\Warning\WarningDepartmentService;
 use App\Services\Warning\WarningDetailService;
 use App\Services\Warning\WarningLedgerService;
 use App\Services\Warning\WarningOverviewService;
@@ -15,7 +17,7 @@ use App\Support\Result;
 use Illuminate\Http\JsonResponse;
 
 /**
- * 院内早期预警查询（接口文档 02 §4.1.1 / §4.1.2 / §4.1.3 / §4.1.5）。
+ * 院内早期预警查询（接口文档 02 §4.1.1 / §4.1.2 / §4.1.3 / §4.1.5 / §4.2）。
  */
 class WarningQueryController extends Controller
 {
@@ -24,6 +26,7 @@ class WarningQueryController extends Controller
         private readonly WarningLedgerService $ledgerService,
         private readonly WarningDetailService $detailService,
         private readonly FocusPatientService $focusPatientService,
+        private readonly WarningDepartmentService $departmentService,
     ) {}
 
     /**
@@ -56,5 +59,34 @@ class WarningQueryController extends Controller
     public function focusPatients(FocusPatientRequest $request): JsonResponse
     {
         return Result::success(data: $this->focusPatientService->handle($request));
+    }
+
+    /**
+     * GET /api/v1/warnings/departments
+     */
+    public function departments(): JsonResponse
+    {
+        return Result::success(data: $this->departmentService->departments());
+    }
+
+    /**
+     * GET /api/v1/warnings/departments/{dept}/detail
+     */
+    public function departmentDetail(WarningDepartmentDetailRequest $request): JsonResponse
+    {
+        return Result::success(data: $this->departmentService->detail(
+            (int) $request->route('dept'),
+            $request,
+        ));
+    }
+
+    /**
+     * GET /api/v1/warnings/departments/{dept}/cameras
+     */
+    public function departmentCameras(WarningDetailRequest $request): JsonResponse
+    {
+        return Result::success(data: $this->departmentService->cameras(
+            (int) $request->route('dept'),
+        ));
     }
 }

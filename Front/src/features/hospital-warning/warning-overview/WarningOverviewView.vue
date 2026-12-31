@@ -14,18 +14,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
 import {
-  mockWarningAction,
-  mockWarningDetail,
-  mockWarningFunnel,
-  mockWarningLedger,
-} from '@/mocks/warning-ledger-mock'
-import { mockWarningDashboard } from '@/mocks/warning-overview-dashboard-mock'
-import {
-  mockWarningDepartments,
-  mockWarningKpis,
-  mockWarningSeverityOptions,
-  mockWarningTrend,
-} from '@/mocks/warning-overview-mock'
+  fetchWarningDetail,
+  fetchWarningFilterOptions,
+  fetchWarningLedger,
+  fetchWarningOverview,
+  submitWarningAction,
+} from '@/shared/api/warning-overview-api'
 import ScreeningAnalysis from './components/ScreeningAnalysis.vue'
 import ScreeningCoverage from './components/ScreeningCoverage.vue'
 import TodayScreening from './components/TodayScreening.vue'
@@ -51,6 +45,10 @@ const dashboard = ref<WarningDashboardData | null>(null)
 const ledger = ref<WarningLedgerRow[]>([])
 const funnel = ref<WarningFunnelStep[]>([])
 const loading = ref(false)
+
+/** 筛选栏选项（科室名单 + 等级选项），由 api 层提供 */
+const departmentOptions = ref<readonly string[]>([])
+const severityOptions = ref<readonly { value: string; label: string }[]>([])
 
 /** 预警台账服务端分页 */
 const ledgerPagination = usePagination({ pageSize: 5 })
@@ -122,7 +120,7 @@ async function openWarningDetail(row: WarningLedgerRow) {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await mockWarningDetail(row.id)
+    detail.value = await fetchWarningDetail(row.id)
   } finally {
     detailLoading.value = false
   }
@@ -131,7 +129,7 @@ async function openWarningDetail(row: WarningLedgerRow) {
 /** 处置动作：以动作返回结果回写台账行，弹窗打开时同步刷新详情 */
 async function handleWarningAction(payload: { id: string; action: WarningActionKey }) {
   try {
-    const result = await mockWarningAction(payload.id, payload.action)
+    const result = await submitWarningAction(payload.id, payload.action)
     const row = ledger.value.find((item) => item.id === result.id)
     if (row) {
       row.status = result.status
@@ -139,7 +137,7 @@ async function handleWarningAction(payload: { id: string; action: WarningActionK
       row.owner = result.owner
     }
     if (detail.value?.id === result.id) {
-      detail.value = await mockWarningDetail(result.id)
+      detail.value = await fetchWarningDetail(result.id)
     }
     ElMessage.success(`${result.actionLabel}成功`)
   } catch (error) {
@@ -151,7 +149,7 @@ async function handleWarningAction(payload: { id: string; action: WarningActionK
 async function loadLedger() {
   ledgerLoading.value = true
   try {
-    const result = await mockWarningLedger({
+    const result = await fetchWarningLedger({
       pageNum: ledgerPage.value,
       pageSize: ledgerPageSize.value,
       department: filter.value.department,
@@ -180,22 +178,25 @@ function handleFilterChange() {
 async function loadData() {
   loading.value = true
   try {
-    const [kpiData, trendData, dashboardData, funnelData] = await Promise.all([
-      mockWarningKpis(),
-      mockWarningTrend(),
-      mockWarningDashboard(),
-      mockWarningFunnel(),
-    ])
-    kpis.value = kpiData
-    trend.value = trendData
-    dashboard.value = dashboardData
-    funnel.value = funnelData
+    const packageData = await fetchWarningOverview(filter.value)
+    dashboard.value = packageData.dashboard
+    kpis.value = packageData.kpis
+    trend.value = packageData.trend
+    funnel.value = packageData.funnel
   } finally {
     loading.value = false
   }
 }
 
+/** 筛选栏选项单独请求，科室名单在真实模式下来自后端 */
+async function loadFilterOptions() {
+  const options = await fetchWarningFilterOptions()
+  departmentOptions.value = options.departments
+  severityOptions.value = options.severity
+}
+
 onMounted(() => {
+  void loadFilterOptions()
   void loadData()
   void loadLedger()
 })
@@ -207,8 +208,8 @@ onMounted(() => {
       <h1 class="page-title warning-overview__title">预警总览</h1>
       <WarningFilterBar
         v-model="filter"
-        :department-options="mockWarningDepartments"
-        :severity-options="mockWarningSeverityOptions"
+        :department-options="departmentOptions"
+        :severity-options="severityOptions"
         :loading="loading"
         @change="handleFilterChange"
       />

@@ -7,8 +7,8 @@ export type WarningSource = 'SYSTEM' | 'MANUAL'
 /** 预警类型：CRITICAL=危急值 / EARLY=早期预警 / VITAL=生命体征 / MEDICATION=用药安全 */
 export type WarningType = 'CRITICAL' | 'EARLY' | 'VITAL' | 'MEDICATION'
 
-/** 处理状态：PENDING=待处理 / PROCESSED=已处理 / IGNORED=已忽略 */
-export type WarningHandleStatus = 'PENDING' | 'PROCESSED' | 'IGNORED'
+/** 处理状态（对齐后端状态机）：PENDING=待处理 / PROCESSING=处理中 / PROCESSED=已处理(HANDLED) / IGNORED=已忽略 */
+export type WarningHandleStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED' | 'IGNORED'
 
 export interface WarningRecordRow {
   id: number

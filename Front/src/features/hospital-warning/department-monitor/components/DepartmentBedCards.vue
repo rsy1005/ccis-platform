@@ -58,12 +58,8 @@ function occupancyRate(card: DepartmentBedCard) {
       </header>
 
       <div class="bed-card__meta">
-        <span
-          >床位 <strong>{{ card.totalBeds }}</strong></span
-        >
-        <span
-          >在床 <strong>{{ card.occupiedBeds }}</strong></span
-        >
+        <span>床位 <strong>{{ card.totalBeds }}</strong></span>
+        <span>在床 <strong>{{ card.occupiedBeds }}</strong></span>
         <span class="bed-card__rate">{{ occupancyRate(card) }}%</span>
       </div>
 
@@ -72,9 +68,7 @@ function occupancyRate(card: DepartmentBedCard) {
       </div>
 
       <footer class="bed-card__foot">
-        <span class="bed-card__empty"
-          >空床 {{ Math.max(card.totalBeds - card.occupiedBeds, 0) }}</span
-        >
+        <span class="bed-card__empty">空床 {{ Math.max(card.totalBeds - card.occupiedBeds, 0) }}</span>
         <span class="bed-card__link">科室详情 →</span>
       </footer>
     </article>

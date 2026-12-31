@@ -690,7 +690,8 @@ export async function mockShiftMatrix(businessDate: string): Promise<ShiftMatrix
         flags: buildCellFlags(unit, businessDate, shiftCode, sheet),
         manualFieldCount: Object.values(sheet.sections)
           .flatMap((section) => Object.values(section.values))
-          .filter((field) => field.manual).length,
+          .filter((field) => field.manual)
+          .length,
         signed: Boolean(sheet.doctorSignature),
         receivedBy: sheet.receivedBy,
       }

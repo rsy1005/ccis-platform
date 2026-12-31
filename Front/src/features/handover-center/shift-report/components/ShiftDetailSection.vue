@@ -55,9 +55,7 @@ const EMPTY_VALUE: FieldValue = { value: 0, manual: false }
       />
     </div>
     <footer class="shift-card__footer">
-      <span class="shift-card__subtotal"
-        >小计 <b>{{ subtotal }}</b></span
-      >
+      <span class="shift-card__subtotal">小计 <b>{{ subtotal }}</b></span>
       <span v-if="diff === 0" class="shift-card__diff shift-card__diff--ok">
         与{{ expectedLabel }}（{{ expected }}）一致
       </span>

@@ -79,7 +79,7 @@ class FocusPatientTest extends TestCase
         // 无预警记录的患者不进入重点关注列表
         PatPatient::factory()->create(['name' => '王五']);
 
-        $response = $this->getJson(self::URI, $this->authHeaders());
+        $response = $this->getJson(self::URI, $this->adminHeaders());
 
         $response->assertStatus(200);
         $response->assertJsonPath('data.total', 2);
@@ -115,7 +115,7 @@ class FocusPatientTest extends TestCase
         $normal = PatPatient::factory()->create(['focus' => false]);
         WrnWarning::factory()->forPatient($normal->id)->create(['triggered_at' => now()]);
 
-        $response = $this->getJson(self::URI.'?onlyFocus=true', $this->authHeaders());
+        $response = $this->getJson(self::URI.'?onlyFocus=true', $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame(1, $response->json('data.total'));
@@ -135,7 +135,7 @@ class FocusPatientTest extends TestCase
             'triggered_at' => now(),
         ]);
 
-        $response = $this->getJson(self::URI.'?status=PENDING', $this->authHeaders());
+        $response = $this->getJson(self::URI.'?status=PENDING', $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame(1, $response->json('data.total'));
@@ -154,7 +154,7 @@ class FocusPatientTest extends TestCase
         WrnWarning::factory()->forPatient($other->id)->create(['triggered_at' => now()]);
 
         foreach (['张三', '胸闷'] as $keyword) {
-            $response = $this->getJson(self::URI.'?keyword='.urlencode($keyword), $this->authHeaders());
+            $response = $this->getJson(self::URI.'?keyword='.urlencode($keyword), $this->adminHeaders());
             $response->assertStatus(200);
             $this->assertSame(1, $response->json('data.total'));
             $this->assertSame((string) $patient->id, $response->json('data.list.0.patientId'));
@@ -163,7 +163,7 @@ class FocusPatientTest extends TestCase
 
     public function test_invalid_filters_fail_validation(): void
     {
-        $response = $this->getJson(self::URI.'?severity=UNKNOWN', $this->authHeaders());
+        $response = $this->getJson(self::URI.'?severity=UNKNOWN', $this->adminHeaders());
 
         $response->assertStatus(422);
         $response->assertJsonPath('code', 10001);

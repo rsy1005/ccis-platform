@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
           type="text"
           aria-label="地址栏"
           @keyup.enter="openAddress(address)"
-        />
+        >
       </label>
 
       <button
@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
     <div class="browser__bottom">
       <form v-if="!openedUrl" class="browser__search" @submit.prevent="openAddress(draft)">
         <el-icon :size="15"><Compass /></el-icon>
-        <input v-model="draft" type="text" placeholder="搜索或输入网址" />
+        <input v-model="draft" type="text" placeholder="搜索或输入网址">
       </form>
       <p v-else class="browser__bottom-hint">{{ openedUrl }}</p>
     </div>

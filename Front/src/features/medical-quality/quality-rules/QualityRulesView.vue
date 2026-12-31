@@ -1,3 +1,4 @@
+<!-- 路由 /medical-quality/rules · 质控规则管理主页面 · 规则列表 / 运行记录 / 指标清单三个 tab，数据经 quality-rule-api 获取 -->
 <script setup lang="ts">
 import type {
   QualityIndicator,
@@ -15,15 +16,15 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
 import {
-  mockCreateQualityRule,
-  mockQualityIndicatorOptions,
-  mockQualityRuleDetail,
-  mockQualityRules,
-  mockRunQualityRule,
-  mockTestQualityRule,
-  mockUpdateQualityRule,
-  mockUpdateQualityRuleStatus,
-} from '@/mocks/quality-rule-mock'
+  createQualityRule,
+  executeQualityRule,
+  fetchQualityIndicatorOptions,
+  fetchQualityRuleDetail,
+  fetchQualityRulePage,
+  testQualityRule,
+  updateQualityRule,
+  updateQualityRuleEnabled,
+} from '@/shared/api/quality-rule-api'
 import QualityIndicatorCatalog from './components/QualityIndicatorCatalog.vue'
 import QualityRuleDetailDialog from './components/QualityRuleDetailDialog.vue'
 import QualityRuleFormDialog from './components/QualityRuleFormDialog.vue'
@@ -76,7 +77,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityRules({
+    const result = await fetchQualityRulePage({
       ...pagination.params.value,
       keyword: keyword.value,
       status: status.value,
@@ -91,7 +92,7 @@ async function load() {
 }
 
 async function loadIndicatorOptions() {
-  indicators.value = await mockQualityIndicatorOptions()
+  indicators.value = await fetchQualityIndicatorOptions()
   indicatorMap.value = Object.fromEntries(
     indicators.value.map((indicator) => [indicator.code, indicator]),
   )
@@ -137,7 +138,7 @@ async function openDetail(row: QualityRule) {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await mockQualityRuleDetail(row.id)
+    detail.value = await fetchQualityRuleDetail(row)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '规则详情加载失败')
     detailVisible.value = false
@@ -150,10 +151,10 @@ async function handleSubmit(payload: RulePayload) {
   formSubmitting.value = true
   try {
     if (editing.value) {
-      await mockUpdateQualityRule(editing.value.id, payload)
+      await updateQualityRule(editing.value.id, payload)
       ElMessage.success('规则已更新')
     } else {
-      await mockCreateQualityRule(payload)
+      await createQualityRule(payload)
       ElMessage.success('质控规则已创建')
     }
     formVisible.value = false
@@ -167,7 +168,7 @@ async function handleSubmit(payload: RulePayload) {
 
 async function toggleStatus(row: QualityRule, enabled: boolean) {
   try {
-    await mockUpdateQualityRuleStatus(row.id, enabled ? 'enabled' : 'disabled')
+    await updateQualityRuleEnabled(row.id, enabled ? 'enabled' : 'disabled')
     ElMessage.success(enabled ? '规则已启用' : '规则已停用')
     await load()
   } catch (error) {
@@ -181,7 +182,7 @@ async function handleTest(row: QualityRule) {
   testRuleName.value = row.name
   testResult.value = null
   try {
-    testResult.value = await mockTestQualityRule(row.id)
+    testResult.value = await testQualityRule(row.id)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '试跑失败')
     testVisible.value = false
@@ -201,7 +202,7 @@ async function handleRun(row: QualityRule) {
     return
   }
   try {
-    const record: RuleRunRecord = await mockRunQualityRule(row.id)
+    const record: RuleRunRecord = await executeQualityRule(row.id)
     ElMessage.success(`执行完成，命中 ${record.matchedCount} 条样本`)
     await load()
     if (activeTab.value === 'records' && runRecordsRef.value) {

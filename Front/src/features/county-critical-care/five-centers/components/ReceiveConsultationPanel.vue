@@ -163,7 +163,11 @@ async function handleAccept(row: ReceiveConsultationRow) {
   }
   actingId.value = row.id
   try {
-    const updated = await acceptReceiveConsultation({ id: row.id, version: row.version })
+    const updated = await acceptReceiveConsultation({
+      center: props.centerKey,
+      id: row.id,
+      version: row.version,
+    })
     ElMessage.success(`已接收会诊，${updated.handlerName ?? '值班医生'} 开始处理`)
     await refresh()
   } catch (error) {
@@ -204,7 +208,12 @@ async function handleComplete(row: ReceiveConsultationRow) {
   }
   actingId.value = row.id
   try {
-    await completeReceiveConsultation({ id: row.id, version: row.version, note })
+    await completeReceiveConsultation({
+      center: props.centerKey,
+      id: row.id,
+      version: row.version,
+      note,
+    })
     ElMessage.success(`会诊 ${row.consultNo} 已处理完毕`)
     await refresh()
   } catch (error) {

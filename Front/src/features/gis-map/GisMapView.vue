@@ -31,7 +31,7 @@ import { fetchGrassrootsMonitor } from '@/shared/api/grassroots-monitor-api'
 import { fetchIcuBeds } from '@/shared/api/icu-api'
 import { fetchDispatchScreen } from '@/shared/api/realtime-dispatch-api'
 import { fetchScreenOverviewApi } from '@/shared/api/screen-api'
-import { fetchWarningLedger } from '@/shared/api/warning-overview-api'
+import { fetchWarningLedgerRows } from '@/shared/api/warning-overview-api'
 import { formatDate } from '@/utils/format-date'
 
 const router = useRouter()
@@ -98,7 +98,7 @@ usePolling(
       fetchEventList(),
       fetchBedOverview(),
       fetchIcuBeds(),
-      fetchWarningLedger(),
+      fetchWarningLedgerRows(),
       fetchGrassrootsMonitor(),
       fetchScreenOverviewApi(),
       fetchConsultationList({ pageNum: 1, pageSize: 100, scope: 'ALL' }).then((p) => p.list),

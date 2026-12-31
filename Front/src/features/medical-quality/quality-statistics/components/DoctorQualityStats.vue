@@ -1,12 +1,15 @@
+<!-- 子组件 业务统计医生质控统计面板 · QualityStatisticsView.vue 调用 · 经 quality-statistics-api 按统计周期分页查询医生数据 -->
 <script setup lang="ts">
-import type { DoctorQualityStat } from '../types/quality-statistics'
+import type { DoctorQualityStat, QualityPeriod } from '../types/quality-statistics'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockDoctorQualityStats } from '@/mocks/quality-statistics-mock'
+import { fetchDoctorQualityStats } from '@/shared/api/quality-statistics-api'
 
 interface Props {
   departments: string[]
+  /** 统计周期，与页面顶部周期切换保持同一统计口径 */
+  period: QualityPeriod
 }
 
 const props = defineProps<Props>()
@@ -72,10 +75,11 @@ function rateColor(rate: number) {
 async function load() {
   loading.value = true
   try {
-    const result = await mockDoctorQualityStats({
+    const result = await fetchDoctorQualityStats({
       ...pagination.params.value,
       keyword: keyword.value,
       department: department.value,
+      period: props.period,
     })
     rows.value = result.list
     pagination.setTotal(result.total)
@@ -103,6 +107,14 @@ watch(department, () => {
   pagination.resetPage()
   void load()
 })
+
+watch(
+  () => props.period,
+  () => {
+    pagination.resetPage()
+    void load()
+  },
+)
 
 watch(keyword, handleSearch)
 

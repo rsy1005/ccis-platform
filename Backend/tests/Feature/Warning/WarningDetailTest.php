@@ -60,7 +60,7 @@ class WarningDetailTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $response = $this->getJson(self::URI.'/'.$warning->id, $this->authHeaders());
+        $response = $this->getJson(self::URI.'/'.$warning->id, $this->adminHeaders());
 
         $response->assertStatus(200);
         $data = $response->json('data');
@@ -99,7 +99,7 @@ class WarningDetailTest extends TestCase
     {
         $warning = WrnWarning::factory()->create(['status' => WarningStatus::PENDING->value]);
 
-        $response = $this->getJson(self::URI.'/'.$warning->id, $this->authHeaders());
+        $response = $this->getJson(self::URI.'/'.$warning->id, $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame(
@@ -112,7 +112,7 @@ class WarningDetailTest extends TestCase
     {
         $warning = WrnWarning::factory()->create(['status' => WarningStatus::HANDLED->value]);
 
-        $response = $this->getJson(self::URI.'/'.$warning->id, $this->authHeaders());
+        $response = $this->getJson(self::URI.'/'.$warning->id, $this->adminHeaders());
 
         $response->assertStatus(200);
         $this->assertSame([], $response->json('data.actions'));
@@ -120,7 +120,7 @@ class WarningDetailTest extends TestCase
 
     public function test_missing_warning_returns_not_found(): void
     {
-        $response = $this->getJson(self::URI.'/999999', $this->authHeaders());
+        $response = $this->getJson(self::URI.'/999999', $this->adminHeaders());
 
         $response->assertStatus(404);
         $response->assertJsonPath('code', 30001);
@@ -128,7 +128,7 @@ class WarningDetailTest extends TestCase
 
     public function test_non_numeric_id_is_not_routed(): void
     {
-        $response = $this->getJson(self::URI.'/abc', $this->authHeaders());
+        $response = $this->getJson(self::URI.'/abc', $this->adminHeaders());
 
         $response->assertStatus(404);
         $response->assertJsonPath('code', 30001);

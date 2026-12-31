@@ -1,3 +1,4 @@
+<!-- 子组件 业务统计报表目录面板 · QualityStatisticsView.vue 调用 · 经 quality-statistics-api 查询报表目录并触发导出 -->
 <script setup lang="ts">
 import type {
   QualityExportFormat,
@@ -8,7 +9,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockQualityReports } from '@/mocks/quality-statistics-mock'
+import { fetchQualityReports } from '@/shared/api/quality-statistics-api'
 import {
   QUALITY_REPORT_CATEGORY_LABELS,
   QUALITY_REPORT_FILTER_LABELS,
@@ -35,7 +36,7 @@ const pagination = usePagination({ pageSize: 5 })
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityReports({
+    const result = await fetchQualityReports({
       ...pagination.params.value,
       category: reportFilter.value,
     })

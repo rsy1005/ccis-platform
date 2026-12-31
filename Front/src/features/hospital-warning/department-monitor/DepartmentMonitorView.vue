@@ -15,16 +15,16 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePagination } from '@/composables/usePagination'
 import { ICU_ALERT_STATUS_LABELS } from '@/features/hospital-warning/department-monitor/constants/department-monitor-theme'
-import { mockDepartmentDetail } from '@/mocks/department-monitor-detail-mock'
 import {
-  mockArchiveIntervention,
-  mockDepartmentBeds,
-  mockDepartmentMonitor,
-  mockDepartmentRuns,
-  mockIcuAlerts,
-  mockInterventions,
-  mockReviewIntervention,
-} from '@/mocks/department-monitor-mock'
+  archiveIntervention,
+  fetchDepartmentBeds,
+  fetchDepartmentDetail,
+  fetchDepartmentMonitor,
+  fetchDepartmentRuns,
+  fetchIcuAlerts,
+  fetchInterventions,
+  reviewIntervention,
+} from '@/shared/api/department-monitor-api'
 import DepartmentAlertCategories from './components/DepartmentAlertCategories.vue'
 import DepartmentBedCards from './components/DepartmentBedCards.vue'
 import DepartmentDetailDrawer from './components/DepartmentDetailDrawer.vue'
@@ -122,7 +122,7 @@ async function openDepartment(key: string) {
   detail.value = null
   detailLoading.value = true
   try {
-    const result = await mockDepartmentDetail(key)
+    const result = await fetchDepartmentDetail(key)
     if (!result) {
       ElMessage.warning('未找到该科室的详情数据')
       drawerOpen.value = false
@@ -176,18 +176,18 @@ async function loadTable() {
       keyword: keyword.value.trim(),
     }
     if (activeTab.value === 'beds') {
-      const result = await mockDepartmentBeds(query)
+      const result = await fetchDepartmentBeds(query)
       bedRows.value = result.list
       tablePager.setTotal(result.total)
       return
     }
     if (activeTab.value === 'icu-alerts') {
-      const result = await mockIcuAlerts({ ...query, status: icuStatus.value })
+      const result = await fetchIcuAlerts({ ...query, status: icuStatus.value })
       icuAlerts.value = result.list
       tablePager.setTotal(result.total)
       return
     }
-    const result = await mockDepartmentRuns(query)
+    const result = await fetchDepartmentRuns(query)
     runRows.value = result.list
     tablePager.setTotal(result.total)
   } finally {
@@ -198,7 +198,7 @@ async function loadTable() {
 async function loadInterventions() {
   recordLoading.value = true
   try {
-    const result = await mockInterventions({
+    const result = await fetchInterventions({
       pageNum: recordPager.pageNum.value,
       pageSize: recordPager.pageSize.value,
     })
@@ -234,7 +234,7 @@ function changeRecordPage(page: number) {
 
 async function archive(id: number, version: number) {
   try {
-    await mockArchiveIntervention(id, version)
+    await archiveIntervention(id, version)
     ElMessage.success('已归档')
     void loadInterventions()
   } catch (error) {
@@ -245,7 +245,7 @@ async function archive(id: number, version: number) {
 
 async function review(id: number, version: number) {
   try {
-    await mockReviewIntervention(id, version)
+    await reviewIntervention(id, version)
     ElMessage.success('已标记复评')
     void loadInterventions()
   } catch (error) {
@@ -257,7 +257,7 @@ async function review(id: number, version: number) {
 async function load() {
   loading.value = true
   try {
-    const result = await mockDepartmentMonitor()
+    const result = await fetchDepartmentMonitor()
     data.value = result
     const hashKey = route.hash.startsWith('#dept-') ? route.hash.slice(6) : ''
     if (hashKey) {

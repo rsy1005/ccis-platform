@@ -1,9 +1,10 @@
+<!-- 子组件 质控规则指标清单 tab · QualityRulesView.vue 调用 · 经 quality-rule-api 分页展示指标目录 -->
 <script setup lang="ts">
 import type { IndicatorCategory, QualityIndicator } from '../types/quality-rule'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePagination } from '@/composables/usePagination'
-import { mockQualityIndicators } from '@/mocks/quality-rule-mock'
+import { fetchQualityIndicatorPage } from '@/shared/api/quality-rule-api'
 import {
   INDICATOR_CATEGORY_LABELS,
   INDICATOR_CATEGORY_OPTIONS,
@@ -20,7 +21,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 async function load() {
   loading.value = true
   try {
-    const result = await mockQualityIndicators({
+    const result = await fetchQualityIndicatorPage({
       ...pagination.params.value,
       keyword: keyword.value,
       category: category.value,

@@ -62,7 +62,7 @@ class FiveCentersReceiveConsultationListService
             ->select([
                 'id', 'consult_no', 'source', 'source_name', 'patient_name', 'gender', 'age',
                 'chief_complaint', 'initiator_name', 'created_at', 'status', 'handler_name',
-                'handled_at', 'note',
+                'handled_at', 'note', 'version',
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
@@ -88,6 +88,7 @@ class FiveCentersReceiveConsultationListService
             'handlerName' => $row->handler_name,
             'handledAt' => $row->handled_at?->format('Y-m-d H:i:s'),
             'note' => $row->note,
+            'version' => $row->version,
         ];
     }
 }
